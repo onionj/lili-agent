@@ -1,6 +1,6 @@
 # Lili Agent (لیلی)
 
-Lili is a self-hosted AI assistant for Telegram and the web, available in English and Persian. Send it a file or voice note, ask it to research a question, or set a reminder. Lili is under active development. [MIT License](LICENSE)
+Lili is a self-hosted AI assistant for Telegram and the web. Send it a file or voice note, ask it to research a question, or set a reminder. Lili is under active development. [MIT License](LICENSE)
 
 ## Install on a Linux server
 
