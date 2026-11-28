@@ -244,13 +244,12 @@ instance_dir() {
 list_instances() {
     local names name dir state
     names=$(known_names)
-    local units unit_name found=false
+    local units unit_name
     # Some systemd versions return an error when a pattern matches no unit files.
     units=$(systemctl list-unit-files --type=service --full --no-legend --no-pager) ||
         fail 'Could not list systemd units.'
     while IFS= read -r name; do
         [[ -n $name ]] || continue
-        found=true
         dir=$(instance_dir "$name")
         state=retained
         if [[ -f $dir/lili-agent ]]; then state=installed; fi
@@ -263,11 +262,9 @@ list_instances() {
             *) continue ;;
         esac
         if ! grep -Fxq -- "$name" <<< "$names"; then
-            found=true
             printf '%s  %s  unmanaged\n' "$name" "$unit_name"
         fi
     done <<< "$units"
-    if ! $found; then printf 'No Lili instances found.\n'; fi
 }
 
 download() {
@@ -294,7 +291,11 @@ fi
 [[ -d /run/systemd/system ]] || fail 'A running systemd installation is required.'
 command -v systemctl >/dev/null || fail 'systemctl was not found.'
 trusted_directory "$registry"
-if [[ $action == instances ]]; then list_instances; exit; fi
+if [[ $action == instances ]]; then
+    instances=$(list_instances)
+    printf '%s\n' "${instances:-No Lili instances found.}"
+    exit
+fi
 [[ $action == status || $EUID == 0 ]] || fail 'Run the installer with sudo.'
 [[ -z $requested_port ]] || valid_port "$requested_port" || fail 'Invalid --port (expected 1–65535).'
 if [[ -n $requested_port && $action != install ]]; then fail '--port requires an install or configure action.'; fi
@@ -305,9 +306,14 @@ if $interactive && [[ $action == install ]]; then
         fail 'No interactive terminal. Use --non-interactive for unattended installs.'
     fi
     if [[ -z $instance ]]; then
-        list_instances >&8
-        printf 'Instance name [default], or enter a new name to add another: ' >&8
-        IFS= read -r instance <&8 || fail 'Installation canceled.'
+        instances=$(list_instances)
+        if [[ -n $instances ]]; then
+            printf '%s\n' "$instances" >&8
+            printf 'Instance name [default], or enter a new name to add another: ' >&8
+            IFS= read -r instance <&8 || fail 'Installation canceled.'
+        else
+            printf 'No Lili instances found.\n' >&8
+        fi
     fi
 fi
 instance=${instance:-default}

@@ -251,7 +251,7 @@ fi''', bash=True)
         self.mock("certbot", 'echo "$@" > "$STATE/certbot"')
         self.mock("curl", 'echo "$@" > "$STATE/https-check"')
         self.interactive(["--binary", self.binary], [
-            ("Instance name [", ""), ("Initial admin username [", ""),
+            ("Initial admin username [", ""),
             ("SERVER_ADDRESS [", "127.0.0.1:8443"), ("CAPTCHA_ENABLED [", ""),
             ("ROUTER_BASE_URL [", ""), ("ROUTER_MODEL [", ""), ("ROUTER_API_KEY [", ""),
             ("TELEGRAM_BOT_TOKEN [", ""), ("Telegram admin user IDs", ""),
@@ -273,7 +273,9 @@ fi''', bash=True)
                     ("ROUTER_API_KEY [", "private-api"), ("TELEGRAM_BOT_TOKEN [", "123:private-bot-test-secret"),
                     ("Telegram admin user IDs", "12,34"), ("Enable HTTPS with Certbot?", "")]
         log = self.interactive(["--binary", self.binary],
-                               [("Instance name [", ""), ("Initial admin username [", "owner")] + settings)
+                               [("Initial admin username [", "owner")] + settings)
+        self.assertIn("No Lili instances found.", log)
+        self.assertNotIn("Instance name [", log)
         cfg = self.default / ".env"
         initial = cfg.read_text()
         self.assertIn("INITIAL_ADMIN_USER=owner", initial)
@@ -288,6 +290,15 @@ fi''', bash=True)
         self.assertNotIn("LILI_REV_ROUTER_API_KEY", cfg.read_text())
         self.assertNotIn("private-api", log)
         self.assertEqual(next(self.default.glob(".env.before-configure.*")).read_text(), initial)
+        updated = cfg.read_bytes()
+        log = self.interactive(["--binary", self.binary], [("Instance name [", "default")])
+        self.assertIn("default  " + str(self.default), log)
+        self.assertEqual(cfg.read_bytes(), updated)
+        new_settings = [(prompt, "") for prompt, _ in settings]
+        self.interactive(["--binary", self.binary],
+                         [("Instance name [", "work"), ("Initial admin username [", "")] + new_settings)
+        self.assertTrue((self.opt / "lili-work" / ".env").is_file())
+        self.assertEqual(cfg.read_bytes(), updated)
 
 
 if __name__ == "__main__":
