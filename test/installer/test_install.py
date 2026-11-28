@@ -149,6 +149,26 @@ fi''', bash=True)
         (self.state / "list-units-fails").touch()
         self.run_script("--instances", error="Could not list systemd units.")
 
+    def test_sole_named_instance_keeps_listen_address(self):
+        self.install("--instance", "work", "--port", "9876")
+        config = self.opt / "lili-work" / ".env"
+        before = config.read_bytes()
+        self.binary.write_text("#!/bin/sh\n# updated\nexit 0\n")
+        self.interactive(["--binary", self.binary], [("Instance name [work]", "")])
+        self.assertEqual(config.read_bytes(), before)
+        self.assertIn(b"SERVER_ADDRESS=127.0.0.1:9876", before)
+        self.assertEqual((config.parent / "lili-agent").read_bytes(), self.binary.read_bytes())
+        self.assertFalse(self.default.exists())
+        self.interactive(["--configure"], [
+            ("Instance name [work]", ""),
+            ("SERVER_ADDRESS [127.0.0.1:9876, Enter keeps it]", ""),
+            ("CAPTCHA_ENABLED [true, Enter keeps it]", ""),
+            ("ROUTER_BASE_URL [", ""), ("ROUTER_MODEL [", ""), ("ROUTER_API_KEY [", ""),
+            ("TELEGRAM_BOT_TOKEN [", ""), ("Telegram admin user IDs", ""),
+            ("Enable HTTPS with Certbot?", ""),
+        ])
+        self.assertEqual(config.read_bytes(), before)
+
     def test_independent_lifecycle(self):
         self.install()
         original = (self.default / ".env").read_bytes()

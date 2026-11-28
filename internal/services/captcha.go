@@ -41,6 +41,8 @@ func NewCaptchaService(cache *database.CacheManager, logger *logger.Logger, enab
 	return &CaptchaService{cache: cache, logger: logger, enabled: enabled}
 }
 
+func (s *CaptchaService) Enabled() bool { return s.enabled }
+
 func (s *CaptchaService) New(ctx context.Context) (*types.CaptchaResponse, *types.APIError) {
 	answer, img := captcha.New()
 	id := uuid.New().String()

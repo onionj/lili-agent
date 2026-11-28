@@ -362,7 +362,7 @@ func (s *Server) setupRoutes() error {
 	captchaHandler := handlers.NewCaptchaHandler(captchaService, s.logger)
 	agentHandler := handlers.NewAgentHandler(s.agent, s.logger)
 	webHandler := handlers.NewWebHandler(s.agent, s.schedulerMgr, s.safetyMgr, s.settingsStore, s.env, s.logger)
-	webHandler.SetAuth(authService, s.db.Users, s.db.Roles, s.cache)
+	webHandler.SetAuth(authService, captchaService, s.db.Users, s.db.Roles, s.cache)
 
 	// Register Web Panel (templ + htmx)
 	webHandler.RegisterRoutes(s.router)

@@ -53,6 +53,7 @@ type WebHandler struct {
 	env           *envs.Env
 	logger        *logger.Logger
 	authService   *services.AuthService
+	captcha       *services.CaptchaService
 	userManager   *database.UserManager
 	roleManager   *database.RoleManager
 	cache         *database.CacheManager
@@ -71,8 +72,9 @@ func NewWebHandler(ag *agent.Agent, sched *scheduler.Manager, sm *safety.Manager
 }
 
 // SetAuth configures user authentication for the web dashboard
-func (h *WebHandler) SetAuth(authService *services.AuthService, userManager *database.UserManager, roleManager *database.RoleManager, cache *database.CacheManager) {
+func (h *WebHandler) SetAuth(authService *services.AuthService, captcha *services.CaptchaService, userManager *database.UserManager, roleManager *database.RoleManager, cache *database.CacheManager) {
 	h.authService = authService
+	h.captcha = captcha
 	h.userManager = userManager
 	h.roleManager = roleManager
 	h.cache = cache
@@ -104,8 +106,8 @@ func (h *WebHandler) RegisterRoutes(r *gin.Engine) {
 	}
 
 	// 2. Authentication Routes (public)
-	r.GET("/login", h.LoginPage)
-	r.POST("/login", h.LoginPost)
+	r.GET("/login", h.LangMiddleware(), h.LoginPage)
+	r.POST("/login", h.LangMiddleware(), h.LoginPost)
 	r.GET("/logout", h.LogoutGet)
 
 	// 3. Main Web Routes (protected by Auth and Router Config Check)
@@ -1492,7 +1494,21 @@ func (h *WebHandler) LoginPage(c *gin.Context) {
 		c.Redirect(http.StatusSeeOther, "/")
 		return
 	}
-	renderTempl(c, http.StatusOK, templates.LoginPage("", ""))
+	h.renderLogin(c, http.StatusOK, "", "")
+}
+
+func (h *WebHandler) renderLogin(c *gin.Context, status int, message, username string) {
+	c.Header("Cache-Control", "no-store")
+	var challenge *types.CaptchaResponse
+	if h.captcha != nil && h.captcha.Enabled() {
+		var apiErr *types.APIError
+		challenge, apiErr = h.captcha.New(c.Request.Context())
+		if apiErr != nil {
+			status = http.StatusServiceUnavailable
+			message = templates.T(c.Request.Context(), "Verification is temporarily unavailable. Reload to try again.", "کد امنیتی موقتاً در دسترس نیست. صفحه را دوباره بارگذاری کنید.")
+		}
+	}
+	renderTempl(c, status, templates.LoginPage(message, username, challenge, status == http.StatusServiceUnavailable))
 }
 
 func (h *WebHandler) LoginPost(c *gin.Context) {
@@ -1500,7 +1516,7 @@ func (h *WebHandler) LoginPost(c *gin.Context) {
 	password := c.PostForm("password")
 
 	if username == "" || password == "" {
-		renderTempl(c, http.StatusBadRequest, templates.LoginPage(templates.T(c.Request.Context(), "Please provide both username and password.", "لطفاً نام کاربری و رمز عبور را وارد کنید."), username))
+		h.renderLogin(c, http.StatusBadRequest, templates.T(c.Request.Context(), "Please provide both username and password.", "لطفاً نام کاربری و رمز عبور را وارد کنید."), username)
 		return
 	}
 
@@ -1510,14 +1526,22 @@ func (h *WebHandler) LoginPost(c *gin.Context) {
 	}
 
 	req := types.LoginRequest{
-		Username: username,
-		Password: password,
+		Username:      username,
+		Password:      password,
+		CaptchaID:     c.PostForm("captcha_id"),
+		CaptchaAnswer: c.PostForm("captcha_answer"),
 	}
 
 	user, session, apiErr := h.authService.Login(c.Request.Context(), req)
 	if apiErr != nil {
 		msg := templates.T(c.Request.Context(), "Invalid credentials. Please try again.", "نام کاربری یا رمز عبور اشتباه است.")
-		renderTempl(c, http.StatusUnauthorized, templates.LoginPage(msg, username))
+		switch apiErr.Code {
+		case types.CodeInvalidCaptcha:
+			msg = templates.T(c.Request.Context(), "The verification code is incorrect or expired. Try the new code.", "کد امنیتی نادرست یا منقضی شده است. کد جدید را وارد کنید.")
+		case types.CodeTooManyRequests:
+			msg = templates.T(c.Request.Context(), "Too many sign-in attempts. Try again later.", "تعداد تلاش‌های ورود زیاد است. کمی بعد دوباره تلاش کنید.")
+		}
+		h.renderLogin(c, apiErr.HTTPStatus, msg, username)
 		return
 	}
 

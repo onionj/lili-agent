@@ -308,9 +308,21 @@ if $interactive && [[ $action == install ]]; then
     if [[ -z $instance ]]; then
         instances=$(list_instances)
         if [[ -n $instances ]]; then
+            default_instance=$(known_names)
+            if grep -Fxq default <<< "$default_instance"; then
+                default_instance=default
+            elif [[ $default_instance == *$'\n'* ]]; then
+                default_instance=""
+            fi
             printf '%s\n' "$instances" >&8
-            printf 'Instance name [default], or enter a new name to add another: ' >&8
+            if [[ -n $default_instance ]]; then
+                printf 'Instance name [%s], or enter a new name to add another: ' "$default_instance" >&8
+            else
+                printf 'Instance name (existing to update, or new to install): ' >&8
+            fi
             IFS= read -r instance <&8 || fail 'Installation canceled.'
+            instance=${instance:-$default_instance}
+            [[ -n $instance ]] || fail 'Enter an instance name to continue.'
         else
             printf 'No Lili instances found.\n' >&8
         fi

@@ -1,90 +1,104 @@
 package templates
 
-templ LoginPage(errorMsg string, initialUser string) {
+import "github.com/onionj/lili-agent/internal/types"
+
+templ LoginPage(errorMsg string, initialUser string, challenge *types.CaptchaResponse, unavailable bool) {
 	<!DOCTYPE html>
 	<html lang={ GetLang(ctx) } dir={ Dir(ctx) }>
 		<head>
 			<meta charset="UTF-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 			<title>{ T(ctx, "Sign In", "ورود به سیستم") } - Lili Agent</title>
-			<link rel="stylesheet" href="/static/css/app.css"/>
+			<link rel="icon" type="image/svg+xml" href="/static/favicon.svg"/>
 			<style>
+				:root { color-scheme: dark; }
+				*, *::before, *::after { box-sizing: border-box; }
 				body {
-					display: flex;
-					align-items: center;
-					justify-content: center;
+					display: grid;
+					place-items: center;
 					min-height: 100vh;
-					background: radial-gradient(circle at 50% 20%, #1e1b4b 0%, #0f172a 70%);
 					margin: 0;
 					padding: 1rem;
+					color: #f8fafc;
+					background: radial-gradient(circle at 50% 20%, #1e1b4b 0%, #0f172a 70%);
+					font: 1rem/1.5 system-ui, sans-serif;
 				}
 				.login-box {
-					width: 100%;
-					max-width: 420px;
-					background: rgba(30, 41, 59, 0.85);
-					backdrop-filter: blur(12px);
-					border: 1px solid var(--border);
-					border-radius: 14px;
-					padding: 2.25rem 2rem;
-					box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+					width: min(100%, 420px);
+					padding: clamp(1.25rem, 5vw, 2rem);
+					border: 1px solid #334155;
+					border-radius: 1rem;
+					background: #1e293b;
+					box-shadow: 0 20px 40px #0006;
 				}
+				.login-heading { text-align: center; margin-bottom: 1.5rem; }
+				.login-mark {
+					display: inline-grid;
+					place-items: center;
+					width: 3.5rem;
+					height: 3.5rem;
+					border: 1px solid #4f46e5;
+					border-radius: 1rem;
+					background: #312e81;
+					color: #c7d2fe;
+				}
+				.login-mark svg { width: 1.75rem; height: 1.75rem; }
+				h1 { margin: .65rem 0 0; font-size: 1.5rem; }
+				.login-error {
+					margin: 0 0 1rem;
+					padding: .65rem .8rem;
+					border: 1px solid #b45356;
+					border-radius: .5rem;
+					background: #452b39;
+					color: #fecaca;
+				}
+				form { display: grid; gap: .9rem; }
+				label { display: block; margin-bottom: .35rem; font-size: .875rem; font-weight: 600; }
+				input, button { font: inherit; }
+				input:not([type="hidden"]), button {
+					width: 100%;
+					min-height: 2.75rem;
+					padding: .5rem .75rem;
+					border-radius: .5rem;
+				}
+				input:not([type="hidden"]) { border: 1px solid #64748b; background: #0f172a; color: #f8fafc; }
+				:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; }
+				.captcha-image { display: block; width: min(100%, 240px); height: auto; margin-bottom: .5rem; border-radius: .5rem; }
+				button { border: 0; background: #6366f1; color: #fff; font-weight: 600; cursor: pointer; }
+				button:hover { background: #4f46e5; }
 			</style>
 		</head>
 		<body>
-			<div class="login-box">
-				<div style="text-align: center; margin-bottom: 2rem;">
-					<div style="display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 16px; background: rgba(99, 102, 241, 0.15); border: 1px solid rgba(99, 102, 241, 0.3); color: #a5b4fc; margin-bottom: 1rem;">
-						@Icon("robot", "svg-icon-lg")
-					</div>
-					<h1 style="font-size: 1.5rem; font-weight: 700; color: var(--text-primary); margin-bottom: 0.35rem;">
-						{ T(ctx, "Welcome to Lili Agent", "ورود به کنترل‌پنل لیلی") }
-					</h1>
-					<p style="font-size: 0.85rem; color: var(--text-secondary);">
-						{ T(ctx, "Enter your administrator credentials to continue", "نام کاربری و رمز عبور ادمین را وارد کنید") }
-					</p>
-				</div>
-
+			<main class="login-box">
+				<header class="login-heading">
+					<span class="login-mark" aria-hidden="true">@Icon("robot")</span>
+					<h1>{ T(ctx, "Sign in to Lili", "ورود به لیلی") }</h1>
+				</header>
 				if errorMsg != "" {
-					<div style="background: var(--danger-bg); border: 1px solid var(--danger); border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 1.5rem; font-size: 0.85rem; color: #fca5a5; display: flex; align-items: center; gap: 0.5rem;">
-						<span>⚠️</span>
-						<span>{ errorMsg }</span>
-					</div>
+					<p class="login-error" role="alert">{ errorMsg }</p>
 				}
-
-				<form action="/login" method="POST">
-					<div class="form-group" style="margin-bottom: 1.25rem;">
-						<label class="form-label" style="font-size: 0.85rem; font-weight: 600;">
-							{ T(ctx, "Username", "نام کاربری") }
-						</label>
-						<input
-							type="text"
-							name="username"
-							class="form-input"
-							value={ initialUser }
-							required
-							autofocus
-							placeholder="admin"
-						/>
-					</div>
-
-					<div class="form-group" style="margin-bottom: 1.5rem;">
-						<label class="form-label" style="font-size: 0.85rem; font-weight: 600;">
-							{ T(ctx, "Password", "رمز عبور") }
-						</label>
-						<input
-							type="password"
-							name="password"
-							class="form-input"
-							required
-							placeholder="••••••••"
-						/>
-					</div>
-
-					<button type="submit" class="btn btn-primary" style="width: 100%; padding: 0.75rem; font-size: 0.95rem; font-weight: 600;">
-						{ T(ctx, "Sign In to Lili", "ورود به سیستم") }
-					</button>
-				</form>
-			</div>
+				if !unavailable {
+					<form action="/login" method="POST">
+						<div>
+							<label for="username">{ T(ctx, "Username", "نام کاربری") }</label>
+							<input id="username" type="text" name="username" value={ initialUser } autocomplete="username" autocapitalize="none" dir="auto" required autofocus/>
+						</div>
+						<div>
+							<label for="password">{ T(ctx, "Password", "رمز عبور") }</label>
+							<input id="password" type="password" name="password" autocomplete="current-password" required/>
+						</div>
+						if challenge != nil {
+							<div>
+								<label for="captcha-answer">{ T(ctx, "Enter the digits in the image", "عددهای داخل تصویر را وارد کنید") }</label>
+								<img class="captcha-image" src={ challenge.Image } alt={ T(ctx, "Verification code", "کد امنیتی") } width="240" height="80"/>
+								<input type="hidden" name="captcha_id" value={ challenge.ID }/>
+								<input id="captcha-answer" name="captcha_answer" type="text" inputmode="numeric" autocomplete="off" dir="ltr" required/>
+							</div>
+						}
+						<button type="submit">{ T(ctx, "Sign in", "ورود") }</button>
+					</form>
+				}
+			</main>
 		</body>
 	</html>
 }
