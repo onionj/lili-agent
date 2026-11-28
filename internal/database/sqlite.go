@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
 )
 
 // DB holds the SQLite database connection and all data managers.
@@ -20,6 +21,28 @@ type DB struct {
 	Roles *RoleManager
 }
 
+type sqliteConnector struct{ driver.Connector }
+
+func (c sqliteConnector) Connect(ctx context.Context) (driver.Conn, error) {
+	conn, err := c.Connector.Connect(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// These settings belong to each physical connection, including connections
+	// opened after startup when concurrent readers and writers grow the pool.
+	for _, pragma := range []string{
+		"PRAGMA busy_timeout = 5000",
+		"PRAGMA foreign_keys = ON",
+		"PRAGMA synchronous = NORMAL",
+	} {
+		if _, err := conn.(driver.ExecerContext).ExecContext(ctx, pragma, nil); err != nil {
+			_ = conn.Close()
+			return nil, fmt.Errorf("failed to execute %q: %w", pragma, err)
+		}
+	}
+	return conn, nil
+}
+
 // New connects to SQLite, sets connection pool, applies WAL mode and initializes managers.
 func New(ctx context.Context, dbPath string) (*DB, error) {
 	if dbPath != ":memory:" && !strings.HasPrefix(dbPath, "file:") {
@@ -27,10 +50,11 @@ func New(ctx context.Context, dbPath string) (*DB, error) {
 			return nil, fmt.Errorf("failed to prepare database directory: %w", err)
 		}
 	}
-	sqlDB, err := sql.Open("sqlite", dbPath)
+	connector, err := sqlite.NewConnector(dbPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open sqlite database at %s: %w", dbPath, err)
 	}
+	sqlDB := sql.OpenDB(sqliteConnector{connector})
 
 	maxConns := runtime.NumCPU()
 	if maxConns < 2 {
@@ -40,18 +64,9 @@ func New(ctx context.Context, dbPath string) (*DB, error) {
 	sqlDB.SetMaxIdleConns(maxConns)
 	sqlDB.SetConnMaxLifetime(time.Hour)
 
-	// Configure SQLite PRAGMAs
-	pragmas := []string{
-		"PRAGMA journal_mode = WAL;",
-		"PRAGMA busy_timeout = 5000;",
-		"PRAGMA foreign_keys = ON;",
-		"PRAGMA synchronous = NORMAL;",
-	}
-	for _, pragma := range pragmas {
-		if _, err := sqlDB.ExecContext(ctx, pragma); err != nil {
-			_ = sqlDB.Close()
-			return nil, fmt.Errorf("failed to execute pragma %q: %w", pragma, err)
-		}
+	if _, err := sqlDB.ExecContext(ctx, "PRAGMA journal_mode = WAL"); err != nil {
+		_ = sqlDB.Close()
+		return nil, fmt.Errorf("failed to enable SQLite WAL mode: %w", err)
 	}
 
 	return &DB{
