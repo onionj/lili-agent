@@ -7,8 +7,11 @@ Lili is a self-hosted AI assistant for Telegram and the web. Send it a file or v
 On a server with systemd, run:
 
 ```sh
-curl -fL https://github.com/onionj/lili-agent/releases/latest/download/install.sh -o install.sh &&
-  sudo bash install.sh
+bash -c '
+  lili_tmp=$(mktemp -d /tmp/lili-install.XXXXXXXX) &&
+  curl -fL https://github.com/onionj/lili-agent/releases/latest/download/install.sh -o "$lili_tmp/lili-install.sh" &&
+  sudo bash "$lili_tmp/lili-install.sh"
+'
 ```
 
 The installer sets up the service and asks for your model, API endpoint and key. For Telegram, enter your bot token and numeric Telegram user ID.
@@ -24,8 +27,11 @@ For a fresh install, the installer generates an admin password, a JWT signing ke
 Download the latest installer and open the configuration prompts for the installed instance.
 
 ```sh
-curl -fL https://github.com/onionj/lili-agent/releases/latest/download/install.sh -o install.sh &&
-  sudo bash install.sh --configure
+bash -c '
+  lili_tmp=$(mktemp -d /tmp/lili-install.XXXXXXXX) &&
+  curl -fL https://github.com/onionj/lili-agent/releases/latest/download/install.sh -o "$lili_tmp/lili-install.sh" &&
+  sudo bash "$lili_tmp/lili-install.sh" --configure
+'
 ```
 
 ### Update Lili
@@ -33,8 +39,11 @@ curl -fL https://github.com/onionj/lili-agent/releases/latest/download/install.s
 Download the latest installer and run it again. The update reuses the existing configuration and data.
 
 ```sh
-curl -fL https://github.com/onionj/lili-agent/releases/latest/download/install.sh -o install.sh &&
-  sudo bash install.sh
+bash -c '
+  lili_tmp=$(mktemp -d /tmp/lili-install.XXXXXXXX) &&
+  curl -fL https://github.com/onionj/lili-agent/releases/latest/download/install.sh -o "$lili_tmp/lili-install.sh" &&
+  sudo bash "$lili_tmp/lili-install.sh"
+'
 ```
 
 For a named instance, add `--instance NAME` to the `sudo bash` command.

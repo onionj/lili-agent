@@ -47,7 +47,16 @@ class InstallerTest(unittest.TestCase):
         self.mock("ss", 'if [ -f "$STATE/listeners" ]; then cat "$STATE/listeners"; fi')
         self.mock("systemctl", '''
 case "$1" in
-list-unit-files) for file in "$STATE"/*.service; do [ ! -f "$file" ] || basename "$file"; done ;;
+list-unit-files)
+    [ ! -f "$STATE/list-units-fails" ] || exit 1
+    pattern=${2:-}
+    set -- "$STATE"/*.service
+    if [ "$pattern" = 'lili-agent*.service' ]; then
+        [ -f "$1" ] || exit 1
+    else
+        echo 'ssh.service enabled enabled'
+    fi
+    for file; do [ ! -f "$file" ] || basename "$file"; done ;;
 show) if [ -f "$STATE/$2" ]; then
     case "${3:-}" in --property=WorkingDirectory) dirname "$(cat "$STATE/$2")" ;; *) cat "$STATE/$2" ;; esac
 fi ;;
@@ -134,6 +143,11 @@ fi''', bash=True)
             _, status = os.waitpid(pid, 0)
         self.assertEqual(status, 0, transcript.decode())
         return transcript.decode()
+
+    def test_list_instances_on_fresh_host(self):
+        self.assertEqual(self.run_script("--instances").strip(), "No Lili instances found.")
+        (self.state / "list-units-fails").touch()
+        self.run_script("--instances", error="Could not list systemd units.")
 
     def test_independent_lifecycle(self):
         self.install()

@@ -245,7 +245,9 @@ list_instances() {
     local names name dir state
     names=$(known_names)
     local units unit_name found=false
-    units=$(systemctl list-unit-files 'lili-agent*.service' --no-legend --no-pager) || fail 'Could not list systemd units.'
+    # Some systemd versions return an error when a pattern matches no unit files.
+    units=$(systemctl list-unit-files --type=service --full --no-legend --no-pager) ||
+        fail 'Could not list systemd units.'
     while IFS= read -r name; do
         [[ -n $name ]] || continue
         found=true
