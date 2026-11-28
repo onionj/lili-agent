@@ -1,0 +1,214 @@
+package templates
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/onionj/lili-agent/internal/agent"
+	"github.com/onionj/lili-agent/internal/types"
+)
+
+templ PromptPage(inspect types.PromptInspectResponse, currentSession string, sessions []agent.SessionSummary, initialPreview types.PromptPreviewResponse) {
+	@Layout(T(ctx, "Prompt Transparency & Persona", "شفافیت پرامپت و پرسونا"), "prompt") {
+		<!-- Top Bar: Session Selector for Prompt Transparency -->
+		<div style="background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.75rem 1.25rem; margin-bottom: 1.5rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem;">
+			<div style="display: flex; align-items: center; gap: 0.75rem;">
+				<span style="font-size: 1.2rem;">🔍</span>
+				<div>
+					<strong style="font-size: 0.95rem; display: block; color: var(--text-primary);">{ T(ctx, "Prompt & Session Cache Inspection:", "تحلیل پرامپت و کش سشن:") }</strong>
+					<span style="font-size: 0.8rem; color: var(--text-muted);">{ T(ctx, "Select a session to inspect tokens and prompt cache breakdown:", "برای مشاهده تفکیک توکن‌ها و کش پرامپت، سشن مورد نظر را انتخاب کنید:") }</span>
+				</div>
+			</div>
+			<div style="display: flex; align-items: center; gap: 0.5rem;">
+				<select
+					class="form-input"
+					style="padding: 0.45rem 1rem; font-size: 0.85rem; width: auto; min-width: 220px;"
+					onchange="window.location.href='/prompt?session_id='+encodeURIComponent(this.value)"
+				>
+					for _, s := range sessions {
+						<option value={ s.ID } selected?={ s.ID == currentSession }>
+							if strings.HasPrefix(s.ID, "tg:") {
+								if IsRTL(ctx) {
+									📱 { s.ID } ({ fmt.Sprintf("%d پیام", s.MessageCount) })
+								} else {
+									📱 { s.ID } ({ fmt.Sprintf("%d msgs", s.MessageCount) })
+								}
+							} else {
+								if IsRTL(ctx) {
+									💬 { s.ID } ({ fmt.Sprintf("%d پیام", s.MessageCount) })
+								} else {
+									💬 { s.ID } ({ fmt.Sprintf("%d msgs", s.MessageCount) })
+								}
+							}
+						</option>
+					}
+				</select>
+			</div>
+		</div>
+
+		<div class="grid-2">
+			<!-- Persona Live Editor -->
+			<div class="card">
+				<div class="card-header">
+					<h2 class="card-title" style="display: flex; align-items: center; gap: 0.4rem;">
+						@Icon("edit")
+						<span>{ T(ctx, "Live Persona Editor (SOUL.md)", "ویرایشگر زنده پرسونا (SOUL.md)") }</span>
+					</h2>
+					<span id="soul-source" class="tag tag-accent">{ inspect.SoulSource }</span>
+				</div>
+				<form hx-put="/prompt/save" hx-target="#save-status" hx-swap="innerHTML">
+					<div class="form-group">
+						<label class="form-label">{ T(ctx, "Instructions & Agent Character:", "دستورالعمل‌ها و شخصیت ایجنت:") }</label>
+						<textarea name="content" class="form-textarea" rows="14">{ inspect.SoulContent }</textarea>
+					</div>
+					<div style="display: flex; align-items: center; justify-content: space-between;">
+						<button type="submit" class="btn btn-primary" style="display: flex; align-items: center; gap: 0.35rem;">
+							@Icon("save")
+							<span>{ T(ctx, "Save Persona", "ذخیره پرسونا") }</span>
+						</button>
+						<span id="save-status"></span>
+					</div>
+				</form>
+				<p class="form-label">{ T(ctx, "Clear the editor and save to use the configured file or built-in persona.", "برای بازگشت به فایل تنظیم‌شده یا پرسونای داخلی، متن ویرایشگر را خالی و ذخیره کنید.") }</p>
+				<details>
+					<summary>{ T(ctx, "Built-in persona in this release", "پرسونای داخلی این نسخه") }</summary>
+					<textarea readonly class="form-textarea" rows="10" aria-label={ T(ctx, "Built-in persona", "پرسونای داخلی") }>{ inspect.DefaultSoul }</textarea>
+				</details>
+			</div>
+
+			<!-- Caching Metrics & Transparency Breakdown -->
+			<div class="card">
+				<div class="card-header">
+					<h2 class="card-title">⚡ { T(ctx, "Cache Analysis & Token Breakdown", "تحلیل کش و تفکیک توکن‌ها") }</h2>
+					<span class="tag tag-success">{ inspect.CacheTier.CacheTier }</span>
+				</div>
+				
+				<div style="margin-bottom: 1.25rem;">
+					<div style="display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 0.25rem;">
+						<span>{ T(ctx, "Cacheable Ratio (Static Prefix):", "درصد قابل کش شدن (Static Prefix):") }</span>
+						<strong>{ fmt.Sprintf("%.1f%%", inspect.CacheTier.CacheablePercentage) }</strong>
+					</div>
+					<div class="cache-meter">
+						<div class="meter-fill" style={ fmt.Sprintf("width: %.1f%%;", inspect.CacheTier.CacheablePercentage) }></div>
+					</div>
+					<p style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 0.4rem;">
+						{ inspect.CacheTier.Recommendation }
+					</p>
+				</div>
+
+				<div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.75rem; margin-bottom: 1.25rem;">
+					<div style="background: var(--bg-primary); padding: 0.75rem; border-radius: var(--radius); text-align: center;">
+						<div style="font-size: 0.75rem; color: var(--text-muted);">{ T(ctx, "Total Tokens", "کل توکن‌ها") }</div>
+						<div style="font-size: 1.2rem; font-weight: 700; color: #a5b4fc;">{ fmt.Sprintf("%d", inspect.CacheTier.EstimatedTotal) }</div>
+					</div>
+					<div style="background: var(--bg-primary); padding: 0.75rem; border-radius: var(--radius); text-align: center;">
+						<div style="font-size: 0.75rem; color: var(--text-muted);">{ T(ctx, "Static Prefix (Cached)", "توکن‌های ثابت (کش)") }</div>
+						<div style="font-size: 1.2rem; font-weight: 700; color: var(--success);">{ fmt.Sprintf("%d", inspect.CacheTier.StaticPrefixTokens) }</div>
+					</div>
+					<div style="background: var(--bg-primary); padding: 0.75rem; border-radius: var(--radius); text-align: center;">
+						<div style="font-size: 0.75rem; color: var(--text-muted);">{ T(ctx, "Dynamic Tokens", "توکن‌های متغیر") }</div>
+						<div style="font-size: 1.2rem; font-weight: 700; color: var(--warning);">{ fmt.Sprintf("%d", inspect.CacheTier.DynamicSuffixTokens) }</div>
+					</div>
+				</div>
+
+				<h3 style="font-size: 0.9rem; font-weight: 600; margin-bottom: 0.75rem; color: var(--text-secondary);">
+					{ T(ctx, "Prompt Structure Sent to Model:", "بخش‌های تشکیل‌دهنده پرامپت ارسالی به مدل:") }
+				</h3>
+				<div style="display: flex; flex-direction: column; gap: 0.5rem; max-height: 200px; overflow-y: auto;">
+					for _, sec := range inspect.Sections {
+						<div style="background: var(--bg-primary); border: 1px solid var(--border); border-radius: 6px; padding: 0.6rem 0.85rem; display: flex; justify-content: space-between; align-items: center;">
+							<div>
+								<div style="font-size: 0.85rem; font-weight: 600;">{ sec.Name }</div>
+								<div style="font-size: 0.75rem; color: var(--text-muted);">
+									if IsRTL(ctx) {
+										{ fmt.Sprintf("تخمین: %d توکن", sec.EstimatedTokens) }
+									} else {
+										{ fmt.Sprintf("Est: %d tokens", sec.EstimatedTokens) }
+									}
+								</div>
+							</div>
+							if sec.IsCacheable {
+								<span class="tag tag-success">{ T(ctx, "Cacheable", "قابل کش") }</span>
+							} else {
+								<span class="tag tag-warning">{ T(ctx, "Dynamic", "پویا") }</span>
+							}
+						</div>
+					}
+				</div>
+			</div>
+		</div>
+
+		<!-- Live Prompt Simulator / Preview (Preloaded with session history) -->
+		<div class="card" style="margin-top: 1.5rem;">
+			<div class="card-header">
+				<h2 class="card-title" style="display: flex; align-items: center; gap: 0.4rem;">
+					@Icon("prompt")
+					<span>{ T(ctx, "Live Prompt Simulator & History Preview", "شبیه‌ساز زنده پیش‌نمایش پرامپت (Live Preview)") }</span>
+				</h2>
+				<span style="font-size: 0.8rem; color: var(--text-muted);">{ T(ctx, "Inspects exact prompt payload without calling model or spending credits", "بدون ارسال ریکوئست به مدل و مصرف اعتبار") }</span>
+			</div>
+			<form hx-post="/prompt/preview" hx-target="#preview-results" hx-swap="innerHTML">
+				<input type="hidden" name="session_id" value={ currentSession }/>
+				<div style="display: flex; gap: 0.75rem;">
+					<input
+						type="text"
+						name="message"
+						class="form-input"
+						placeholder={ T(ctx, "Simulate an additional user query (e.g. How do I build a message queue in Go?)...", "یک پیام تستی برای شبیه‌سازی بنویسید (مثلاً: چطوری یک صف پیام در Go بسازم؟)...") }
+					/>
+					<button type="submit" class="btn btn-secondary" style="white-space: nowrap; display: flex; align-items: center; gap: 0.35rem;">
+						@Icon("prompt")
+						<span>{ T(ctx, "Inspect Prompt", "مشاهده پیش‌نمایش") }</span>
+					</button>
+				</div>
+			</form>
+			<div id="preview-results" style="margin-top: 1rem;">
+				@PromptPreviewSnippet(initialPreview)
+			</div>
+		</div>
+	}
+}
+
+templ PromptPreviewSnippet(resp types.PromptPreviewResponse) {
+	<div style="background: var(--bg-primary); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem;">
+		<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+			<span style="font-weight: 600; font-size: 0.9rem;">
+				if IsRTL(ctx) {
+					{ fmt.Sprintf("تعداد کل توکن‌های ارسالی: %d | درصد کش: %.1f%%", resp.TotalEstimatedTokens, resp.CacheTier.CacheablePercentage) }
+				} else {
+					{ fmt.Sprintf("Total Prompt Tokens: %d | Cache Ratio: %.1f%%", resp.TotalEstimatedTokens, resp.CacheTier.CacheablePercentage) }
+				}
+			</span>
+			<span class="tag tag-success">{ resp.CacheTier.CacheTier }</span>
+		</div>
+		if len(resp.Messages) == 0 {
+			<div style="padding: 1rem; color: var(--text-muted); font-size: 0.85rem; text-align: center;">
+				{ T(ctx, "No messages in this session history yet.", "هنوز پیامی در تاریخچه این سشن ثبت نشده است.") }
+			</div>
+		} else {
+			<div style="display: flex; flex-direction: column; gap: 0.75rem;">
+				for i, m := range resp.Messages {
+					<div style="background: var(--bg-secondary); border-radius: 6px; padding: 0.75rem; border: 1px solid var(--border-light);">
+						<div style="display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 0.35rem;">
+							<span>
+								if IsRTL(ctx) {
+									<strong>{ fmt.Sprintf("پیام #%d (%s)", i+1, m.Role) }</strong>
+								} else {
+									<strong>{ fmt.Sprintf("Message #%d (%s)", i+1, m.Role) }</strong>
+								}
+							</span>
+							<span>
+								if IsRTL(ctx) {
+									{ fmt.Sprintf("~%d توکن", m.EstimatedTokens) }
+								} else {
+									{ fmt.Sprintf("~%d tokens", m.EstimatedTokens) }
+								}
+							</span>
+						</div>
+						<pre style="white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: 0.825rem; color: var(--text-primary); max-height: 150px; overflow-y: auto;">{ m.Content }</pre>
+					</div>
+				}
+			</div>
+		}
+	</div>
+}

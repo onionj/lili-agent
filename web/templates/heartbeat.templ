@@ -1,0 +1,122 @@
+package templates
+
+import (
+	"fmt"
+
+	"github.com/onionj/lili-agent/internal/agent"
+)
+
+func heartbeatPhase(status agent.AgentStatus) string {
+	if status.ActiveTools > 0 {
+		return "tool"
+	}
+	if status.ActiveRequests > 0 {
+		return "working"
+	}
+	return "ready"
+}
+
+templ HeartbeatMount() {
+	<div
+		class="heartbeat-mount"
+		hx-on::before-swap="this.dataset.workersFocused = String(document.activeElement === this.querySelector('.heartbeat-workers-toggle'))"
+		hx-on::after-swap="const button = this.querySelector('.heartbeat-workers-toggle'); if (button) { button.setAttribute('aria-expanded', String(this.dataset.workersOpen === 'true')); if (this.dataset.workersFocused === 'true') button.focus({preventScroll: true}); }"
+	>
+		<div hx-get="/heartbeat" hx-trigger="load, every 3s" hx-swap="outerHTML">
+			{ T(ctx, "Connecting to pulse…", "در حال اتصال به ضربان…") }
+		</div>
+	</div>
+}
+
+templ HeartbeatWidget(status agent.AgentStatus) {
+	<div
+		id="heartbeat-container"
+		class="heartbeat"
+		data-phase={ heartbeatPhase(status) }
+		hx-get="/heartbeat"
+		hx-trigger="every 3s, lili:activity"
+		hx-swap="outerHTML"
+		hx-on::send-error="markHeartbeatOffline(this)"
+		hx-on::response-error="markHeartbeatOffline(this)"
+		hx-on::timeout="markHeartbeatOffline(this)"
+		style="font-size: 0.75rem; padding: 0.55rem 0.75rem; background: var(--bg-secondary); border-radius: 8px; border: 1px solid var(--border); box-shadow: 0 2px 8px rgba(0,0,0,0.15);"
+	>
+		<!-- Top Status Bar: Clean 1-Line with Zero Wrapping -->
+		<div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;">
+			<div id="heartbeat-status-box" class="heartbeat-status" aria-live="polite">
+				<span class="heartbeat-dot" aria-hidden="true"></span>
+				<strong id="heartbeat-status-text">
+					if status.ActiveTools > 0 {
+						{ T(ctx, "Running tools", "در حال اجرای ابزار") }
+					} else if status.ActiveRequests > 0 {
+						{ T(ctx, "Working", "در حال کار") }
+					} else {
+						{ T(ctx, "Ready", "آماده") }
+					}
+				</strong>
+			</div>
+			<div>
+				<button
+					type="button"
+					class="heartbeat-workers-toggle"
+					aria-controls="worker-breakdown-drawer"
+					aria-expanded="false"
+					onclick="const mount = this.closest('.heartbeat-mount'); if (mount) { const open = mount.dataset.workersOpen !== 'true'; mount.dataset.workersOpen = String(open); this.setAttribute('aria-expanded', String(open)); }"
+					style="background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 9999px; padding: 0.12rem 0.45rem; font-size: 0.65rem; color: var(--text-primary); cursor: pointer; white-space: nowrap; font-family: monospace; display: flex; align-items: center; gap: 0.25rem;"
+					title={ T(ctx, "Click to view background workers and goroutine tasks", "مشاهده پردازه‌ها و تسک‌های فعال سیستم") }
+				>
+					<span>{ fmt.Sprintf("%d gr", status.Goroutines) }</span>
+					<span style="font-size: 0.55rem;">▾</span>
+				</button>
+			</div>
+		</div>
+
+		<div class="heartbeat-activity-count">
+			{ T(ctx, fmt.Sprintf("Active conversations: %d", status.ActiveRequests), fmt.Sprintf("گفتگوهای در حال کار: %d", status.ActiveRequests)) }
+		</div>
+		<div class="heartbeat-trace" aria-hidden="true">
+			<svg viewBox="0 0 300 20" preserveAspectRatio="none">
+				<path class="heartbeat-path heartbeat-ready" d="M0,10 H126 L138,8 L151,12 L165,10 H300"></path>
+				<path class="heartbeat-path heartbeat-working" d="M0,10 H65 L77,4 L84,16 L92,8 L102,10 H190 L202,3 L209,17 L217,8 L227,10 H300"></path>
+				<path class="heartbeat-path heartbeat-tool" d="M0,10 H40 L49,3 L57,17 L66,6 L75,10 H115 L124,3 L132,17 L141,6 L150,10 H190 L199,3 L207,17 L216,6 L225,10 H265 L274,3 L282,17 L291,6 L300,10"></path>
+				<path class="heartbeat-path heartbeat-disconnected" d="M0,10 H300"></path>
+			</svg>
+		</div>
+
+		<!-- Clickable Popover: Breakdown of active Goroutines & Workers -->
+		<div id="worker-breakdown-drawer" class="heartbeat-workers" style=" margin-top: 0.5rem; padding-top: 0.45rem; border-top: 1px solid var(--border); font-size: 0.68rem;">
+			<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem; color: var(--text-primary); font-weight: 600;">
+				<span>{ T(ctx, "Active Background Workers", "پردازه‌های پس‌زمینه") }</span>
+				<span style="font-size: 0.6rem; color: var(--text-muted); font-family: monospace;">{ fmt.Sprintf("Total: %d", status.Goroutines) }</span>
+			</div>
+			<div style="display: flex; flex-direction: column; gap: 0.25rem;">
+				if len(status.Workers) == 0 {
+					<div style="color: var(--text-muted); font-size: 0.65rem;">
+						{ T(ctx, "All workers idle.", "تمام پردازه‌ها در حالت آماده‌باش هستند.") }
+					</div>
+				}
+				for _, w := range status.Workers {
+					<div style="display: flex; justify-content: space-between; align-items: center; background: var(--bg-tertiary); padding: 0.2rem 0.45rem; border-radius: 4px;" title={ w.Description }>
+						<span style="display: flex; align-items: center; gap: 0.3rem;">
+							<span>{ w.Icon }</span>
+							<span style="color: var(--text-primary);">{ w.Name }</span>
+						</span>
+						<span style="background: rgba(99, 102, 241, 0.15); color: var(--primary); font-family: monospace; font-size: 0.65rem; padding: 0.05rem 0.35rem; border-radius: 9999px;">
+							{ fmt.Sprintf("%d", w.Count) }
+						</span>
+					</div>
+				}
+			</div>
+		</div>
+
+		<script>
+			function markHeartbeatOffline(el) {
+				if (!el) el = document.getElementById('heartbeat-container');
+				if (!el) return;
+				el.dataset.phase = 'offline';
+				const status = el.querySelector('#heartbeat-status-text');
+				if (status) status.textContent = document.documentElement.dir === 'rtl' ? 'ارتباط قطع است' : 'Disconnected';
+			}
+		</script>
+	</div>
+}

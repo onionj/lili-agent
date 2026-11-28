@@ -1,0 +1,296 @@
+definitions:
+  types.CreateUserRequest:
+    properties:
+      displayName:
+        maxLength: 200
+        type: string
+      password:
+        maxLength: 128
+        minLength: 12
+        type: string
+      roles:
+        items:
+          type: string
+        maxItems: 20
+        type: array
+      username:
+        maxLength: 100
+        minLength: 3
+        type: string
+    required:
+    - password
+    - roles
+    - username
+    type: object
+  types.LoginRequest:
+    properties:
+      captchaAnswer:
+        type: string
+      captchaId:
+        type: string
+      password:
+        maxLength: 256
+        minLength: 1
+        type: string
+      username:
+        maxLength: 100
+        minLength: 3
+        type: string
+    required:
+    - captchaAnswer
+    - captchaId
+    - password
+    - username
+    type: object
+  types.LoginResponse:
+    properties:
+      user:
+        $ref: '#/definitions/types.UserResponse'
+    type: object
+  types.LoginResponseWrapper:
+    properties:
+      code:
+        type: integer
+      data:
+        $ref: '#/definitions/types.LoginResponse'
+      msg:
+        type: string
+    type: object
+  types.SwaggerResponse:
+    properties:
+      code:
+        type: integer
+      data: {}
+      msg:
+        type: string
+    type: object
+  types.UpdateUserRequest:
+    properties:
+      displayName:
+        maxLength: 200
+        type: string
+      isActive:
+        type: boolean
+      password:
+        maxLength: 128
+        minLength: 12
+        type: string
+      roles:
+        items:
+          type: string
+        maxItems: 20
+        type: array
+      username:
+        maxLength: 100
+        minLength: 3
+        type: string
+    type: object
+  types.UserListResponse:
+    properties:
+      page:
+        type: integer
+      per_page:
+        type: integer
+      total:
+        type: integer
+      total_pages:
+        type: integer
+      users:
+        items:
+          $ref: '#/definitions/types.UserResponse'
+        type: array
+    type: object
+  types.UserListResponseWrapper:
+    properties:
+      code:
+        type: integer
+      data:
+        $ref: '#/definitions/types.UserListResponse'
+      msg:
+        type: string
+    type: object
+  types.UserResponse:
+    properties:
+      displayName:
+        type: string
+      id:
+        type: string
+      roles:
+        items:
+          type: string
+        type: array
+      username:
+        type: string
+    type: object
+  types.UserResponseWrapper:
+    properties:
+      code:
+        type: integer
+      data:
+        $ref: '#/definitions/types.UserResponse'
+      msg:
+        type: string
+    type: object
+info:
+  contact: {}
+  description: Backend service and boilerplate for Lili Agent.
+  title: Lili Agent API
+paths:
+  /auth/login:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Username, password and captcha
+        in: body
+        name: credentials
+        required: true
+        schema:
+          $ref: '#/definitions/types.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/types.LoginResponseWrapper'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/types.SwaggerResponse'
+        "401":
+          description: wrong username or password
+          schema:
+            $ref: '#/definitions/types.SwaggerResponse'
+        "403":
+          description: inactive user
+          schema:
+            $ref: '#/definitions/types.SwaggerResponse'
+        "422":
+          description: wrong or expired captcha
+          schema:
+            $ref: '#/definitions/types.SwaggerResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/types.SwaggerResponse'
+      summary: User login
+      tags:
+      - auth
+  /auth/logout:
+    post:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/types.SwaggerResponse'
+      summary: Logout
+      tags:
+      - auth
+  /users:
+    get:
+      consumes:
+      - application/json
+      parameters:
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Number of users per page
+        in: query
+        name: per_page
+        type: integer
+      - description: Username filter
+        in: query
+        name: username
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/types.UserListResponseWrapper'
+      security:
+      - CookieAuth: []
+      summary: List users
+      tags:
+      - users
+  /users/{id}:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: User update details
+        in: body
+        name: user
+        required: true
+        schema:
+          $ref: '#/definitions/types.UpdateUserRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/types.UserResponseWrapper'
+      security:
+      - CookieAuth: []
+      summary: Update a user
+      tags:
+      - users
+  /users/own:
+    get:
+      consumes:
+      - application/json
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/types.UserResponseWrapper'
+      security:
+      - CookieAuth: []
+      summary: Get own user profile
+      tags:
+      - users
+  /users/register:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: User registration details
+        in: body
+        name: user
+        required: true
+        schema:
+          $ref: '#/definitions/types.CreateUserRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/types.UserResponseWrapper'
+      security:
+      - CookieAuth: []
+      summary: Register a new user
+      tags:
+      - users
+schemes:
+- https
+- http
+securityDefinitions:
+  CookieAuth:
+    in: cookie
+    name: access_token
+    type: apiKey
+swagger: "2.0"

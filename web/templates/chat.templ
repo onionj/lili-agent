@@ -1,0 +1,1429 @@
+package templates
+
+import (
+	"context"
+	"encoding/base64"
+	"fmt"
+	"net/url"
+	"strings"
+
+	"github.com/onionj/lili-agent/internal/agent"
+	"github.com/onionj/lili-agent/pkg/llm"
+)
+
+func getSessionTitle(ctx context.Context, sessionID string, sessions []agent.SessionSummary) string {
+	for _, s := range sessions {
+		if s.ID == sessionID {
+			return chatSessionTitle(ctx, s)
+		}
+	}
+	if sessionID == "web-default" {
+		return T(ctx, "Main conversation", "گفتگوی اصلی")
+	}
+	return sessionID
+}
+
+func chatSessionTitle(ctx context.Context, session agent.SessionSummary) string {
+	if session.Title == "" && session.ID == "web-default" {
+		return T(ctx, "Main conversation", "گفتگوی اصلی")
+	}
+	return session.DisplayTitle()
+}
+
+templ ChatSessionRows(sessionID string, sessions []agent.SessionSummary) {
+	for _, s := range sessions {
+		<div class="chat-session-row" data-session-row={ s.ID } data-telegram={ fmt.Sprint(strings.HasPrefix(s.ID, "tg:")) } data-active={ fmt.Sprint(s.ID == sessionID) }>
+			<a
+				href={ templ.SafeURL("/chat?session_id=" + url.QueryEscape(s.ID)) }
+				class={ templ.KV("active", s.ID == sessionID), "chat-session-item" }
+				data-session-key={ s.ID }
+				data-session-count={ fmt.Sprint(s.MessageCount) }
+				data-last-reply={ s.LastReplyID }
+				data-telegram-read={ s.TelegramRead }
+				if s.ID == sessionID {
+					aria-current="page"
+				}
+			>
+				<span class="chat-session-source">
+					if strings.HasPrefix(s.ID, "tg:") {
+						<span title={ T(ctx, "Telegram", "تلگرام") } aria-label={ T(ctx, "Telegram", "تلگرام") }>@Icon("telegram", "svg-icon-sm")</span>
+					} else {
+						<span title={ T(ctx, "Web", "وب") } aria-label={ T(ctx, "Web", "وب") }>@Icon("chat", "svg-icon-sm")</span>
+					}
+				</span>
+				<span class="chat-session-copy">
+					<span class="chat-session-title" dir="auto">{ chatSessionTitle(ctx, s) }</span>
+					if s.LastMessage != "" {
+						<span class="chat-session-preview" dir="auto">{ s.LastMessage }</span>
+					}
+				</span>
+				<span class="chat-unread" hidden title={ T(ctx, "Unread messages", "پیام خوانده‌نشده") } aria-label={ T(ctx, "Unread messages", "پیام خوانده‌نشده") }></span>
+			</a>
+			<div class="chat-session-actions">
+				<button type="button" class="chat-session-icon" data-pin-session aria-pressed="false" aria-label={ T(ctx, "Pin conversation", "سنجاق گفتگو") } title={ T(ctx, "Pin conversation", "سنجاق گفتگو") }>
+					@Icon("pin", "svg-icon-sm")
+				</button>
+				if s.ID != "web-default" && !strings.HasPrefix(s.ID, "tg:") {
+					<form action="/chat/session/delete" method="POST" data-confirm={ T(ctx, "Delete this conversation?", "این گفتگو حذف شود؟") } onsubmit="return confirm(this.dataset.confirm)">
+						<input type="hidden" name="session_id" value={ s.ID }/>
+						<button type="submit" class="chat-session-icon chat-session-delete" title={ T(ctx, "Delete conversation", "حذف گفتگو") } aria-label={ T(ctx, "Delete conversation", "حذف گفتگو") }>
+							@Icon("trash", "svg-icon-sm")
+						</button>
+					</form>
+				}
+			</div>
+		</div>
+	}
+}
+
+templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.Message, totalCount int, sidebarRevision string, uploadMiB int, running bool) {
+	@Layout(T(ctx, "AI Chat & Sessions", "چت هوشمند"), "chat") {
+		<div class="chat-window" id="chat-window" data-session-id={ sessionID } data-history-count={ fmt.Sprintf("%d", totalCount) }>
+			<div class="chat-sidebar-scrim" aria-hidden="true" onclick="setChatSidebarOpen(false)"></div>
+			<div class="chat-sessions-sidebar" id="chat-sessions-sidebar">
+				<div class="chat-sessions-header">
+					<div style="font-weight: 700; font-size: 0.95rem; display: flex; align-items: center; gap: 0.4rem;">
+						<span class="sidebar-logo" style="display: flex; align-items: center; gap: 0.35rem; font-size: 1.15rem;">
+							@Icon("robot")
+							<span>Lili</span>
+						</span>
+					</div>
+					<div style="display: flex; align-items: center; gap: 0.35rem;">
+						<form action="/chat/new" method="POST" style="margin: 0;">
+							<button type="submit" class="btn btn-primary" style="font-size: 0.75rem; padding: 0.3rem 0.55rem; display: flex; align-items: center; gap: 0.25rem;" title={ T(ctx, "Create new conversation", "ایجاد گفتگوی جدید") }>
+								@Icon("plus", "svg-icon-sm")
+								<span>{ T(ctx, "New", "جدید") }</span>
+							</button>
+						</form>
+					</div>
+				</div>
+				<div class="chat-session-toolbar">
+					<span>{ T(ctx, "Conversations", "گفتگوها") }</span>
+					<button type="button" class="chat-session-filter" id="chat-telegram-filter" aria-pressed="true" title={ T(ctx, "Show Telegram conversations", "نمایش گفتگوهای تلگرام") }>
+						@Icon("telegram", "svg-icon-sm")
+						<span>{ T(ctx, "Telegram", "تلگرام") }</span>
+						<span class="chat-filter-dot" hidden aria-hidden="true"></span>
+					</button>
+				</div>
+				<div class="chat-sessions-list" id="chat-session-list" data-revision={ sidebarRevision }>
+					@ChatSessionRows(sessionID, sessions)
+				</div>
+
+				<div class="chat-sidebar-footer">
+					@HeartbeatMount()
+					<a href={ settingsFromChatURL(sessionID) } class="chat-settings-link">
+						@Icon("settings", "svg-icon-sm")
+						<span>{ T(ctx, "Settings", "تنظیمات") }</span>
+					</a>
+
+					<!-- Language & Theme Row -->
+					<div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding-top: 0.2rem;">
+						<div style="display: flex; background: var(--bg-primary); border: 1px solid var(--border); border-radius: 9999px; padding: 2px;">
+							<a
+								href={ templ.SafeURL("/chat?session_id=" + url.QueryEscape(sessionID) + "&lang=en") }
+								style={ templ.KV("background: var(--accent); color: #fff;", !IsRTL(ctx)), "font-size: 0.72rem; padding: 0.15rem 0.5rem; border-radius: 9999px; text-decoration: none; color: var(--text-muted);" }
+							>
+								EN
+							</a>
+							<a
+								href={ templ.SafeURL("/chat?session_id=" + url.QueryEscape(sessionID) + "&lang=fa") }
+								style={ templ.KV("background: var(--accent); color: #fff;", IsRTL(ctx)), "font-size: 0.72rem; padding: 0.15rem 0.5rem; border-radius: 9999px; text-decoration: none; color: var(--text-muted);" }
+							>
+								FA
+							</a>
+						</div>
+						<button
+							type="button"
+							class="btn btn-secondary theme-toggle-btn"
+							style="font-size: 0.75rem; padding: 0.2rem 0.55rem; display: flex; align-items: center; gap: 0.3rem;"
+							onclick="toggleWhiteboardTheme()"
+							title={ T(ctx, "Toggle Dark / Light Theme", "تغییر تم تیره / روشن") }
+						>
+							@Icon("moon", "svg-icon-sm", "theme-icon-dark")
+								@Icon("sun", "svg-icon-sm", "theme-icon-light")
+							<span class="theme-toggle-label">{ T(ctx, "Dark Mode", "تم تیره") }</span>
+						</button>
+					</div>
+				</div>
+			</div>
+
+			<!-- Center Area: Chat Feed & Floating Input -->
+			<div class="chat-main-area" id="chat-main-area">
+				<div class="chat-header-bar">
+					<div class="chat-header-leading" style="display: flex; align-items: center; gap: 0.6rem;">
+						<button
+							type="button"
+							id="chat-sidebar-toggle"
+							class="chat-sidebar-toggle"
+							onclick="toggleChatSessionsSidebar()"
+							aria-controls="chat-sessions-sidebar"
+							aria-expanded="true"
+							aria-label={ T(ctx, "Conversations", "گفتگوها") }
+							title={ T(ctx, "Conversations", "گفتگوها") }
+						>
+							@Icon("sidebar")
+						</button>
+						<div class="chat-current-session">
+							<span id="session-header-title" dir="auto">{ getSessionTitle(ctx, sessionID, sessions) }</span>
+							<details class="chat-rename" id="chat-rename">
+								<summary class="chat-session-icon" aria-label={ T(ctx, "Rename conversation", "تغییر نام گفتگو") } title={ T(ctx, "Rename conversation", "تغییر نام گفتگو") }>
+									@Icon("edit", "svg-icon-sm")
+								</summary>
+								<form class="chat-rename-form" method="POST" hx-post="/chat/session/rename" hx-target="#session-header-title" hx-swap="innerHTML">
+									<input type="hidden" name="session_id" value={ sessionID }/>
+									<label for="chat-session-title-input">{ T(ctx, "Conversation title", "عنوان گفتگو") }</label>
+									<input id="chat-session-title-input" type="text" name="title" required maxlength="80" dir="auto"/>
+									<div class="chat-rename-actions">
+										<button type="submit" class="btn btn-primary">{ T(ctx, "Save", "ذخیره") }</button>
+										<button type="button" class="btn btn-secondary" hx-post="/chat/session/rename-ai" hx-include="closest form" hx-target="#session-header-title" hx-swap="innerHTML">
+											{ T(ctx, "Suggest with AI", "پیشنهاد با هوش مصنوعی") }
+										</button>
+									</div>
+									<p id="chat-rename-error" role="alert" hidden></p>
+								</form>
+							</details>
+						</div>
+					</div>
+					<div style="display: flex; align-items: center; gap: 0.4rem;">
+						<button
+							type="button"
+							class="btn btn-secondary chat-clear-button"
+							style="font-size: 0.8rem; padding: 0.35rem 0.75rem; display: flex; align-items: center; gap: 0.35rem;"
+							title={ T(ctx, "Clear messages in this session", "پاکسازی پیام‌های این سشن") }
+							hx-delete={ "/chat/clear?session_id=" + sessionID }
+							hx-target="#chat-messages"
+							hx-swap="innerHTML"
+							hx-confirm={ T(ctx, "Are you sure you want to clear all messages in this session?", "آیا از پاکسازی تمام پیام‌های این سشن اطمینان دارید؟") }
+						>
+							@Icon("broom", "svg-icon-sm")
+							<span>{ T(ctx, "Clear History", "پاکسازی پیام‌ها") }</span>
+						</button>
+
+					</div>
+				</div>
+
+				<div class="chat-messages" id="chat-messages">
+					@ChatTranscript(history, running)
+				</div>
+
+
+
+                <!-- Claude-style Floating Input Card -->
+				<div class="chat-input-bar">
+					<div class="claude-input-wrapper">
+						<!-- Slash Commands Autocomplete / Picker Popup -->
+						<div class="slash-commands-popup" id="slash-commands-popup">
+							<div class="slash-popup-header">
+								<span>⚡ { T(ctx, "Available Commands", "دستورات موجود") }</span>
+								<span style="font-size: 0.72rem; color: var(--text-muted); font-family: monospace;">ESC { T(ctx, "to close", "بستن") }</span>
+							</div>
+							<div class="slash-popup-list" id="slash-popup-list">
+								<button type="button" class="slash-item" data-cmd="/help" onclick="selectSlashCommand('/help')">
+									<div class="slash-item-left">
+										<span class="slash-cmd-icon">👋</span>
+										<span class="slash-cmd-tag">/help</span>
+										<span class="slash-cmd-desc">{ T(ctx, "System overview & capabilities", "راهنمای سیستم و قابلیت‌ها") }</span>
+									</div>
+								</button>
+								<button type="button" class="slash-item" data-cmd="/clear" onclick="selectSlashCommand('/clear')">
+									<div class="slash-item-left">
+										<span class="slash-cmd-icon">🧹</span>
+										<span class="slash-cmd-tag">/clear</span>
+										<span class="slash-cmd-desc">{ T(ctx, "Clear this session's history", "پاکسازی کامل تاریخچه این سشن") }</span>
+									</div>
+								</button>
+								<button type="button" class="slash-item" data-cmd="/compact" onclick="selectSlashCommand('/compact')">
+									<div class="slash-item-left">
+										<span class="slash-cmd-icon">🗜️</span>
+										<span class="slash-cmd-tag">/compact</span>
+										<span class="slash-cmd-desc">{ T(ctx, "Intelligently summarize & compress chat history", "فشرده‌سازی هوشمند تاریخچه چت") }</span>
+									</div>
+								</button>
+								<button type="button" class="slash-item" data-cmd="/learn" onclick="selectSlashCommand('/learn ')">
+									<div class="slash-item-left">
+										<span class="slash-cmd-icon">🧠</span>
+										<span class="slash-cmd-tag">/learn</span>
+										<span class="slash-cmd-desc">{ T(ctx, "Extract preferences & auto-update memory", "استخراج خودکار ترجیحات و یادگیری فعال") }</span>
+									</div>
+								</button>
+								<button type="button" class="slash-item" data-cmd="/memory" onclick="selectSlashCommand('/memory')">
+									<div class="slash-item-left">
+										<span class="slash-cmd-icon">📑</span>
+										<span class="slash-cmd-tag">/memory</span>
+										<span class="slash-cmd-desc">{ T(ctx, "View long-term stored facts", "مشاهده فکت‌های ثبت‌شده در حافظه پایدار") }</span>
+									</div>
+								</button>
+								<button type="button" class="slash-item" data-cmd="/remember" onclick="selectSlashCommand('/remember ')">
+									<div class="slash-item-left">
+										<span class="slash-cmd-icon">✍️</span>
+										<span class="slash-cmd-tag">/remember</span>
+										<span class="slash-cmd-desc">{ T(ctx, "Save a new persistent fact to memory", "ثبت یک فکت جدید در حافظه پایدار") }</span>
+									</div>
+								</button>
+								<button type="button" class="slash-item" data-cmd="/status" onclick="selectSlashCommand('/status')">
+									<div class="slash-item-left">
+										<span class="slash-cmd-icon">📊</span>
+										<span class="slash-cmd-tag">/status</span>
+										<span class="slash-cmd-desc">{ T(ctx, "Session history stats & estimated tokens", "وضعیت سشن، پیام‌ها و توکن‌های تخمینی") }</span>
+									</div>
+								</button>
+								<button type="button" class="slash-item" data-cmd="/prompt" onclick="selectSlashCommand('/prompt')">
+									<div class="slash-item-left">
+										<span class="slash-cmd-icon">🔍</span>
+										<span class="slash-cmd-tag">/prompt</span>
+										<span class="slash-cmd-desc">{ T(ctx, "Inspect prompt breakdown & cache efficiency", "بررسی پرامپت، تفکیک بخش‌ها و کش") }</span>
+									</div>
+								</button>
+								<button type="button" class="slash-item" data-cmd="/rename" onclick="selectSlashCommand('/rename')">
+									<div class="slash-item-left">
+										<span class="slash-cmd-icon">✨</span>
+										<span class="slash-cmd-tag">/rename</span>
+										<span class="slash-cmd-desc">{ T(ctx, "Name current session with AI", "نام‌گذاری هوشمند سشن با هوش مصنوعی") }</span>
+									</div>
+								</button>
+							</div>
+						</div>
+
+						<div id="chat-selected-files" class="chat-selected-files" hidden></div>
+						<div id="chat-upload-error" class="chat-upload-error" role="alert" hidden></div>
+						<form
+							id="chat-form"
+							class="claude-input-card"
+							onsubmit="handleChatSubmit(event)"
+						>
+							<input type="hidden" name="session_id" value={ sessionID }/>
+							<button
+								type="button"
+								class="slash-trigger-btn"
+								id="slash-trigger-btn"
+								onclick="toggleSlashMenu(event)"
+								title={ T(ctx, "Slash Commands (/)", "دستورات (/)") }
+							>
+								/
+							</button>
+							<input type="file" id="chat-file-input" data-limit-mib={ fmt.Sprint(uploadMiB) } multiple hidden/>
+							<button type="button" class="chat-media-button" onclick="document.getElementById('chat-file-input').click()"
+								title={ T(ctx, "Attach files", "پیوست فایل") }
+								aria-label={ T(ctx, "Attach files", "پیوست فایل") }>
+								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+									<path d="m8 16 8.5-8.5a2 2 0 0 0-2.8-2.8l-9 9a4 4 0 0 0 5.7 5.7l9.1-9.1"/>
+								</svg>
+							</button>
+							<button type="button" class="chat-media-button" id="chat-record-voice" onclick="toggleChatRecording()"
+								title={ T(ctx, "Record voice", "ضبط ویس") }
+								aria-label={ T(ctx, "Record voice", "ضبط ویس") } aria-pressed="false" hidden>
+								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+									<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6"/>
+								</svg>
+							</button>
+							<textarea
+								id="message-input"
+								autofocus
+								name="message"
+								dir="auto"
+								class="claude-textarea"
+								placeholder={ T(ctx, "Message Lili or type / for commands (Shift+Enter for newline, Enter to send)...", "پیام خود را بنویسید یا با / دستورات را انتخاب کنید...") }
+								rows="1"
+								onkeydown="handleKeyDown(event)"
+								oninput="autoResize(this); handleMessageInput(this);"
+							></textarea>
+							<button
+								type="button"
+								class="claude-stop-btn"
+								id="stop-btn"
+								onclick="stopExecution()"
+								style="display: none;"
+								title={ T(ctx, "Stop Execution", "توقف پردازش") }
+							>
+								<svg viewBox="0 0 24 24" fill="currentColor" style="width: 13px; height: 13px;"><rect x="4" y="4" width="16" height="16" rx="2.5"/></svg>
+							</button>
+							<button
+								type="submit"
+								class="claude-send-btn"
+								id="send-btn"
+								title={ T(ctx, "Send Message", "ارسال پیام") }
+							>
+								@Icon("send")
+							</button>
+						</form>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<script>
+			function toggleSlashMenu(e) {
+				if (e) e.stopPropagation();
+				const menu = document.getElementById('slash-commands-popup');
+				if (!menu) return;
+				const isShowing = menu.classList.toggle('show');
+				if (isShowing) {
+					menu.querySelectorAll('.slash-item').forEach(function(item) {
+						item.style.display = 'flex';
+					});
+				}
+			}
+
+			function closeSlashMenu() {
+				const menu = document.getElementById('slash-commands-popup');
+				if (menu) menu.classList.remove('show');
+			}
+
+			let syncInProgress = false;
+			let chatRevision = 0;
+			const workingStatus = document.getElementById('session-working-status');
+            let serverRunning = !workingStatus.hidden;
+			// Recover unsent text from older versions into the editable composer.
+			const oldQueueKey = 'lili.queue.' + getSessionId();
+			try {
+				const unsent = JSON.parse(sessionStorage.getItem(oldQueueKey) || '[]');
+				if (Array.isArray(unsent) && unsent.length) {
+					const input = document.getElementById('message-input');
+					input.value = unsent.join('\n\n');
+					autoResize(input);
+				}
+			} catch (err) {}
+			let isStreamingActive = false;
+			let currentHistoryCount = 0;
+
+			function getSessionId() {
+				const chatWin = document.getElementById('chat-window');
+				return chatWin ? (chatWin.getAttribute('data-session-id') || 'web-default') : 'web-default';
+			}
+
+			function initHistoryCount() {
+				const chatWin = document.getElementById('chat-window');
+				if (chatWin) {
+					currentHistoryCount = parseInt(chatWin.getAttribute('data-history-count') || '0', 10);
+				}
+			}
+			initHistoryCount();
+
+			function selectSlashCommand(cmd) {
+				const input = document.getElementById('message-input');
+				if (!input) return;
+				closeSlashMenu();
+				input.value = cmd;
+				autoResize(input);
+				if (cmd.endsWith(' ')) {
+					input.focus();
+				} else {
+					handleChatSubmit();
+				}
+			}
+
+			function handleMessageInput(el) {
+				const val = el.value.trim();
+				const menu = document.getElementById('slash-commands-popup');
+				if (!menu) return;
+				if (val.startsWith('/')) {
+					menu.classList.add('show');
+					const query = val.toLowerCase();
+					const items = menu.querySelectorAll('.slash-item');
+					items.forEach(function(item) {
+						const cmd = (item.getAttribute('data-cmd') || '').toLowerCase();
+						const text = item.textContent.toLowerCase();
+						if (cmd.includes(query) || text.includes(query.replace('/', ''))) {
+							item.style.display = 'flex';
+						} else {
+							item.style.display = 'none';
+						}
+					});
+				} else {
+					menu.classList.remove('show');
+				}
+			}
+
+			document.addEventListener('click', function(e) {
+				const menu = document.getElementById('slash-commands-popup');
+				const trigger = document.getElementById('slash-trigger-btn');
+				if (menu && menu.classList.contains('show')) {
+					if (!menu.contains(e.target) && e.target !== trigger) {
+						closeSlashMenu();
+					}
+				}
+			});
+
+			function autoResize(el) {
+				el.style.height = 'auto';
+				el.style.height = Math.min(el.scrollHeight, 180) + 'px';
+			}
+
+			function handleKeyDown(e) {
+				if (e.key === 'Escape') {
+					closeSlashMenu();
+					return;
+				}
+				if (e.key === 'Enter' && !e.shiftKey) {
+					e.preventDefault();
+					closeSlashMenu();
+					handleChatSubmit(e);
+				}
+			}
+
+			function refreshHeartbeat() {
+				const indicator = document.getElementById('heartbeat-container');
+				if (indicator && window.htmx) htmx.trigger(indicator, 'lili:activity');
+			}
+
+			function updateTurnControls() {
+				const busy = isStreamingActive || serverRunning;
+				document.getElementById('session-working-status').hidden = isStreamingActive || !serverRunning;
+				const stop = document.getElementById('stop-btn');
+				const send = document.getElementById('send-btn');
+				if (stop) stop.style.display = busy ? 'flex' : 'none';
+				const rtl = document.documentElement.dir === 'rtl';
+				if (send) {
+					send.title = busy ? (rtl ? 'ادامه با پیام جدید' : 'Continue with a new message') : (rtl ? 'ارسال پیام' : 'Send message');
+					send.setAttribute('aria-label', send.title);
+				}
+			}
+
+			const chatFileInput = document.getElementById('chat-file-input');
+			const chatFileList = document.getElementById('chat-selected-files');
+			const uploadMiB = Number(chatFileInput.dataset.limitMib);
+			const uploadError = document.getElementById('chat-upload-error');
+			const recordButton = document.getElementById('chat-record-voice');
+			const chatIsRTL = document.documentElement.dir === 'rtl';
+			let chatFiles = [];
+			let recorder = null;
+			let openingMicrophone = false;
+
+			function showUploadError(message) {
+				uploadError.textContent = message;
+				uploadError.hidden = !message;
+			}
+
+			function renderChatFiles() {
+				chatFileList.replaceChildren();
+				chatFiles.forEach((file, index) => {
+					const item = document.createElement('div');
+					const name = document.createElement('bdi');
+					name.textContent = file.name;
+					const remove = document.createElement('button');
+					remove.type = 'button';
+					remove.textContent = '×';
+					remove.setAttribute('aria-label', (chatIsRTL ? 'برداشتن ' : 'Remove ') + file.name);
+					remove.onclick = () => {
+						chatFiles.splice(index, 1);
+						renderChatFiles();
+					};
+					item.append(name, remove);
+					chatFileList.appendChild(item);
+				});
+				chatFileList.hidden = chatFiles.length === 0;
+			}
+
+			function addChatFiles(files) {
+				const selected = [...chatFiles, ...files];
+				if (selected.length > 4 || selected.some(file => file.size === 0) ||
+					selected.reduce((size, file) => size + file.size, 0) > uploadMiB * 1024 * 1024) {
+					showUploadError(chatIsRTL ? ('حداکثر ۴ فایل غیرخالی با مجموع حجم ' + uploadMiB + ' مگابایت بفرستید.') :
+						('Attach up to four non-empty files totaling ' + uploadMiB + ' MiB.'));
+					return;
+				}
+				chatFiles = selected;
+				showUploadError('');
+				renderChatFiles();
+			}
+
+			chatFileInput.addEventListener('change', () => {
+				addChatFiles(chatFileInput.files);
+				chatFileInput.value = '';
+			});
+			document.getElementById('message-input').addEventListener('paste', event => {
+				if (event.clipboardData.files.length > 0) addChatFiles(event.clipboardData.files);
+			});
+			const dropArea = document.getElementById('chat-main-area');
+            let dragDepth = 0;
+            dropArea.addEventListener('dragenter', event => {
+                if (!event.dataTransfer.types.includes('Files')) return;
+                event.preventDefault();
+                dragDepth++;
+                dropArea.classList.add('chat-drop-active');
+            });
+            dropArea.addEventListener('dragleave', () => {
+                dragDepth = Math.max(0, dragDepth - 1);
+                if (!dragDepth) dropArea.classList.remove('chat-drop-active');
+            });
+			dropArea.addEventListener('dragover', event => {
+				if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+			});
+			dropArea.addEventListener('drop', event => {
+				dragDepth = 0;
+                dropArea.classList.remove('chat-drop-active');
+                if (!event.dataTransfer.files.length) return;
+				event.preventDefault();
+				addChatFiles(event.dataTransfer.files);
+			});
+
+			recordButton.hidden = !(navigator.mediaDevices && window.MediaRecorder);
+			async function toggleChatRecording() {
+				if (recorder) {
+					if (recorder.state === 'recording') recorder.stop();
+					return;
+				}
+				if (openingMicrophone) return;
+				openingMicrophone = true;
+				let stream;
+				try {
+					stream = await navigator.mediaDevices.getUserMedia({audio: true});
+					const mimeType = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus']
+						.find(type => MediaRecorder.isTypeSupported(type));
+					recorder = mimeType ? new MediaRecorder(stream, {mimeType}) : new MediaRecorder(stream);
+					const activeRecorder = recorder;
+					const chunks = [];
+					const stopLabel = chatIsRTL ? 'پایان ضبط' : 'Stop recording';
+					recordButton.setAttribute('aria-pressed', 'true');
+					recordButton.setAttribute('aria-label', stopLabel);
+					recordButton.title = stopLabel;
+					const timer = setTimeout(() => {
+						if (activeRecorder.state === 'recording') activeRecorder.stop();
+					}, 120000);
+					activeRecorder.ondataavailable = event => {
+						if (event.data.size > 0) chunks.push(event.data);
+					};
+					activeRecorder.onstop = () => {
+						clearTimeout(timer);
+						stream.getTracks().forEach(track => track.stop());
+						recorder = null;
+						const label = chatIsRTL ? 'ضبط ویس' : 'Record voice';
+						recordButton.setAttribute('aria-pressed', 'false');
+						recordButton.setAttribute('aria-label', label);
+						recordButton.title = label;
+						if (!chunks.length) return;
+						const type = activeRecorder.mimeType;
+						const ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';
+						addChatFiles([new File(chunks, 'voice.' + ext, {type})]);
+					};
+					activeRecorder.start();
+				} catch (err) {
+					if (stream) stream.getTracks().forEach(track => track.stop());
+					recorder = null;
+					recordButton.setAttribute('aria-pressed', 'false');
+					showUploadError(chatIsRTL ? 'دسترسی به میکروفون برقرار نشد.' : 'Could not access the microphone.');
+				} finally {
+					openingMicrophone = false;
+				}
+			}
+
+			function handleChatSubmit(e) {
+				if (e) e.preventDefault();
+				const input = document.getElementById('message-input');
+				const val = input && input.value.trim();
+				if (!val && !chatFiles.length) return;
+				const files = chatFiles;
+				chatFiles = [];
+				renderChatFiles();
+				showUploadError('');
+				input.value = '';
+				autoResize(input);
+				sessionStorage.removeItem(oldQueueKey);
+				sendChatMessage(val, files);
+			}
+
+			function sendChatMessage(val, files, resume = false) {
+				const container = document.getElementById('new-messages');
+				if (!container) return;
+
+				const sessionId = getSessionId();
+
+				// 1. Remove previous thinking bubble if any
+				const oldPending = document.getElementById('pending-thinking-bubble');
+				if (oldPending) oldPending.remove();
+
+				// 2. Append User Message Bubble Instantly (Optimistic UI)
+				const userBubble = document.createElement('div');
+				userBubble.className = 'chat-bubble bubble-user';
+				const userContent = document.createElement('div');
+				userContent.className = 'chat-user-content';
+				userContent.dir = 'auto';
+				userContent.textContent = [val, ...files.map(file => file.name)].filter(Boolean).join('\n');
+				userBubble.appendChild(userContent);
+				if (!resume) container.appendChild(userBubble);
+				const welcome = document.getElementById('chat-welcome');
+				if (welcome) welcome.remove();
+				// 4. Append Lili Thinking Bubble with live steps checklist (compact single-line initially)
+				const thinkingBubble = document.createElement('div');
+				thinkingBubble.id = 'pending-thinking-bubble';
+				thinkingBubble.className = 'chat-bubble bubble-assistant thinking-bubble-active';
+				const isRtl = document.documentElement.getAttribute('dir') === 'rtl';
+				thinkingBubble.innerHTML = '<div style="display: flex; align-items: center; gap: 0.45rem; font-size: 0.85rem; color: var(--text-secondary); line-height: 1.3;">' +
+					'<span class="thinking-avatar-icon" style="display: inline-flex; align-items: center; color: var(--primary, #38bdf8);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 14px; height: 14px;"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="16" x2="8" y2="16"/><line x1="16" y1="16" x2="16" y2="16"/></svg></span>' +
+					'<span style="font-weight: 600; color: var(--text-primary); font-size: 0.85rem;">' + (isRtl ? 'لیلی' : 'Lili') + '</span>' +
+					'<span class="thinking-dots-anim" style="display: inline-flex; align-items: center; gap: 3px; margin-inline-start: 0.2rem;">' +
+						'<span style="width: 4px; height: 4px; background: var(--primary, #38bdf8); border-radius: 50%; display: inline-block; animation: pulseDots 1.4s infinite ease-in-out both;"></span>' +
+						'<span style="width: 4px; height: 4px; background: var(--primary, #38bdf8); border-radius: 50%; display: inline-block; animation: pulseDots 1.4s infinite ease-in-out both 0.2s;"></span>' +
+						'<span style="width: 4px; height: 4px; background: var(--primary, #38bdf8); border-radius: 50%; display: inline-block; animation: pulseDots 1.4s infinite ease-in-out both 0.4s;"></span>' +
+					'</span>' +
+					'<span id="thinking-status-label" style="font-size: 0.78rem; color: var(--text-muted); margin-inline-start: 0.25rem;">' +
+						(files.length
+							? (isRtl ? 'در حال فرستادن پیوست‌ها…' : 'Uploading attachments…')
+							: (isRtl ? 'در حال انجام فرآیند...' : 'Processing...')) +
+					'</span>' +
+				'</div>' +
+				'<div id="thinking-steps-list" style="display: none; margin-top: 0.5rem; flex-direction: column; gap: 0.3rem; font-size: 0.78rem;"></div>';
+				container.appendChild(thinkingBubble);
+				scrollChatToBottom(true);
+
+				isStreamingActive = true;
+				const turnRevision = ++chatRevision;
+				updateTurnControls();
+				refreshHeartbeat();
+
+				const formData = new FormData();
+				formData.append('session_id', sessionId);
+				formData.append('message', val);
+				for (const file of files) formData.append('attachments', file);
+
+				const request = resume
+                    ? fetch('/chat/live?session_id=' + encodeURIComponent(sessionId), {cache: 'no-store'})
+                    : fetch('/chat/send?stream=1', {
+					method: 'POST',
+					body: formData
+				});
+				request.then(async function(response) {
+                    if (response.status === 204) { finalize(); return; }
+					if (!response.ok) {
+						const contentType = response.headers.get('Content-Type') || '';
+						const message = contentType.startsWith('text/plain') ? await response.text() : '';
+						throw new Error(message || (response.status === 413
+							? (chatIsRTL ? 'حجم فایل از سقف سرور بیشتر است.' : 'The file exceeds the server upload limit.')
+							: ('HTTP ' + response.status)));
+					}
+					const reader = response.body.getReader();
+					const decoder = new TextDecoder('utf-8');
+					let buffer = '';
+
+					function processBuffer() {
+						let eventIdx;
+						while ((eventIdx = buffer.indexOf('\n\n')) !== -1) {
+							const rawEvent = buffer.substring(0, eventIdx);
+							buffer = buffer.substring(eventIdx + 2);
+
+							let eventType = 'message';
+							let dataStr = '';
+							const lines = rawEvent.split('\n');
+							for (let i = 0; i < lines.length; i++) {
+								const line = lines[i];
+								if (line.startsWith('event: ')) {
+									eventType = line.substring(7).trim();
+								} else if (line.startsWith('data: ')) {
+									dataStr = line.substring(6).trim();
+								}
+							}
+
+							if (eventType === 'attachments_received') {
+								const label = thinkingBubble.querySelector('#thinking-status-label');
+								if (label) label.textContent = isRtl ? 'در حال بررسی پیوست‌ها…' : 'Processing attachments…';
+							} else if (eventType === 'steps') {
+								try {
+									const update = JSON.parse(dataStr);
+                                    const list = thinkingBubble.querySelector('#thinking-steps-list');
+                                    list.style.display = 'block';
+                                    if (update.complete && list.lastElementChild) {
+                                      const wasOpen = list.lastElementChild.open;
+                                      list.lastElementChild.remove();
+                                      list.insertAdjacentHTML('beforeend', update.html);
+                                      list.lastElementChild.open = wasOpen;
+                                    } else {
+                                      list.insertAdjacentHTML('beforeend', update.html);
+                                    }
+                                    refreshHeartbeat();
+                                    scrollChatToBottom();
+                                } catch (e) {}
+							} else if (eventType === 'whiteboard') {
+								try {
+									thinkingBubble.insertAdjacentHTML('beforeend', JSON.parse(dataStr));
+									scrollChatToBottom(true);
+								} catch (e) {}
+							} else if (eventType === 'done') {
+								try {
+									const doneData = JSON.parse(dataStr);
+									const pending = document.getElementById('pending-thinking-bubble');
+									if (pending) pending.remove();
+									let html = typeof doneData === 'string' ? doneData : (doneData.html || '');
+									if (doneData && Number.isInteger(doneData.total_count) && doneData.total_count > 0) {
+										currentHistoryCount = -1;
+									}
+									if (html && (!resume || !doneData.total_count)) {
+										const tempDiv = document.createElement('div');
+										tempDiv.innerHTML = html;
+										while (tempDiv.firstChild) {
+											container.appendChild(tempDiv.firstChild);
+										}
+									}
+									scrollChatToBottom(true);
+								} catch (e) {}
+							}
+						}
+					}
+
+					function readChunk() {
+						reader.read().then(function(chunk) {
+							if (turnRevision !== chatRevision) {
+								reader.cancel().catch(function() {});
+								return;
+							}
+							if (chunk.done) {
+								finalize();
+								return;
+							}
+							buffer += decoder.decode(chunk.value, { stream: true });
+							processBuffer();
+							readChunk();
+						}).catch(function(err) {
+							finalize();
+						});
+					}
+
+					readChunk();
+				}).catch(function(err) {
+					if (!resume && turnRevision === chatRevision) {
+						userBubble.remove();
+						const input = document.getElementById('message-input');
+						if (!input.value) input.value = val;
+						if (!chatFiles.length) addChatFiles(files);
+						showUploadError(err.message);
+					}
+					finalize();
+				});
+
+				function finalize() {
+					if (turnRevision !== chatRevision) return;
+					isStreamingActive = false;
+                    if (resume) currentHistoryCount = -1;
+					thinkingBubble.remove();
+					chatRevision++;
+					updateTurnControls();
+					refreshHeartbeat();
+					syncNewMessages();
+				}
+			}
+
+			const sessionList = document.getElementById('chat-session-list');
+			const telegramFilter = document.getElementById('chat-telegram-filter');
+			const sessionRows = () => Array.from(sessionList.querySelectorAll('[data-session-row]'));
+			let sidebarRevision = sessionList.dataset.revision;
+			const pinnedSessions = new Set();
+			function loadPins() {
+				pinnedSessions.clear();
+				try {
+					for (const id of JSON.parse(localStorage.getItem('lili.pinned-sessions') || '[]')) pinnedSessions.add(id);
+				} catch (err) {}
+			}
+			loadPins();
+
+			function applySessionPreferences() {
+				const showTelegram = localStorage.getItem('lili.hide-telegram') !== 'true';
+				telegramFilter.setAttribute('aria-pressed', String(showTelegram));
+				const rows = sessionRows();
+				// Use the server's most recent ordering within each group.
+				rows.sort((a, b) => Number(pinnedSessions.has(b.dataset.sessionRow)) - Number(pinnedSessions.has(a.dataset.sessionRow)) || Number(a.dataset.order) - Number(b.dataset.order));
+				for (const row of rows) {
+					const pinned = pinnedSessions.has(row.dataset.sessionRow);
+					row.querySelector('[data-pin-session]').setAttribute('aria-pressed', String(pinned));
+					row.hidden = !showTelegram && row.dataset.telegram === 'true' && row.dataset.active !== 'true';
+				}
+				const focused = document.activeElement;
+				rows.forEach((row, index) => {
+					if (sessionList.children[index] !== row) sessionList.insertBefore(row, sessionList.children[index]);
+				});
+				if (document.activeElement !== focused && sessionList.contains(focused)) focused.focus({preventScroll: true});
+			}
+
+			function updateUnread(markActive) {
+				let hiddenTelegramUnread = false;
+				for (const row of sessionRows()) {
+					const link = row.querySelector('[data-session-key]');
+					const {sessionKey: id, lastReply: reply, telegramRead} = link.dataset;
+					const key = 'lili.seen-reply.' + id;
+					let seen = localStorage.getItem(key);
+					if (reply && markActive && id === getSessionId() && !document.hidden &&
+							Number(link.dataset.sessionCount) === currentHistoryCount) {
+						seen = reply;
+						localStorage.setItem(key, reply);
+					}
+					const unread = !!reply && reply !== seen && reply !== telegramRead;
+					link.querySelector('.chat-unread').hidden = !unread;
+					hiddenTelegramUnread ||= unread && row.hidden && row.dataset.telegram === 'true';
+				}
+				telegramFilter.querySelector('.chat-filter-dot').hidden = !hiddenTelegramUnread;
+			}
+
+			function refreshSessionRows(html) {
+				const focused = document.activeElement.closest('[data-session-row]');
+				const focusedIndex = focused ? Array.from(focused.querySelectorAll('a, button')).indexOf(document.activeElement) : -1;
+				const focusID = focused?.dataset.sessionRow;
+				const scrollPosition = sessionList.scrollTop;
+				if (typeof html === 'string') sessionList.innerHTML = html;
+				const rows = sessionRows();
+				rows.forEach((row, index) => { row.dataset.order = index; });
+				applySessionPreferences();
+				sessionList.scrollTop = scrollPosition;
+				if (focusedIndex >= 0) {
+					const row = rows.find(row => row.dataset.sessionRow === focusID);
+					row?.querySelectorAll('a, button')[focusedIndex]?.focus({preventScroll: true});
+				}
+			}
+
+			sessionList.addEventListener('click', function(evt) {
+				const pin = evt.target.closest('[data-pin-session]');
+				if (!pin) return;
+				const id = pin.closest('[data-session-row]').dataset.sessionRow;
+				if (pinnedSessions.has(id)) pinnedSessions.delete(id);
+				else pinnedSessions.add(id);
+				localStorage.setItem('lili.pinned-sessions', JSON.stringify([...pinnedSessions]));
+				applySessionPreferences();
+			});
+			telegramFilter.addEventListener('click', function() {
+				localStorage.setItem('lili.hide-telegram', String(telegramFilter.getAttribute('aria-pressed') === 'true'));
+				applySessionPreferences();
+				updateUnread(false);
+			});
+			window.addEventListener('storage', function(evt) {
+				if (evt.key === 'lili.pinned-sessions') loadPins();
+				if (['lili.pinned-sessions', 'lili.hide-telegram'].includes(evt.key)) {
+					applySessionPreferences();
+					updateUnread(false);
+				}
+				if (evt.key?.startsWith('lili.seen-reply.')) updateUnread(false);
+			});
+
+			const rename = document.getElementById('chat-rename');
+			const renameField = document.getElementById('chat-session-title-input');
+			const renameError = document.getElementById('chat-rename-error');
+			const renameToggle = rename.querySelector('summary');
+			renameToggle.addEventListener('click', function() {
+				if (rename.open) return;
+				const title = document.getElementById('session-header-title').textContent.trim();
+				renameField.value = title;
+				renameError.hidden = true;
+				requestAnimationFrame(function() {
+					if (!rename.open || renameField.value !== title) return;
+					renameField.focus();
+					renameField.select();
+				});
+			});
+			rename.addEventListener('keydown', function(evt) {
+				if (evt.key !== 'Escape') return;
+				rename.open = false;
+				renameToggle.focus();
+			});
+			document.addEventListener('click', function(evt) {
+				if (rename.open && !rename.contains(evt.target)) rename.open = false;
+			});
+			rename.addEventListener('htmx:afterRequest', function(evt) {
+				if (evt.detail.successful) {
+					rename.open = false;
+					renameToggle.focus();
+					sidebarRevision = '';
+					syncNewMessages();
+				} else {
+					renameError.textContent = evt.detail.xhr.responseText;
+					renameError.hidden = false;
+				}
+			});
+
+			function syncNewMessages() {
+				if (syncInProgress) return;
+				const sessionId = getSessionId();
+				if (!sessionId) return;
+				const revision = chatRevision;
+				const requestedSidebarRevision = sidebarRevision;
+				syncInProgress = true;
+				fetch('/chat/sync?session_id=' + encodeURIComponent(sessionId) + '&after_count=' + currentHistoryCount + '&sidebar=' + encodeURIComponent(requestedSidebarRevision))
+					.then(function(r) { return r.json(); })
+					.then(function(data) {
+						if (revision !== chatRevision || !Number.isInteger(data.total_count)) return;
+						if (!isStreamingActive && typeof data.html === 'string') {
+							const transcript = document.getElementById('chat-messages');
+							const nearBottom = transcript.scrollHeight - transcript.clientHeight - transcript.scrollTop <= 180;
+							const previousOffset = transcript.scrollTop;
+							transcript.innerHTML = data.html;
+							currentHistoryCount = data.total_count;
+							if (nearBottom) scrollChatToBottom(true);
+							else transcript.scrollTop = previousOffset;
+						}
+						if (!isStreamingActive) serverRunning = data.running;
+						if (typeof data.sidebar_html === 'string' && requestedSidebarRevision === sidebarRevision) {
+							refreshSessionRows(data.sidebar_html);
+							sidebarRevision = data.sidebar_revision;
+							const currentTitle = sessionList.querySelector('[aria-current="page"] .chat-session-title');
+							if (currentTitle) document.getElementById('session-header-title').textContent = currentTitle.textContent;
+						}
+						if (!isStreamingActive && data.live && data.running) sendChatMessage('', [], true);
+						updateUnread(!isStreamingActive && !data.running);
+						updateTurnControls();
+					}).catch(function() {}).finally(function() { syncInProgress = false; });
+			}
+
+			function requestTurnStop(mode) {
+				const params = new URLSearchParams({session_id: getSessionId(), mode: mode});
+				const revision = chatRevision;
+				function stop(attempt) {
+					if (chatRevision !== revision) return;
+					fetch('/chat/stop', {method: 'POST', body: params})
+						.then(function(resp) { return resp.json(); })
+						.then(function(data) {
+							if (!data.stopped && isStreamingActive && attempt < 4) {
+								setTimeout(function() { stop(attempt + 1); }, 150);
+							} else {
+								syncNewMessages();
+							}
+						}).catch(function() {});
+				}
+				stop(0);
+			}
+
+			function stopExecution() {
+				requestTurnStop('stop');
+			}
+
+			if (localStorage.getItem('lili.seen-reply.initialized') !== 'true') {
+				for (const link of sessionList.querySelectorAll('[data-last-reply]')) {
+					if (link.dataset.lastReply) localStorage.setItem('lili.seen-reply.' + link.dataset.sessionKey, link.dataset.lastReply);
+				}
+				localStorage.setItem('lili.seen-reply.initialized', 'true');
+			}
+			refreshSessionRows();
+			updateUnread(true);
+			updateTurnControls();
+			document.addEventListener('visibilitychange', function() {
+				if (!document.hidden) syncNewMessages();
+			});
+			setInterval(syncNewMessages, 2500);
+			syncNewMessages();
+
+			function setPrompt(text) {
+				const input = document.getElementById('message-input');
+				if (input) {
+					input.value = text;
+					input.focus();
+					autoResize(input);
+				}
+			}
+
+			// Scroll chat strictly when needed, never interrupt user reading history
+			function scrollChatToBottom(force) {
+				const chatMessages = document.getElementById('chat-messages');
+				if (!chatMessages) return;
+				const isNearBottom = (chatMessages.scrollHeight - chatMessages.clientHeight - chatMessages.scrollTop) <= 180;
+				if (document.getElementById('whiteboard-viewer')?.open) return;
+				if (force || isNearBottom) {
+					chatMessages.scrollTop = chatMessages.scrollHeight;
+				}
+			}
+
+			// Multi-stage scroll to bottom on load (ensuring fonts, cards & SVGs have rendered)
+			window.addEventListener('DOMContentLoaded', function() {
+				scrollChatToBottom(true);
+				setTimeout(function() { scrollChatToBottom(true); }, 60);
+				setTimeout(function() { scrollChatToBottom(true); }, 250);
+				setTimeout(function() { scrollChatToBottom(true); }, 600);
+			});
+			scrollChatToBottom(true);
+			setTimeout(function() { scrollChatToBottom(true); }, 60);
+			setTimeout(function() { scrollChatToBottom(true); }, 250);
+			setTimeout(function() { scrollChatToBottom(true); }, 600);
+
+			// Only scroll on HTMX swaps when the chat feed itself is updated (never on heartbeat)
+			document.body.addEventListener('htmx:afterSwap', function(evt) {
+				if (evt.detail.target && (evt.detail.target.id === 'new-messages' || evt.detail.target.id === 'chat-messages')) {
+					scrollChatToBottom(true);
+				}
+			});
+
+			function nextSlide(wbId, total) {
+				let activeIdx = 0;
+				for (let i = 0; i < total; i++) {
+					const s = document.getElementById('slide-' + wbId + '-' + i);
+					if (s && s.style.display !== 'none') {
+						activeIdx = i;
+						break;
+					}
+				}
+				const nextIdx = (activeIdx + 1) % total;
+				showSlide(wbId, nextIdx, total);
+			}
+
+			function prevSlide(wbId, total) {
+				let activeIdx = 0;
+				for (let i = 0; i < total; i++) {
+					const s = document.getElementById('slide-' + wbId + '-' + i);
+					if (s && s.style.display !== 'none') {
+						activeIdx = i;
+						break;
+					}
+				}
+				const prevIdx = (activeIdx - 1 + total) % total;
+				showSlide(wbId, prevIdx, total);
+			}
+
+			function showSlide(wbId, idx, total) {
+				for (let i = 0; i < total; i++) {
+					const s = document.getElementById('slide-' + wbId + '-' + i);
+					if (s) {
+						s.style.display = (i === idx) ? 'block' : 'none';
+					}
+				}
+				const ind = document.getElementById('slide-indicator-' + wbId);
+				if (ind) {
+					ind.textContent = 'Slide ' + (idx + 1) + ' of ' + total;
+				}
+			}
+
+			const chatSidebar = document.getElementById('chat-sessions-sidebar');
+			const chatSidebarToggle = document.getElementById('chat-sidebar-toggle');
+			const compactChat = window.matchMedia('(max-width: 680px)');
+			function setChatSidebarOpen(open) {
+				chatSidebar.classList.toggle('collapsed', !open);
+				chatSidebarToggle.setAttribute('aria-expanded', String(open));
+				if (!open && chatSidebar.contains(document.activeElement)) chatSidebarToggle.focus();
+			}
+			function toggleChatSessionsSidebar() {
+				const open = chatSidebar.classList.contains('collapsed');
+				setChatSidebarOpen(open);
+				if (!compactChat.matches) localStorage.setItem('lili_sessions_collapsed', String(!open));
+			}
+			function initChatSidebar() {
+				setChatSidebarOpen(!compactChat.matches && localStorage.getItem('lili_sessions_collapsed') !== 'true');
+			}
+			initChatSidebar();
+			compactChat.addEventListener('change', initChatSidebar);
+			document.addEventListener('keydown', function(evt) {
+				if (evt.key === 'Escape' && compactChat.matches && !chatSidebar.classList.contains('collapsed')) {
+					setChatSidebarOpen(false);
+				}
+			});
+
+			async function downloadWhiteboardSVG(wbId) {
+				const image = document.querySelector('#svg-container-' + CSS.escape(wbId) + ' img');
+				if (!image) return;
+				const response = await fetch(image.src);
+				const url = URL.createObjectURL(await response.blob());
+				const link = document.createElement('a');
+				link.href = url;
+				link.download = wbId + '.svg';
+				document.body.appendChild(link);
+				link.click();
+				link.remove();
+				setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
+			}
+
+			function toggleWhiteboardZoom(wbId) {
+				const open = document.getElementById('whiteboard-viewer');
+                if (open) { open.close(); return; }
+                const card = document.getElementById('wb-card-' + wbId);
+                if (!card) return;
+                const modal = document.createElement('dialog');
+                modal.id = 'whiteboard-viewer';
+                modal.setAttribute('aria-label', card.querySelector('strong').textContent);
+                const copy = card.cloneNode(true);
+                const zoomId = wbId + '-viewer';
+                for (const el of [copy, ...copy.querySelectorAll('[id],[data-id]')]) {
+                    if (el.id) el.id = el.id.replace(wbId, zoomId);
+                    if (el.dataset.id === wbId) el.dataset.id = zoomId;
+                }
+                const close = copy.querySelector('.wb-zoom-btn');
+                close.textContent = document.documentElement.dir === 'rtl' ? 'بستن' : 'Close';
+                close.title = close.textContent;
+                modal.appendChild(copy);
+                modal.addEventListener('close', () => modal.remove(), {once:true});
+                document.body.appendChild(modal);
+                modal.showModal();
+                close.focus({preventScroll:true});
+            }
+        </script>
+	}
+}
+
+templ ChatTranscript(history []llm.Message, running ...bool) {
+	if len(history) == 0 {
+		<section class="chat-welcome" id="chat-welcome">
+			<div class="chat-welcome-mark" aria-hidden="true">
+				@Icon("robot", "svg-icon-lg")
+			</div>
+			<h1>{ T(ctx, "Hi, I’m Lili.", "سلام، من لیلی‌ام.") }</h1>
+			<p>{ T(ctx, "What are we working on today?", "امروز روی چی کار کنیم؟") }</p>
+			<div class="chat-starters">
+				<button type="button" data-prompt={ T(ctx, "Draw a whiteboard to explain this workflow: ", "این فرایند را روی وایت‌برد توضیح بده: ") } onclick="setPrompt(this.dataset.prompt)">
+					@Icon("prompt", "svg-icon-sm")
+					<span>{ T(ctx, "Draw a workflow", "رسم یک فرایند") }</span>
+				</button>
+				<button type="button" data-prompt={ T(ctx, "Search the web and compare these options: ", "در وب جست‌وجو کن و این گزینه‌ها را مقایسه کن: ") } onclick="setPrompt(this.dataset.prompt)">
+					@Icon("globe", "svg-icon-sm")
+					<span>{ T(ctx, "Compare options", "مقایسهٔ گزینه‌ها") }</span>
+				</button>
+			</div>
+		</section>
+	}
+	for _, item := range BuildChatDisplayItems(history) {
+		if item.Role == "user" {
+			@ChatUserMessage(item.Content, item.Attachments)
+		} else {
+			@ChatMessageItem(item.Role, item.Content, item.ToolCalls)
+		}
+	}
+	<div id="new-messages"></div>
+    <div id="session-working-status" class="chat-bubble session-working" role="status" hidden?={ len(running)==0 || !running[0] }>
+      @Icon("robot", "svg-icon-sm")
+      { T(ctx,"Lili is working…","لیلی در حال کار است…") }
+    </div>
+}
+
+templ WhiteboardBlock(wb *WhiteboardDisplayData) {
+	<div class="whiteboard-card" id={ "wb-card-" + wb.ID }>
+		<div class="whiteboard-card-header">
+			<div style="display: flex; align-items: center; gap: 0.5rem;">
+				<span style="font-size: 1.15rem;">🖊️</span>
+				<div>
+					<strong style="color: var(--text-primary); font-size: 0.95rem;">{ wb.Title }</strong>
+					if wb.Format == "slides" {
+						<span style="display: block; font-size: 0.72rem; color: var(--text-muted);">
+							{ fmt.Sprintf("%d اسلاید", len(wb.Slides)) }
+						</span>
+					}
+				</div>
+			</div>
+			<div style="display: flex; align-items: center; gap: 0.4rem;">
+				if wb.SVGContent != "" {
+					<button
+						type="button"
+						class="btn btn-secondary"
+						style="font-size: 0.72rem; padding: 0.25rem 0.6rem; display: inline-flex; align-items: center; gap: 0.25rem;"
+						data-id={ wb.ID }
+						onclick="downloadWhiteboardSVG(this.getAttribute('data-id'))"
+						title={ T(ctx, "Download SVG", "دانلود فایل وکتور SVG") }
+					>
+						@Icon("download", "svg-icon-sm")
+						<span>SVG</span>
+					</button>
+				}
+				<button
+					type="button"
+					class="btn btn-secondary wb-zoom-btn"
+					id={ "wb-zoom-btn-" + wb.ID }
+					style="font-size: 0.72rem; padding: 0.25rem 0.6rem; display: inline-flex; align-items: center; gap: 0.25rem;"
+					data-id={ wb.ID }
+					onclick="toggleWhiteboardZoom(this.getAttribute('data-id'))"
+					title={ T(ctx, "Toggle Zoom", "بزرگنمایی") }
+				>
+					@Icon("prompt", "svg-icon-sm")
+					<span>{ T(ctx, "Expand", "بزرگنمایی") }</span>
+				</button>
+			</div>
+		</div>
+
+		<!-- Whiteboard Canvas Body -->
+		if wb.Format == "slides" && len(wb.Slides) > 0 {
+			<div class="slides-container" id={ "slides-" + wb.ID }>
+				for i, s := range wb.Slides {
+					<div
+						class="slide-card"
+						id={ fmt.Sprintf("slide-%s-%d", wb.ID, i) }
+						style={ templ.KV("display: block;", i == 0), templ.KV("display: none;", i > 0) }
+					>
+						<div class="slide-header">
+							<div style="display: flex; align-items: center; gap: 0.5rem;">
+								<span style="font-size: 1.3rem;">{ s.VisualIcon }</span>
+								<div>
+									<h3 style="font-size: 1.05rem; font-weight: 700; color: #ffffff; margin: 0;">{ s.Heading }</h3>
+									if s.Subtitle != "" {
+										<span style="font-size: 0.8rem; color: #94a3b8;">{ s.Subtitle }</span>
+									}
+								</div>
+							</div>
+							<span class="tag tag-accent" style="font-size: 0.7rem;">
+								{ fmt.Sprintf("%d / %d", i+1, len(wb.Slides)) }
+							</span>
+						</div>
+						<ul class="slide-bullets">
+							for _, b := range s.BulletPoints {
+								<li>{ b }</li>
+							}
+						</ul>
+					</div>
+				}
+				<!-- Slides Navigation Footer -->
+				<div class="slides-footer">
+					<button
+						type="button"
+						class="btn btn-secondary"
+						style="font-size: 0.75rem; padding: 0.25rem 0.65rem;"
+						data-id={ wb.ID }
+						data-total={ fmt.Sprintf("%d", len(wb.Slides)) }
+						onclick="prevSlide(this.getAttribute('data-id'), parseInt(this.getAttribute('data-total')))"
+					>
+						◀ { T(ctx, "Previous", "قبلی") }
+					</button>
+					<span id={ "slide-indicator-" + wb.ID } style="font-size: 0.75rem; color: var(--text-muted); font-family: monospace;">
+						{ fmt.Sprintf("Slide 1 of %d", len(wb.Slides)) }
+					</span>
+					<button
+						type="button"
+						class="btn btn-secondary"
+						style="font-size: 0.75rem; padding: 0.25rem 0.65rem;"
+						data-id={ wb.ID }
+						data-total={ fmt.Sprintf("%d", len(wb.Slides)) }
+						onclick="nextSlide(this.getAttribute('data-id'), parseInt(this.getAttribute('data-total')))"
+					>
+						{ T(ctx, "Next", "بعدی") } ▶
+					</button>
+				</div>
+			</div>
+		} else if wb.SVGContent != "" {
+			<div class="whiteboard-canvas-area" id={ "svg-container-" + wb.ID } style="cursor: zoom-in;" data-id={ wb.ID } onclick="toggleWhiteboardZoom(this.getAttribute('data-id'))" title={ T(ctx, "Click to zoom", "برای بزرگنمایی کلیک کنید") }>
+				<img src={ "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(wb.SVGContent)) } alt={ wb.Title } style="display: block; width: 100%; height: auto;" />
+			</div>
+		}
+
+		if wb.MediaURL != "" {
+			<div class="whiteboard-media-box" style="text-align: center; padding: 0.75rem; background: rgba(0,0,0,0.2);">
+				<img src={ wb.MediaURL } alt="Whiteboard attached media" style="max-height: 240px; border-radius: 8px; border: 1px solid var(--border);" />
+			</div>
+		}
+
+		if wb.Caption != "" {
+			<div class="whiteboard-caption">
+				<span>💡 { wb.Caption }</span>
+			</div>
+		}
+	</div>
+}
+
+templ FileAttachmentBlock(f *FileDisplayData) {
+	<div class="chat-file-attachment-card">
+		if f.IsImage {
+			<div class="file-card-preview-wrapper">
+				<a href={ templ.SafeURL("/chat/file?path=" + url.QueryEscape(f.FilePath)) } target="_blank">
+					<img src={ "/chat/file?preview=1&path=" + url.QueryEscape(f.FilePath) } alt={ f.FileName } class="file-card-img-preview" />
+				</a>
+			</div>
+		}
+		<div class="file-card-info-row">
+			<div class="file-card-meta">
+				<div class="file-card-icon">
+					if f.IsImage {
+						<span>🖼️</span>
+					} else {
+						<span>📄</span>
+					}
+				</div>
+				<div class="file-card-text">
+					<div class="file-card-name" title={ f.FileName }>{ f.FileName }</div>
+					<div class="file-card-size">
+						<span>{ f.FormattedSize }</span>
+						if f.Caption != "" {
+							<span style="margin: 0 0.35rem; opacity: 0.5;">•</span>
+							<span>{ f.Caption }</span>
+						}
+					</div>
+				</div>
+			</div>
+			<a
+				href={ templ.SafeURL("/chat/file?path=" + url.QueryEscape(f.FilePath)) }
+				download={ f.FileName }
+				class="file-card-download-btn"
+				title={ T(ctx, "Download File", "دانلود فایل") }
+			>
+				@Icon("download", "svg-icon-sm")
+				<span>{ T(ctx, "Download", "دانلود") }</span>
+			</a>
+		</div>
+	</div>
+}
+
+templ ToolCallsBlock(toolCalls []agent.ToolExecutionRecord) {
+	if len(toolCalls) > 0 {
+		<div class="tool-calls-container">
+			for _, tc := range toolCalls {
+				if tc.Name == "whiteboard" {
+					if wb, ok := ParseWhiteboardResult(tc.Result); ok {
+						@WhiteboardBlock(wb)
+					}
+				}
+				if tc.Name == "send_file" {
+					if fileData, ok := ParseSendFileResult(tc.Result); ok {
+						@FileAttachmentBlock(fileData)
+					}
+				}
+				@ToolCallDetail(tc,true)
+			}
+		</div>
+	}
+}
+
+templ ToolCallDetail(tc agent.ToolExecutionRecord, complete bool) {
+<details class="tool-call-detail" dir="ltr" style="direction: ltr !important; text-align: left !important;">
+					<summary class="tool-summary-pill" dir="ltr" style="direction: ltr !important; text-align: left !important;">
+						<div class="tool-pill-left" style="display: flex; align-items: center; gap: 0.45rem;">
+							@ToolIcon(tc.Name)
+							<span class="tool-name-code">{ tc.Name }</span>
+							if complete {
+                                <span class="tool-badge-done">{ T(ctx,"Executed","انجام شد") }</span>
+                            } else {
+                                <span class="tool-badge-running">{ T(ctx,"Running…","در حال اجرا…") }</span>
+                            }
+						</div>
+						<span style="font-size: 0.72rem; color: var(--text-muted);">
+							{ T(ctx, "Details ▼", "جزئیات ▼") }
+						</span>
+					</summary>
+					<div class="tool-detail-content" dir="ltr" style="direction: ltr !important; text-align: left !important;">
+						if tc.Arguments != "" {
+							<div>
+								<div class="tool-section-label" style="text-align: left !important;">{ T(ctx, "Inputs / Arguments:", "ورودی‌ها و پارامترها:") }</div>
+								<pre class="tool-code-pre" dir="ltr" style="direction: ltr !important; text-align: left !important;">{ FormatJSON(tc.Arguments) }</pre>
+							</div>
+						}
+						if tc.Result != "" {
+							<div>
+								<div class="tool-section-label" style="text-align: left !important;">{ T(ctx, "Execution Output / Result:", "خروجی و نتیجه اجرا:") }</div>
+								<pre class="tool-code-pre" dir="ltr" style="direction: ltr !important; text-align: left !important;">{ FormatJSON(tc.Result) }</pre>
+							</div>
+						}
+					</div>
+				</details>
+}
+
+templ ChatUserMessage(content string, files []llm.Attachment) {
+	<div class="chat-bubble bubble-user">
+		if content != "" {
+			<div class="chat-user-content" dir="auto">{ content }</div>
+		}
+		for _, file := range files {
+			<a class="chat-user-attachment" href={ templ.SafeURL("/chat/file?path=" + url.QueryEscape(file.Path)) } download={ file.Name }>
+				if file.Image {
+					<img src={ "/chat/file?preview=1&path=" + url.QueryEscape(file.Path) } alt={ file.Name } loading="lazy"/>
+				}
+				<span dir="auto">{ file.Name }</span>
+			</a>
+		}
+	</div>
+}
+
+templ ChatMessageItem(role string, content string, toolCalls []agent.ToolExecutionRecord) {
+	if role == "user" {
+		@ChatUserMessage(content, nil)
+	} else if role == agent.RoleCompactionNotice {
+		<div class="chat-compact-notice" dir="auto" role="status">
+			@RenderMarkdown(content)
+		</div>
+	} else {
+		<div class="chat-bubble bubble-assistant">
+			<div class="assistant-avatar-row">
+				<span style="display: flex; align-items: center; gap: 0.35rem;">
+					@Icon("robot", "svg-icon-sm")
+					<span>{ T(ctx, "Lili", "لیلی (Lili)") }</span>
+				</span>
+			</div>
+			@ToolCallsBlock(toolCalls)
+			if content != "" {
+				<div class="chat-message-content" dir="auto">
+					@RenderMarkdown(content)
+				</div>
+			}
+		</div>
+	}
+}

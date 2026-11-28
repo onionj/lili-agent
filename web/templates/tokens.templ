@@ -1,0 +1,167 @@
+package templates
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/onionj/lili-agent/internal/agent"
+	"github.com/onionj/lili-agent/pkg/jalali"
+)
+
+func formatLogTime(ctx context.Context, t time.Time) string {
+	if t.IsZero() {
+		return "-"
+	}
+	if GetLang(ctx) == "fa" {
+		return jalali.Format(t, true) + jalali.ToPersianDigits(t.Format(":05"))
+	}
+	return t.Local().Format("15:04:05 - 2006/01/02")
+}
+
+func formatDuration(ms int64) string {
+	if ms < 1000 {
+		return fmt.Sprintf("%d ms", ms)
+	}
+	sec := float64(ms) / 1000.0
+	if sec < 60 {
+		return fmt.Sprintf("%.2f s", sec)
+	}
+	min := int(sec / 60)
+	remSec := sec - float64(min*60)
+	return fmt.Sprintf("%dm %.1fs", min, remSec)
+}
+
+templ TokensPage(summary agent.TokenStatsSummary, logs []agent.TokenLogEntry) {
+	@Layout(T(ctx, "Token & Leak Analytics", "تحلیل مصرف توکن و پایش Memory Leak"), "tokens") {
+		<!-- Token Leak Alert Banner -->
+		if summary.HasTokenLeakRisk {
+			<div style="background: var(--danger-bg); border: 1px solid var(--danger); border-radius: var(--radius); padding: 1rem 1.25rem; margin-bottom: 1.5rem; display: flex; align-items: center; gap: 0.75rem;">
+				<span style="font-size: 1.5rem;">⚠️</span>
+				<div>
+					<strong style="color: #fca5a5; display: block; font-size: 0.95rem;">{ T(ctx, "Token Explosion / Leak Risk Alert", "هشدار احتمالی نشت توکن (Token Explosion Risk)") }</strong>
+					<span style="font-size: 0.85rem; color: var(--text-primary);">{ summary.LeakRiskReason }</span>
+				</div>
+			</div>
+		}
+
+		<!-- Top Summary Metrics -->
+		<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
+			<div class="card" style="padding: 1rem;">
+				<span style="font-size: 0.8rem; color: var(--text-muted);">{ T(ctx, "Total Tokens Used", "کل توکن‌های مصرف‌شده") }</span>
+				<div style="font-size: 1.6rem; font-weight: 700; color: var(--text-primary); margin-top: 0.25rem;">
+					{ fmt.Sprintf("%d", summary.TotalTokens) }
+				</div>
+			</div>
+			<div class="card" style="padding: 1rem;">
+				<span style="font-size: 0.8rem; color: var(--text-muted);">{ T(ctx, "Cached Tokens (Saved)", "توکن‌های کش‌شده (تخفیف)") }</span>
+				<div style="font-size: 1.6rem; font-weight: 700; color: #6ee7b7; margin-top: 0.25rem;">
+					{ fmt.Sprintf("%d", summary.TotalCachedTokens) }
+				</div>
+			</div>
+			<div class="card" style="padding: 1rem;">
+				<span style="font-size: 0.8rem; color: var(--text-muted);">{ T(ctx, "Cache Savings Ratio", "درصد صرفه‌جویی کش") }</span>
+				<div style="font-size: 1.6rem; font-weight: 700; color: #a5b4fc; margin-top: 0.25rem;">
+					{ fmt.Sprintf("%.1f%%", summary.CacheHitPercentage) }
+				</div>
+			</div>
+			<div class="card" style="padding: 1rem;">
+				<span style="font-size: 0.8rem; color: var(--text-muted);">{ T(ctx, "Avg Tokens / Turn", "میانگین توکن در هر چرخه") }</span>
+				<div style="font-size: 1.6rem; font-weight: 700; color: #fde68a; margin-top: 0.25rem;">
+					{ fmt.Sprintf("%.0f", summary.AvgTokensPerRequest) }
+				</div>
+			</div>
+			<div class="card" style="padding: 1rem;">
+				<span style="font-size: 0.8rem; color: var(--text-muted);">{ T(ctx, "Total Agent Requests", "تعداد کل درخواست‌ها") }</span>
+				<div style="font-size: 1.6rem; font-weight: 700; color: var(--text-secondary); margin-top: 0.25rem;">
+					{ fmt.Sprintf("%d", summary.TotalRequests) }
+				</div>
+			</div>
+		</div>
+
+		<!-- Token Logs Table -->
+		<div class="card">
+			<div class="card-header">
+				<h2 class="card-title" style="display: flex; align-items: center; gap: 0.4rem;">
+					@Icon("tokens")
+					<span>{ T(ctx, "Recent LLM Invocations Log", "لاگ جزئیات درخواست‌های اخیر مدل") }</span>
+				</h2>
+				<button class="btn btn-secondary" style="font-size: 0.8rem; display: flex; align-items: center; gap: 0.35rem;" hx-get="/tokens" hx-target="body">
+					@Icon("refresh", "svg-icon-sm")
+					<span>{ T(ctx, "Refresh Live", "به‌روزرسانی زنده") }</span>
+				</button>
+			</div>
+
+			<div class="table-container">
+				<table class="data-table">
+					<thead>
+						<tr>
+							<th>{ T(ctx, "Timestamp", "زمان") }</th>
+							<th>{ T(ctx, "Session / Model", "سشن / مدل") }</th>
+							<th>{ T(ctx, "User Query", "درخواست کاربر") }</th>
+							<th>{ T(ctx, "Prompt (In)", "پرامپت (ورودی)") }</th>
+							<th>{ T(ctx, "Cached (Saved)", "کش‌شده (تخفیف)") }</th>
+							<th>{ T(ctx, "Completion (Out)", "پاسخ (خروجی)") }</th>
+							<th>{ T(ctx, "Total", "مجموع") }</th>
+							<th>{ T(ctx, "Latency", "زمان پاسخ") }</th>
+							<th>{ T(ctx, "Tool Steps", "گام‌های ابزار") }</th>
+						</tr>
+					</thead>
+					<tbody>
+						if len(logs) == 0 {
+							<tr>
+								<td colspan="9" style="text-align: center; color: var(--text-muted); padding: 2rem;">
+									{ T(ctx, "No requests logged yet. Invocations from chat or Telegram will appear here.", "هنوز هیچ درخواستی پردازش نشده است. با ارسال پیام در چت یا تلگرام لاگ‌ها ثبت می‌شوند.") }
+								</td>
+							</tr>
+						}
+						for _, log := range logs {
+							<tr>
+								<td dir="ltr" style="font-family: monospace; font-size: 0.75rem; white-space: nowrap; color: var(--text-muted);">
+									{ formatLogTime(ctx, log.CreatedAt) }
+								</td>
+								<td>
+									<div style="font-weight: 600; font-size: 0.8rem;">{ log.SessionID }</div>
+									<div style="font-size: 0.7rem; color: var(--text-muted); font-family: monospace;">{ log.Model }</div>
+								</td>
+								<td style="max-width: 220px; font-size: 0.8rem;">
+									<div style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title={ log.UserQuery }>
+										{ log.UserQuery }
+									</div>
+								</td>
+								<td style="font-family: monospace; font-size: 0.85rem;">
+									{ fmt.Sprintf("%d", log.PromptTokens) }
+								</td>
+								<td>
+									if log.CachedTokens > 0 {
+										<span class="tag tag-success" style="font-family: monospace;">
+											{ fmt.Sprintf("⚡ %d", log.CachedTokens) }
+										</span>
+									} else {
+										<span style="color: var(--text-muted); font-size: 0.8rem;">0</span>
+									}
+								</td>
+								<td style="font-family: monospace; font-size: 0.85rem;">
+									{ fmt.Sprintf("%d", log.CompletionTokens) }
+								</td>
+								<td style="font-family: monospace; font-weight: 700; font-size: 0.85rem; color: var(--text-primary);">
+									{ fmt.Sprintf("%d", log.TotalTokens) }
+								</td>
+								<td style="font-family: monospace; font-size: 0.8rem; color: var(--text-secondary); white-space: nowrap;">
+									{ formatDuration(log.DurationMs) }
+								</td>
+								<td style="text-align: center;">
+									if log.ToolIterations > 1 {
+										<span class="tag tag-accent">{ fmt.Sprintf("%d steps", log.ToolIterations) }</span>
+									} else {
+										<span style="color: var(--text-muted); font-size: 0.75rem;">{ T(ctx, "Direct", "مستقیم") }</span>
+									}
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		</div>
+	}
+}

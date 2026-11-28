@@ -1,0 +1,199 @@
+package templates
+
+templ Layout(title string, activeNav string) {
+	<!DOCTYPE html>
+	<html lang={ GetLang(ctx) } dir={ Dir(ctx) }>
+		<head>
+			<meta charset="UTF-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+			<title>{ title } - Lili Agent</title>
+			<link rel="stylesheet" href="/static/css/app.css"/>
+			<script src="/static/js/htmx.min.js"></script>
+			<script src="/static/js/sse.js"></script>
+			<script>
+				(function() {
+					const saved = localStorage.getItem('lili_theme') || 'whiteboard-dark';
+					document.documentElement.setAttribute('data-theme', saved);
+				})();
+				function toggleWhiteboardTheme() {
+					const current = document.documentElement.getAttribute('data-theme') || 'whiteboard-dark';
+					const next = current === 'whiteboard-light' ? 'whiteboard-dark' : 'whiteboard-light';
+					document.documentElement.setAttribute('data-theme', next);
+					localStorage.setItem('lili_theme', next);
+					updateThemeButton(next);
+				}
+				function updateThemeButton(theme) {
+					const labels = document.querySelectorAll('.theme-toggle-label');
+					const isLight = theme === 'whiteboard-light';
+					const isRtl = document.documentElement.getAttribute('dir') === 'rtl';
+
+					labels.forEach(function(el) {
+						if (isRtl) {
+							el.textContent = isLight ? 'تم روشن' : 'تم تیره';
+						} else {
+							el.textContent = isLight ? 'Light Mode' : 'Dark Mode';
+						}
+					});
+				}
+				function toggleMainSidebar() {
+					const sidebar = document.getElementById('main-sidebar');
+					if (!sidebar) return;
+					const isCollapsed = sidebar.classList.toggle('collapsed');
+					localStorage.setItem('lili_sidebar_collapsed', isCollapsed ? 'true' : 'false');
+				}
+				document.addEventListener('DOMContentLoaded', function() {
+					const current = document.documentElement.getAttribute('data-theme') || 'whiteboard-dark';
+					updateThemeButton(current);
+					if (window.matchMedia('(max-width: 680px)').matches) {
+						document.querySelector('.panel-shell .nav-item.active')?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+					}
+					if (localStorage.getItem('lili_sidebar_collapsed') === 'true') {
+						const sb = document.getElementById('main-sidebar');
+						if (sb) sb.classList.add('collapsed');
+					}
+				});
+			</script>
+		</head>
+		<body class={ templ.KV("panel-shell", activeNav != "chat") }>
+			if activeNav != "chat" {
+				<!-- Navigation Sidebar for Settings/Tools pages -->
+				<aside class="sidebar" id="main-sidebar">
+					<div class="sidebar-header" style="justify-content: space-between;">
+						<span class="sidebar-logo">
+							@Icon("robot")
+							<span>Lili</span>
+						</span>
+						<button type="button" class="sidebar-toggle-btn" onclick="toggleMainSidebar()" title={ T(ctx, "Toggle Navigation Sidebar", "تغییر وضعیت نوار ناوبری") }>
+							<span class="collapse-chevron">◀</span>
+						</button>
+					</div>
+					<ul class="nav-list" aria-label={ T(ctx, "Control panel sections", "بخش‌های پنل") }>
+						<li class={ templ.KV("active", activeNav == "prompt"), "nav-item" }>
+							<a href={ panelURL(ctx, "/prompt", "") } title={ T(ctx, "Prompt", "پرامپت") }
+								if activeNav == "prompt" {
+									aria-current="page"
+								}
+							>
+								@Icon("prompt")
+								<span>{ T(ctx, "Prompt", "پرامپت") }</span>
+							</a>
+						</li>
+						<li class={ templ.KV("active", activeNav == "tools"), "nav-item" }>
+							<a href={ panelURL(ctx, "/tools", "") } title={ T(ctx, "Tools", "ابزارها") }
+								if activeNav == "tools" {
+									aria-current="page"
+								}
+							>
+								@Icon("tools")
+								<span>{ T(ctx, "Tools", "ابزارها") }</span>
+							</a>
+						</li>
+						<li class={ templ.KV("active", activeNav == "memories"), "nav-item" }>
+							<a href={ panelURL(ctx, "/memories", "") } title={ T(ctx, "Memory", "حافظه") }
+								if activeNav == "memories" {
+									aria-current="page"
+								}
+							>
+								@Icon("memories")
+								<span>{ T(ctx, "Memory", "حافظه") }</span>
+							</a>
+						</li>
+						<li class={ templ.KV("active", activeNav == "schedules"), "nav-item" }>
+							<a href={ panelURL(ctx, "/schedules", "") } title={ T(ctx, "Schedules", "زمان‌بندی") }
+								if activeNav == "schedules" {
+									aria-current="page"
+								}
+							>
+								@Icon("schedules")
+								<span>{ T(ctx, "Schedules", "زمان‌بندی") }</span>
+							</a>
+						</li>
+						<li class={ templ.KV("active", activeNav == "tokens"), "nav-item" }>
+							<a href={ panelURL(ctx, "/tokens", "") } title={ T(ctx, "Token usage", "مصرف توکن") }
+								if activeNav == "tokens" {
+									aria-current="page"
+								}
+							>
+								@Icon("tokens")
+								<span>{ T(ctx, "Token usage", "مصرف توکن") }</span>
+							</a>
+						</li>
+						<li class={ templ.KV("active", activeNav == "backup"), "nav-item" }>
+							<a href={ panelURL(ctx, "/backup", "") } title={ T(ctx, "Backups", "پشتیبان‌گیری") }
+								if activeNav == "backup" {
+									aria-current="page"
+								}
+							>
+								@Icon("backup")
+								<span>{ T(ctx, "Backups", "پشتیبان‌گیری") }</span>
+							</a>
+						</li>
+						<li class={ templ.KV("active", activeNav == "settings"), "nav-item" }>
+							<a href={ panelURL(ctx, "/settings", "") } title={ T(ctx, "Settings", "تنظیمات") }
+								if activeNav == "settings" {
+									aria-current="page"
+								}
+							>
+								@Icon("settings")
+								<span>{ T(ctx, "Settings", "تنظیمات") }</span>
+							</a>
+						</li>
+					</ul>
+					<div class="sidebar-footer" style="padding: 0.75rem 1rem;">
+						@HeartbeatMount()
+					</div>
+				</aside>
+			}
+			<!-- Main Content -->
+			<div class={ templ.KV("chat-fullscreen-wrapper", activeNav == "chat"), "main-wrapper" }>
+				if activeNav != "chat" {
+					<header class="top-bar">
+						<div class="panel-heading">
+							<a href={ panelChatURL(ctx) } class="panel-chat-link">
+								@Icon("arrow-left", "svg-icon-sm")
+								<span>{ T(ctx, "Back to chat", "بازگشت به چت") }</span>
+							</a>
+							<h1 class="page-title" style="margin: 0;">{ title }</h1>
+						</div>
+						<div class="panel-actions">
+							<!-- Language Switcher Pill -->
+							<div style="display: flex; background: var(--bg-tertiary); border-radius: 9999px; padding: 2px;">
+								<a
+									href={ panelURL(ctx, "", "en") }
+									style={ templ.KV("background: var(--accent); color: #fff;", !IsRTL(ctx)), "font-size: 0.72rem; padding: 0.2rem 0.55rem; border-radius: 9999px; text-decoration: none; color: var(--text-muted);" }
+								>
+									EN
+								</a>
+								<a
+									href={ panelURL(ctx, "", "fa") }
+									style={ templ.KV("background: var(--accent); color: #fff;", IsRTL(ctx)), "font-size: 0.72rem; padding: 0.2rem 0.55rem; border-radius: 9999px; text-decoration: none; color: var(--text-muted);" }
+								>
+									FA
+								</a>
+							</div>
+							<!-- Theme Switcher (Dark / Light) -->
+							<button
+								type="button"
+								class="btn btn-secondary theme-toggle-btn"
+								style="font-size: 0.8rem; display: flex; align-items: center; gap: 0.35rem;"
+								onclick="toggleWhiteboardTheme()"
+								title={ T(ctx, "Toggle Dark / Light Theme", "تغییر تم تیره / روشن") }
+							>
+								@Icon("moon", "svg-icon-sm", "theme-icon-dark")
+								@Icon("sun", "svg-icon-sm", "theme-icon-light")
+								<span class="theme-toggle-label">{ T(ctx, "Dark Mode", "تم تیره") }</span>
+							</button>
+							<a href="/logout" class="btn btn-secondary panel-logout" style="font-size: 0.8rem; color: #f87171; display: flex; align-items: center; gap: 0.35rem;" title={ T(ctx, "Sign out of Lili", "خروج از حساب") }>
+								@Icon("logout")
+								<span>{ T(ctx, "Sign Out", "خروج") }</span>
+							</a>
+						</div>
+					</header>
+				}
+				<main class={ templ.KV("chat-content-flush", activeNav == "chat"), "content-container" }>
+					{ children... }
+				</main>
+			</div>
+		</body>
+	</html>
+}

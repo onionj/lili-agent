@@ -1,0 +1,418 @@
+package handlers_test
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/onionj/lili-agent/envs"
+	"github.com/onionj/lili-agent/internal/handlers"
+	"github.com/onionj/lili-agent/internal/tools"
+	"github.com/onionj/lili-agent/pkg/llm"
+	"github.com/onionj/lili-agent/pkg/logger"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestWebPanel_Endpoints(t *testing.T) {
+	ag, router, cleanup := setupTestAgent(t)
+	defer cleanup()
+
+	log, _ := logger.New(logger.Config{Level: "info", Format: "console"})
+	webHandler := handlers.NewWebHandler(ag, nil, nil, nil, nil, log)
+	webHandler.RegisterRoutes(router)
+
+	// 0. GET / -> directly renders ChatPage (200 OK)
+	reqRoot, _ := http.NewRequest(http.MethodGet, "/", nil)
+	wRoot := httptest.NewRecorder()
+	router.ServeHTTP(wRoot, reqRoot)
+	assert.Equal(t, http.StatusOK, wRoot.Code)
+	assert.Contains(t, wRoot.Body.String(), "Lili Agent")
+
+	// 1. GET /chat -> 200 OK with HTML content
+	reqChat, _ := http.NewRequest(http.MethodGet, "/chat", nil)
+	wChat := httptest.NewRecorder()
+	router.ServeHTTP(wChat, reqChat)
+	assert.Equal(t, http.StatusOK, wChat.Code)
+	assert.Contains(t, wChat.Header().Get("Content-Type"), "text/html")
+	assert.Contains(t, wChat.Body.String(), "Lili Agent")
+
+	// 3. POST /chat/send
+	formData := url.Values{}
+	formData.Set("session_id", "web-test-session")
+	formData.Set("message", "سلام چطوری؟")
+	reqSend, _ := http.NewRequest(http.MethodPost, "/chat/send", strings.NewReader(formData.Encode()))
+	reqSend.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	wSend := httptest.NewRecorder()
+	router.ServeHTTP(wSend, reqSend)
+	assert.Equal(t, http.StatusOK, wSend.Code)
+	assert.Contains(t, wSend.Body.String(), "chat-bubble")
+
+	// 4. GET /prompt
+	reqPrompt, _ := http.NewRequest(http.MethodGet, "/prompt", nil)
+	wPrompt := httptest.NewRecorder()
+	router.ServeHTTP(wPrompt, reqPrompt)
+	assert.Equal(t, http.StatusOK, wPrompt.Code)
+	assert.Contains(t, wPrompt.Body.String(), "SOUL.md")
+
+	// 5. GET /tools (English default & Persian ?lang=fa)
+	reqTools, _ := http.NewRequest(http.MethodGet, "/tools", nil)
+	wTools := httptest.NewRecorder()
+	router.ServeHTTP(wTools, reqTools)
+	assert.Equal(t, http.StatusOK, wTools.Code)
+	assert.Contains(t, wTools.Body.String(), "Active Agent Tools")
+
+	reqToolsFa, _ := http.NewRequest(http.MethodGet, "/tools?lang=fa", nil)
+	wToolsFa := httptest.NewRecorder()
+	router.ServeHTTP(wToolsFa, reqToolsFa)
+	assert.Equal(t, http.StatusOK, wToolsFa.Code)
+	assert.Contains(t, wToolsFa.Body.String(), "ابزارهای فعال")
+
+	// 6. GET /memories
+	reqMem, _ := http.NewRequest(http.MethodGet, "/memories", nil)
+	wMem := httptest.NewRecorder()
+	router.ServeHTTP(wMem, reqMem)
+	assert.Equal(t, http.StatusOK, wMem.Code)
+	assert.Contains(t, wMem.Body.String(), "Memory")
+
+	// 7. GET /schedules
+	reqSched, _ := http.NewRequest(http.MethodGet, "/schedules", nil)
+	wSched := httptest.NewRecorder()
+	router.ServeHTTP(wSched, reqSched)
+	assert.Equal(t, http.StatusOK, wSched.Code)
+	assert.Contains(t, wSched.Body.String(), "Schedule")
+
+	// 8. GET /tokens
+	reqTokens, _ := http.NewRequest(http.MethodGet, "/tokens", nil)
+	wTokens := httptest.NewRecorder()
+	router.ServeHTTP(wTokens, reqTokens)
+	assert.Equal(t, http.StatusOK, wTokens.Code)
+	assert.Contains(t, wTokens.Body.String(), "Tokens")
+
+	// 9. GET /settings
+	reqSettings, _ := http.NewRequest(http.MethodGet, "/settings", nil)
+	wSettings := httptest.NewRecorder()
+	router.ServeHTTP(wSettings, reqSettings)
+	assert.Equal(t, http.StatusOK, wSettings.Code)
+	assert.Contains(t, wSettings.Body.String(), "Settings")
+
+	// 10. GET /static/css/app.css
+	reqCSS, _ := http.NewRequest(http.MethodGet, "/static/css/app.css", nil)
+	wCSS := httptest.NewRecorder()
+	router.ServeHTTP(wCSS, reqCSS)
+	assert.Equal(t, http.StatusOK, wCSS.Code)
+	assert.Contains(t, wCSS.Body.String(), "--bg-primary")
+}
+
+func TestWebCompactShowsResultAfterReload(t *testing.T) {
+	const session = "compact-web-test"
+	const summary = "خلاصهٔ گفتگو برای کاربر"
+	ag, router, cleanup := setupTestAgent(t, &mockLLMClient{reply: summary})
+	defer cleanup()
+	log, _ := logger.New(logger.Config{Level: "info", Format: "console"})
+	handlers.NewWebHandler(ag, nil, nil, nil, nil, log).RegisterRoutes(router)
+
+	ctx := context.Background()
+	store := ag.GetSessionStore()
+	for i := 0; i < 3; i++ {
+		require.NoError(t, store.AddMessage(ctx, session, llm.Message{Role: llm.RoleUser, Content: "پرسش فارسی کاربر"}))
+		require.NoError(t, store.AddMessage(ctx, session, llm.Message{Role: llm.RoleAssistant, Content: "پاسخ فارسی لیلی"}))
+	}
+
+	form := url.Values{"session_id": {session}, "message": {"/compact"}}
+	req := httptest.NewRequest(http.MethodPost, "/chat/send?stream=1&lang=fa", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	stream := httptest.NewRecorder()
+	router.ServeHTTP(stream, req)
+	require.Equal(t, http.StatusOK, stream.Code)
+	assert.Contains(t, stream.Body.String(), "event: done")
+	assert.Contains(t, stream.Body.String(), summary)
+
+	page := httptest.NewRecorder()
+	router.ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/chat?session_id="+session, nil))
+	require.Equal(t, http.StatusOK, page.Code)
+	assert.Equal(t, 1, strings.Count(page.Body.String(), summary))
+	assert.Contains(t, page.Body.String(), `class="chat-user-content" dir="auto"`)
+	assert.Contains(t, page.Body.String(), `class="chat-message-content" dir="auto"`)
+
+	history, err := store.GetModelHistory(ctx, session, 20)
+	require.NoError(t, err)
+	require.Len(t, history, 5)
+	assert.Equal(t, llm.RoleSystem, history[0].Role)
+	assert.Contains(t, history[0].Content, summary)
+	for _, message := range history[1:] {
+		assert.NotContains(t, message.Content, summary)
+		assert.NotEqual(t, "/compact", message.Content)
+	}
+}
+
+type whiteboardLLM struct {
+	mockLLMClient
+}
+
+func (m *whiteboardLLM) ChatStream(ctx context.Context, req llm.ChatRequest, onChunk func(*llm.StreamChunk) error) (*llm.ChatResponse, error) {
+	if req.Messages[len(req.Messages)-1].Role == llm.RoleTool {
+		return m.mockLLMClient.ChatStream(ctx, req, onChunk)
+	}
+	return &llm.ChatResponse{Choices: []llm.Choice{{
+		FinishReason: "tool_calls",
+		Message: llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{{
+			ID: "board-call", Type: "function", Function: llm.ToolCallFunction{
+				Name:      "whiteboard",
+				Arguments: `{"title":"Request flow","format":"diagram","svg_content":"<svg viewBox='0 0 10 10'></svg>"}`,
+			},
+		}}},
+	}}}, nil
+}
+
+func TestWebChatStreamsWhiteboardBeforeFinalResponse(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+	ag, router, cleanup := setupTestAgent(t, &whiteboardLLM{mockLLMClient{reply: "Final explanation."}})
+	defer cleanup()
+	ag.GetToolsRegistry().Register(tools.NewWhiteboardTool(t.TempDir()))
+	handlers.NewWebHandler(ag, nil, nil, nil, nil, logger.NewDefault()).RegisterRoutes(router)
+
+	form := url.Values{"session_id": {"flow"}, "message": {"Draw the request flow."}}
+	req := httptest.NewRequest(http.MethodPost, "/chat/send?stream=1", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, req)
+
+	require.Equal(t, http.StatusOK, recorder.Code)
+	body := recorder.Body.String()
+	boardEvent := strings.Index(body, "event: whiteboard\n")
+	doneEvent := strings.Index(body, "event: done\n")
+	require.GreaterOrEqual(t, boardEvent, 0)
+	require.Greater(t, doneEvent, boardEvent)
+	require.Contains(t, body[boardEvent:doneEvent], "data:image/svg+xml;base64,")
+	require.Contains(t, body[doneEvent:], "Final explanation.")
+	require.Contains(t, body[:boardEvent], "tool-call-detail")
+	require.Contains(t, body[:boardEvent], "tool-badge-running")
+}
+
+type pausedBoardModel struct {
+	whiteboardLLM
+	finish chan struct{}
+}
+
+func (m *pausedBoardModel) ChatStream(ctx context.Context, req llm.ChatRequest, emit func(*llm.StreamChunk) error) (*llm.ChatResponse, error) {
+	if req.Messages[len(req.Messages)-1].Role == llm.RoleTool {
+		select {
+		case <-m.finish:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	return m.whiteboardLLM.ChatStream(ctx, req, emit)
+}
+
+func TestRefreshReplaysAndFollowsSameWebTurn(t *testing.T) {
+	model := &pausedBoardModel{whiteboardLLM: whiteboardLLM{mockLLMClient{reply: "Final explanation."}}, finish: make(chan struct{})}
+	ag, router, cleanup := setupTestAgent(t, model)
+	defer cleanup()
+	ag.GetToolsRegistry().Register(tools.NewWhiteboardTool(t.TempDir()))
+	handlers.NewWebHandler(ag, nil, nil, nil, nil, logger.NewDefault()).RegisterRoutes(router)
+	server := httptest.NewServer(router)
+	defer server.Close()
+	release := sync.OnceFunc(func() { close(model.finish) })
+	defer release()
+	client := server.Client()
+	client.Timeout = 5 * time.Second
+	original, err := client.PostForm(server.URL+"/chat/send?stream=1", url.Values{"session_id": {"flow"}, "message": {"draw"}})
+	require.NoError(t, err)
+	original.Body.Close()
+	resumed, err := client.Get(server.URL + "/chat/live?session_id=flow")
+	require.NoError(t, err)
+	defer resumed.Body.Close()
+	require.Equal(t, http.StatusOK, resumed.StatusCode)
+	release()
+	body, err := io.ReadAll(resumed.Body)
+	require.NoError(t, err)
+	transcript := string(body)
+	require.Contains(t, transcript, "event: steps")
+	require.Equal(t, 1, strings.Count(transcript, "event: whiteboard"))
+	require.Equal(t, 1, strings.Count(transcript, "event: done"))
+	require.Contains(t, transcript, "Final explanation.")
+}
+
+func TestWebBackupDoesNotRequireModelCredentials(t *testing.T) {
+	ag, router, cleanup := setupTestAgent(t)
+	defer cleanup()
+	handlers.NewWebHandler(ag, nil, nil, nil, &envs.Env{}, logger.NewDefault()).RegisterRoutes(router)
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/backup", nil))
+	require.Equal(t, http.StatusOK, recorder.Code)
+	require.Contains(t, recorder.Body.String(), "Database backup")
+}
+
+func TestWebChatSyncRendersOneCompletedToolTurn(t *testing.T) {
+	ag, router, cleanup := setupTestAgent(t)
+	defer cleanup()
+	handlers.NewWebHandler(ag, nil, nil, nil, nil, logger.NewDefault()).RegisterRoutes(router)
+	store := ag.GetSessionStore()
+	ctx := context.Background()
+	for _, message := range []llm.Message{
+		{Role: llm.RoleUser, Content: "Find the result"},
+		{Role: llm.RoleAssistant, Content: "Checking", ToolCalls: []llm.ToolCall{{ID: "one", Function: llm.ToolCallFunction{Name: "search"}}}},
+		{Role: llm.RoleTool, ToolCallID: "one", Content: "Found it"},
+		{Role: llm.RoleAssistant, Content: "Here is the final result"},
+	} {
+		require.NoError(t, store.AddMessage(ctx, "turn", message))
+	}
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/chat/sync?session_id=turn&after_count=2", nil))
+	require.Equal(t, http.StatusOK, response.Code)
+	var snapshot struct {
+		HTML  string `json:"html"`
+		Count int    `json:"total_count"`
+	}
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &snapshot))
+	require.Equal(t, 4, snapshot.Count)
+	require.Equal(t, 1, strings.Count(snapshot.HTML, "bubble-assistant"))
+	require.Contains(t, snapshot.HTML, "Found it")
+	require.Equal(t, 1, strings.Count(snapshot.HTML, "Here is the final result"))
+}
+
+func TestWebDownloadOpensWorkspaceFilesSafely(t *testing.T) {
+	ag, router, cleanup := setupTestAgent(t)
+	defer cleanup()
+	dir := t.TempDir()
+	workspace := filepath.Join(dir, "workspace")
+	require.NoError(t, os.Mkdir(workspace, 0700))
+	name := "report+notes & summary.txt"
+	path := filepath.Join(workspace, name)
+	require.NoError(t, os.WriteFile(path, []byte("report"), 0600))
+	outside := filepath.Join(dir, "outside.txt")
+	require.NoError(t, os.WriteFile(outside, []byte("outside"), 0600))
+	require.NoError(t, os.Symlink(outside, filepath.Join(workspace, "escape.txt")))
+	handlers.NewWebHandler(ag, nil, nil, nil, &envs.Env{WorkspaceDir: workspace, RouterBaseURL: "http://localhost", RouterAPIKey: "test"}, logger.NewDefault()).RegisterRoutes(router)
+	for _, file := range []string{name, path} {
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/chat/file?path="+url.QueryEscape(file), nil))
+		require.Equal(t, http.StatusOK, response.Code)
+		require.Equal(t, "report", response.Body.String())
+		require.Contains(t, response.Header().Get("Content-Disposition"), "attachment")
+	}
+	for _, file := range []string{outside, "escape.txt"} {
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/chat/file?path="+url.QueryEscape(file), nil))
+		require.GreaterOrEqual(t, response.Code, 400)
+	}
+}
+
+func TestWebHeartbeatShowsReadyWithoutModelCredentials(t *testing.T) {
+	ag, router, cleanup := setupTestAgent(t)
+	defer cleanup()
+	handlers.NewWebHandler(ag, nil, nil, nil, &envs.Env{}, logger.NewDefault()).RegisterRoutes(router)
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/heartbeat", nil))
+	require.Equal(t, http.StatusOK, response.Code)
+	require.Contains(t, response.Body.String(), `data-phase="ready"`)
+}
+
+func TestWebChatSyncDiscoversTelegramSession(t *testing.T) {
+	ag, router, cleanup := setupTestAgent(t)
+	defer cleanup()
+	handlers.NewWebHandler(ag, nil, nil, nil, nil, logger.NewDefault()).RegisterRoutes(router)
+
+	poll := func(since string) map[string]any {
+		t.Helper()
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/chat/sync?sidebar="+since, nil))
+		require.Equal(t, http.StatusOK, response.Code)
+		var snapshot map[string]any
+		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &snapshot))
+		return snapshot
+	}
+	before := poll("")
+	require.NotEmpty(t, before["sidebar_revision"])
+	require.NotContains(t, poll(before["sidebar_revision"].(string)), "sidebar_html")
+	require.NoError(t, ag.GetSessionStore().AddMessage(context.Background(), "tg:-123:topic:77", llm.Message{Role: llm.RoleUser, Content: "Hello from Telegram"}))
+
+	after := poll(before["sidebar_revision"].(string))
+	require.Contains(t, after["sidebar_html"], `data-session-key="tg:-123:topic:77"`)
+	require.Contains(t, after["sidebar_html"], "Hello from Telegram")
+}
+
+func TestWebChatRenamePersistsAndEscapesTitle(t *testing.T) {
+	ag, router, cleanup := setupTestAgent(t)
+	defer cleanup()
+	handlers.NewWebHandler(ag, nil, nil, nil, nil, logger.NewDefault()).RegisterRoutes(router)
+	input := url.Values{"session_id": {"tg:42"}, "title": {"My <project>"}}
+	request := httptest.NewRequest(http.MethodPost, "/chat/session/rename", strings.NewReader(input.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	require.Equal(t, http.StatusOK, response.Code)
+	require.Equal(t, "My &lt;project&gt;", response.Body.String())
+
+	title, err := ag.GetSessionStore().GetSessionTitle(context.Background(), "tg:42")
+	require.NoError(t, err)
+	require.Equal(t, "My <project>", title)
+}
+
+type settingsModelsLLM struct {
+	mockLLMClient
+	calls int
+}
+
+func (m *settingsModelsLLM) ListModels(context.Context) ([]string, error) {
+	m.calls++
+	return []string{"catalog-model"}, nil
+}
+
+func TestSettingsRendersBeforeFetchingModelCatalog(t *testing.T) {
+	model := &settingsModelsLLM{}
+	ag, router, cleanup := setupTestAgent(t, model)
+	defer cleanup()
+	env := &envs.Env{RouterBaseURL: "http://localhost", RouterAPIKey: "fixture", RouterModel: "current-model"}
+	handlers.NewWebHandler(ag, nil, nil, nil, env, logger.NewDefault()).RegisterRoutes(router)
+
+	page := httptest.NewRecorder()
+	router.ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/settings", nil))
+	require.Equal(t, http.StatusOK, page.Code)
+	require.Zero(t, model.calls)
+	require.NotContains(t, page.Body.String(), `value="fixture"`)
+	require.NotContains(t, page.Body.String(), `type="password"`)
+	require.Contains(t, page.Body.String(), `value="current-model"`)
+	require.Contains(t, page.Body.String(), `name="pinned_memory_chars"`)
+	require.Contains(t, page.Body.String(), `hx-trigger="load, click"`)
+
+	catalog := httptest.NewRecorder()
+	router.ServeHTTP(catalog, httptest.NewRequest(http.MethodGet, "/settings/models", nil))
+	require.Equal(t, http.StatusOK, catalog.Code)
+	require.Equal(t, 1, model.calls)
+	require.Contains(t, catalog.Body.String(), `value="catalog-model"`)
+	require.NotContains(t, catalog.Body.String(), `name="router_model"`)
+}
+
+func TestMemoryPanelPinAndLengthErrors(t *testing.T) {
+	ag, router, cleanup := setupTestAgent(t)
+	defer cleanup()
+	handlers.NewWebHandler(ag, nil, nil, nil, nil, logger.NewDefault()).RegisterRoutes(router)
+	item, err := ag.GetMemoryManager().SaveNew(context.Background(), "رنگ كِيف")
+	require.NoError(t, err)
+	request := func(method, path, content string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(url.Values{"content": {content}}.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		return w
+	}
+	path := "/memories/" + item.ID
+	require.Contains(t, request(http.MethodGet, "/memories?q="+url.QueryEscape("کیف"), "").Body.String(), item.ID)
+	require.Contains(t, request(http.MethodPut, path+"/pin?pinned=true", "").Body.String(), "Unpin")
+	require.Contains(t, request(http.MethodPut, path, "Updated fact").Body.String(), "Unpin")
+	require.Equal(t, http.StatusBadRequest, request(http.MethodPut, path, strings.Repeat("ژ", 181)).Code)
+	require.Equal(t, http.StatusBadRequest, request(http.MethodPost, "/memories/add", strings.Repeat("ژ", 181)).Code)
+	require.NotContains(t, request(http.MethodPut, path+"/pin?pinned=false", "").Body.String(), "Unpin")
+}

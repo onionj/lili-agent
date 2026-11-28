@@ -1,0 +1,218 @@
+package templates
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/onionj/lili-agent/internal/tools"
+	"github.com/onionj/lili-agent/pkg/jalali"
+)
+
+func formatMemoryTime(ctx context.Context, t time.Time) string {
+	if t.IsZero() {
+		return "-"
+	}
+	if GetLang(ctx) == "fa" {
+		return jalali.Format(t, true)
+	}
+	return t.Local().Format("15:04 - 2006/01/02")
+}
+
+templ MemoriesPage(items []tools.MemoryItem, pinnedMemoryChars int) {
+	@Layout(T(ctx, "Memory Store & Self-Learning", "مدیریت حافظه پایدار و یادگیری ایجنت"), "memories") {
+		<!-- Top Controls & Search Bar -->
+		<div style="background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.85rem 1.25rem; margin-bottom: 1.5rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem;">
+			<div style="display: flex; align-items: center; gap: 0.75rem;">
+				<span style="font-size: 1.3rem;">🧠</span>
+				<div>
+					<strong style="font-size: 0.95rem; display: block; color: var(--text-primary);">{ T(ctx, "Agent Memory & Knowledge Store", "مدیریت داده‌های یادگرفته‌شده (Agent Memory & Knowledge)") }</strong>
+					<span style="font-size: 0.8rem; color: var(--text-muted);">{ T(ctx, fmt.Sprintf("New chats start with a copy of your pinned facts. Total limit: %d characters.", pinnedMemoryChars), "گفتگوهای تازه با یک نسخه از نکته‌های سنجاق‌شده شروع می‌شوند. سقف مجموع: " + jalali.ToPersianDigits(fmt.Sprint(pinnedMemoryChars)) + " نویسه.") }</span>
+				</div>
+			</div>
+			<div style="display: flex; align-items: center; gap: 0.75rem;">
+				<input
+					type="text"
+					id="memory-search"
+					class="form-input"
+					style="padding: 0.45rem 0.85rem; font-size: 0.85rem; min-width: 220px;"
+					placeholder={ T(ctx, "Search memories...", "جستجو در فکت‌ها...") }
+					name="q" hx-get="/memories" hx-trigger="input changed delay:250ms" hx-sync="this:replace" hx-select="#memory-results" hx-target="#memory-results" hx-swap="outerHTML"
+				/>
+				if len(items) > 0 {
+					<button
+						type="button"
+						class="btn btn-danger"
+						style="font-size: 0.8rem; padding: 0.45rem 0.85rem;"
+						hx-delete="/memories/clear"
+						hx-target="body"
+						hx-confirm={ T(ctx, "Are you sure you want to permanently clear all memories?", "⚠️ آیا از پاکسازی تمام فکت‌های حافظه اطمینان کامل دارید؟") }
+					>
+						{ T(ctx, "Clear All Memories", "پاکسازی کل حافظه") }
+					</button>
+				}
+			</div>
+		</div>
+
+		<div class="grid-2">
+			<!-- Add Memory Form -->
+			<div class="card">
+				<div class="card-header">
+					<h2 class="card-title" style="display: flex; align-items: center; gap: 0.4rem;">
+						@Icon("plus")
+						<span>{ T(ctx, "Add New Memory / Fact", "آموزش و ثبت فکت جدید") }</span>
+					</h2>
+					<span class="tag tag-accent">SQLite Table: agent_memories</span>
+				</div>
+				<form hx-post="/memories/add" hx-target="#memory-list" hx-swap="afterbegin" hx-on::after-request="if(event.detail.successful) this.reset()" hx-on::response-error="alert(event.detail.xhr.responseText)">
+					<div class="form-group">
+						<label class="form-label">{ T(ctx, "Fact or preference (up to 180 characters)", "نکته یا ترجیح (حداکثر ۱۸۰ نویسه)") }</label>
+						<textarea
+							id="new-memory-input"
+							name="content"
+							class="form-textarea"
+							style="min-height: 120px;"
+							placeholder={ T(ctx, "Example: The user prefers concise code examples and tables instead of prose...", "مثال: ترجیح کاربر این است که گزارش‌ها در قالب فایل اکسل یا جداول مارک‌داون ارسال شوند...") }
+							required
+						></textarea>
+					</div>
+					<button type="submit" class="btn btn-primary">
+						<span>{ T(ctx, "Save to Persistent Memory", "ثبت در حافظه دائمی") }</span>
+						<span>💾</span>
+					</button>
+				</form>
+			</div>
+
+			<!-- Memory Items List -->
+			<div class="card" id="memory-results">
+				<div class="card-header">
+					<h2 class="card-title">📋 { T(ctx, "Stored Agent Memories", "حافظه‌های ثبت‌شده در پایگاه داده") }</h2>
+					<span id="memory-count-badge" style="font-size: 0.8rem; color: var(--text-muted);">
+						if IsRTL(ctx) {
+							{ fmt.Sprintf("در حال نمایش %d نکته", len(items)) }
+						} else {
+							{ fmt.Sprintf("Showing %d memories", len(items)) }
+						}
+					</span>
+				</div>
+				<div id="memory-list" style="display: flex; flex-direction: column; gap: 0.75rem; max-height: 520px; overflow-y: auto;">
+					if len(items) == 0 {
+						<div id="empty-memory" style="text-align: center; color: var(--text-muted); padding: 2rem;">
+							{ T(ctx, "No memories recorded yet. New facts will appear here as Lili learns or via the form.", "هنوز هیچ فکتی ذخیره نشده است. با ارسال پیام در چت یا فرم سمت راست فکت‌های جدید ثبت می‌شوند.") }
+						</div>
+					}
+					for i, it := range items {
+						@MemoryCard(it, i+1)
+					}
+				</div>
+			</div>
+		</div>
+
+		<script>
+			function toggleEditMemory(id) {
+				const viewEl = document.getElementById('view-' + id);
+				const editEl = document.getElementById('edit-' + id);
+				if (viewEl && editEl) {
+					if (editEl.style.display === 'none') {
+						editEl.style.display = 'block';
+						viewEl.style.display = 'none';
+					} else {
+						editEl.style.display = 'none';
+						viewEl.style.display = 'block';
+					}
+				}
+			}
+		</script>
+	}
+}
+
+templ MemoryCard(it tools.MemoryItem, index int) {
+	<div
+		id={ "mem-card-" + it.ID }
+		class="memory-item-card"
+ hx-on::response-error="alert(event.detail.xhr.responseText)"
+		data-content={ it.Content }
+		style="background: var(--bg-primary); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.85rem 1rem; transition: border-color 0.15s ease;"
+	>
+		<div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.4rem;">
+			<div style="display: flex; align-items: center; gap: 0.5rem;">
+				<span class="tag tag-accent">{ fmt.Sprintf("#%d", index) }</span>
+				<span dir="ltr" style="font-size: 0.72rem; color: var(--text-muted); font-family: monospace;">
+					{ formatMemoryTime(ctx, it.CreatedAt) }
+				</span>
+			</div>
+			<div style="display: flex; align-items: center; gap: 0.4rem;">
+				<button type="button" class="btn btn-secondary"
+					hx-put={ fmt.Sprintf("/memories/%s/pin?pinned=%t", it.ID, !it.Pinned) }
+					hx-target={ "#mem-card-" + it.ID } hx-swap="outerHTML">
+					if it.Pinned {
+						{ T(ctx, "Unpin", "برداشتن سنجاق") }
+					} else {
+						{ T(ctx, "Pin", "سنجاق کردن") }
+					}
+				</button>
+				<button
+					type="button"
+					data-id={ it.ID }
+					onclick="toggleEditMemory(this.getAttribute('data-id'))"
+					style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 0.8rem; padding: 0.2rem 0.4rem;"
+					title={ T(ctx, "Edit", "ویرایش") }
+				>
+					@Icon("edit", "svg-icon-sm")
+				</button>
+				<button
+					type="button"
+					hx-delete={ "/memories/" + it.ID }
+					hx-target={ "#mem-card-" + it.ID }
+					hx-swap="outerHTML"
+					hx-confirm={ T(ctx, "Are you sure you want to delete this memory?", "آیا از حذف این فکت از حافظه ایجنت اطمینان دارید؟") }
+					style="background: none; border: none; color: #f87171; cursor: pointer; font-size: 0.8rem; padding: 0.2rem 0.4rem;"
+					title={ T(ctx, "Delete", "حذف") }
+				>
+					@Icon("trash", "svg-icon-sm")
+				</button>
+			</div>
+		</div>
+
+		<!-- View Mode -->
+		<div id={ "view-" + it.ID }>
+			<p style="font-size: 0.875rem; color: var(--text-primary); line-height: 1.5; white-space: pre-wrap; word-break: break-word;">
+				{ it.Content }
+			</p>
+		</div>
+
+		<!-- Inline Edit Mode -->
+		<div id={ "edit-" + it.ID } style="display: none; margin-top: 0.5rem;">
+			<form
+				hx-put={ "/memories/" + it.ID }
+				hx-target={ "#mem-card-" + it.ID }
+				hx-swap="outerHTML"
+			>
+				<textarea
+					name="content"
+					class="form-input"
+					style="width: 100%; min-height: 70px; font-size: 0.875rem; line-height: 1.5; margin-bottom: 0.5rem;"
+					required
+				>{ it.Content }</textarea>
+				<div style="display: flex; gap: 0.5rem; justify-content: flex-end;">
+					<button
+						type="button"
+						class="btn btn-secondary"
+						style="font-size: 0.75rem; padding: 0.3rem 0.6rem;"
+						data-id={ it.ID }
+						onclick="toggleEditMemory(this.getAttribute('data-id'))"
+					>
+						{ T(ctx, "Cancel", "انصراف") }
+					</button>
+					<button
+						type="submit"
+						class="btn btn-primary"
+						style="font-size: 0.75rem; padding: 0.3rem 0.6rem;"
+					>
+						{ T(ctx, "Save Changes", "ذخیره تغییرات") }
+					</button>
+				</div>
+			</form>
+		</div>
+	</div>
+}

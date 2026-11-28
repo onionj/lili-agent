@@ -1,0 +1,175 @@
+package tools
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/onionj/lili-agent/internal/settings"
+)
+
+// ManageSettingsTool allows Lili to view and dynamically update system settings
+type ManageSettingsTool struct {
+	store *settings.Store
+}
+
+func NewManageSettingsTool(store *settings.Store) *ManageSettingsTool {
+	return &ManageSettingsTool{store: store}
+}
+
+func (t *ManageSettingsTool) Name() string {
+	return "manage_settings"
+}
+
+func (t *ManageSettingsTool) Description() string {
+	return "Inspects or updates Lili's system settings (e.g. active LLM model, default language 'en'/'fa', max tool iterations, max history turns, code runner and scheduled task timeouts). For Telegram not responding, get the effective Telegram allowlist status first. If all senders are blocked, explain the configuration fix before any connectivity tests. Always use this when the user asks to change settings, models, language, or system limits."
+}
+
+func (t *ManageSettingsTool) Parameters() map[string]any {
+	return map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"action": map[string]any{
+				"type":        "string",
+				"enum":        []string{"get", "update"},
+				"description": "Operation to perform: 'get' to inspect current settings, 'update' to modify settings.",
+			},
+			"model": map[string]any{
+				"type":        "string",
+				"description": "Optional: New LLM model name (e.g. 'anthropic/claude-3.5-sonnet', 'openai/gpt-4o', etc.)",
+			},
+			"default_language": map[string]any{
+				"type":        "string",
+				"enum":        []string{"en", "fa"},
+				"description": "Optional: Default interface and agent language ('en' or 'fa')",
+			},
+			"max_tool_iterations": map[string]any{
+				"type":        "integer",
+				"description": "Optional: Maximum ReAct tool call iterations per turn (e.g. 15, 25, 30)",
+			},
+			"max_history_turns": map[string]any{
+				"type":        "integer",
+				"description": "Optional: Maximum conversation turns to include in history context",
+			},
+			"code_timeout_seconds": map[string]any{
+				"type":        "integer",
+				"description": "Optional: Code execution timeout in seconds",
+			},
+			"schedule_idle_seconds": map[string]any{
+				"type": "integer", "minimum": 0,
+				"description": "Scheduled model task inactivity limit in seconds. Zero disables the inactivity watchdog.",
+			},
+			"schedule_model_seconds": map[string]any{
+				"type": "integer", "minimum": 1,
+				"description": "Time limit in seconds for each model request in a scheduled task.",
+			},
+			"schedule_script_seconds": map[string]any{
+				"type": "integer", "minimum": 1,
+				"description": "Time limit in seconds for a directly scheduled script.",
+			},
+		},
+		"required": []string{"action"},
+	}
+}
+
+type manageSettingsArgs struct {
+	Action                string  `json:"action"`
+	Model                 *string `json:"model,omitempty"`
+	DefaultLanguage       *string `json:"default_language,omitempty"`
+	MaxToolIterations     *int    `json:"max_tool_iterations,omitempty"`
+	MaxHistoryTurns       *int    `json:"max_history_turns,omitempty"`
+	CodeTimeoutSeconds    *int    `json:"code_timeout_seconds,omitempty"`
+	ScheduleIdleSeconds   *int    `json:"schedule_idle_seconds,omitempty"`
+	ScheduleModelSeconds  *int    `json:"schedule_model_seconds,omitempty"`
+	ScheduleScriptSeconds *int    `json:"schedule_script_seconds,omitempty"`
+	SafetyGuardEnabled    *bool   `json:"safety_guard_enabled,omitempty"`
+}
+
+func (t *ManageSettingsTool) Execute(ctx context.Context, rawArgs json.RawMessage) (any, error) {
+	if t.store == nil {
+		return nil, fmt.Errorf("settings store is unavailable")
+	}
+
+	var args manageSettingsArgs
+	if err := json.Unmarshal(rawArgs, &args); err != nil {
+		return nil, fmt.Errorf("invalid arguments: %w", err)
+	}
+
+	current := t.store.Get()
+
+	if strings.ToLower(args.Action) == "get" {
+		return map[string]any{
+			"status":                    "success",
+			"telegram_allowlist_status": current.TelegramAllowlistStatus(),
+			"model":                     current.RouterModel,
+			"default_language":          current.DefaultLanguage,
+			"max_tool_iterations":       current.MaxToolIterations,
+			"max_history_turns":         current.MaxHistoryTurns,
+			"code_timeout_seconds":      current.CodeTimeoutSeconds,
+			"schedule_idle_seconds":     current.ScheduleIdleSeconds,
+			"schedule_model_seconds":    current.ScheduleModelSeconds,
+			"schedule_script_seconds":   current.ScheduleScriptSeconds,
+			"safety_guard_enabled":      current.SafetyGuardEnabled,
+		}, nil
+	}
+
+	if strings.ToLower(args.Action) == "update" {
+		if args.SafetyGuardEnabled != nil {
+			return nil, fmt.Errorf("change the safety guard directly in operator settings or with the Telegram /safety command")
+		}
+		updated := current
+		changes := make(map[string]any)
+
+		if args.Model != nil && strings.TrimSpace(*args.Model) != "" {
+			updated.RouterModel = strings.TrimSpace(*args.Model)
+			changes["model"] = updated.RouterModel
+		}
+		if args.DefaultLanguage != nil {
+			lang := strings.ToLower(strings.TrimSpace(*args.DefaultLanguage))
+			if lang == "en" || lang == "fa" {
+				updated.DefaultLanguage = lang
+				changes["default_language"] = lang
+			}
+		}
+		if args.MaxToolIterations != nil && *args.MaxToolIterations > 0 {
+			updated.MaxToolIterations = *args.MaxToolIterations
+			changes["max_tool_iterations"] = updated.MaxToolIterations
+		}
+		if args.MaxHistoryTurns != nil && *args.MaxHistoryTurns > 0 {
+			updated.MaxHistoryTurns = *args.MaxHistoryTurns
+			changes["max_history_turns"] = updated.MaxHistoryTurns
+		}
+		if args.CodeTimeoutSeconds != nil && *args.CodeTimeoutSeconds > 0 {
+			updated.CodeTimeoutSeconds = *args.CodeTimeoutSeconds
+			changes["code_timeout_seconds"] = updated.CodeTimeoutSeconds
+		}
+		for key, value := range map[string]*int{
+			"schedule_idle_seconds":   args.ScheduleIdleSeconds,
+			"schedule_model_seconds":  args.ScheduleModelSeconds,
+			"schedule_script_seconds": args.ScheduleScriptSeconds,
+		} {
+			if value == nil {
+				continue
+			}
+			if err := updated.ScheduleTimeouts.Set(key, strconv.Itoa(*value)); err != nil {
+				return nil, err
+			}
+			changes[key] = *value
+		}
+
+		if err := t.store.UpdateFromModel(ctx, updated); err != nil {
+			return nil, fmt.Errorf("failed to persist settings update: %w", err)
+		}
+
+		return map[string]any{
+			"status":          "success",
+			"applied_changes": changes,
+			"current_model":   updated.RouterModel,
+			"language":        updated.DefaultLanguage,
+		}, nil
+	}
+
+	return nil, fmt.Errorf("unsupported action %q, use 'get' or 'update'", args.Action)
+}

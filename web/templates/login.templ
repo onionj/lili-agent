@@ -1,0 +1,90 @@
+package templates
+
+templ LoginPage(errorMsg string, initialUser string) {
+	<!DOCTYPE html>
+	<html lang={ GetLang(ctx) } dir={ Dir(ctx) }>
+		<head>
+			<meta charset="UTF-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+			<title>{ T(ctx, "Sign In", "ورود به سیستم") } - Lili Agent</title>
+			<link rel="stylesheet" href="/static/css/app.css"/>
+			<style>
+				body {
+					display: flex;
+					align-items: center;
+					justify-content: center;
+					min-height: 100vh;
+					background: radial-gradient(circle at 50% 20%, #1e1b4b 0%, #0f172a 70%);
+					margin: 0;
+					padding: 1rem;
+				}
+				.login-box {
+					width: 100%;
+					max-width: 420px;
+					background: rgba(30, 41, 59, 0.85);
+					backdrop-filter: blur(12px);
+					border: 1px solid var(--border);
+					border-radius: 14px;
+					padding: 2.25rem 2rem;
+					box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+				}
+			</style>
+		</head>
+		<body>
+			<div class="login-box">
+				<div style="text-align: center; margin-bottom: 2rem;">
+					<div style="display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 16px; background: rgba(99, 102, 241, 0.15); border: 1px solid rgba(99, 102, 241, 0.3); color: #a5b4fc; margin-bottom: 1rem;">
+						@Icon("robot", "svg-icon-lg")
+					</div>
+					<h1 style="font-size: 1.5rem; font-weight: 700; color: var(--text-primary); margin-bottom: 0.35rem;">
+						{ T(ctx, "Welcome to Lili Agent", "ورود به کنترل‌پنل لیلی") }
+					</h1>
+					<p style="font-size: 0.85rem; color: var(--text-secondary);">
+						{ T(ctx, "Enter your administrator credentials to continue", "نام کاربری و رمز عبور ادمین را وارد کنید") }
+					</p>
+				</div>
+
+				if errorMsg != "" {
+					<div style="background: var(--danger-bg); border: 1px solid var(--danger); border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 1.5rem; font-size: 0.85rem; color: #fca5a5; display: flex; align-items: center; gap: 0.5rem;">
+						<span>⚠️</span>
+						<span>{ errorMsg }</span>
+					</div>
+				}
+
+				<form action="/login" method="POST">
+					<div class="form-group" style="margin-bottom: 1.25rem;">
+						<label class="form-label" style="font-size: 0.85rem; font-weight: 600;">
+							{ T(ctx, "Username", "نام کاربری") }
+						</label>
+						<input
+							type="text"
+							name="username"
+							class="form-input"
+							value={ initialUser }
+							required
+							autofocus
+							placeholder="admin"
+						/>
+					</div>
+
+					<div class="form-group" style="margin-bottom: 1.5rem;">
+						<label class="form-label" style="font-size: 0.85rem; font-weight: 600;">
+							{ T(ctx, "Password", "رمز عبور") }
+						</label>
+						<input
+							type="password"
+							name="password"
+							class="form-input"
+							required
+							placeholder="••••••••"
+						/>
+					</div>
+
+					<button type="submit" class="btn btn-primary" style="width: 100%; padding: 0.75rem; font-size: 0.95rem; font-weight: 600;">
+						{ T(ctx, "Sign In to Lili", "ورود به سیستم") }
+					</button>
+				</form>
+			</div>
+		</body>
+	</html>
+}

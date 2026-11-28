@@ -1,0 +1,184 @@
+package safety
+
+import (
+	"context"
+	"fmt"
+	"regexp"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type ApprovalStatus string
+
+const (
+	StatusPending  ApprovalStatus = "pending"
+	StatusApproved ApprovalStatus = "approved"
+	StatusRejected ApprovalStatus = "rejected"
+)
+
+type Execution struct {
+	Session        string
+	Language       string
+	TimeoutSeconds int
+}
+
+type approvalContextKey struct{}
+
+// WithApproval attaches the operator decision to its single follow-up turn.
+func WithApproval(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, approvalContextKey{}, id)
+}
+
+type ApprovalRequest struct {
+	Execution Execution `json:"-"`
+	consumed  bool
+	ID        string         `json:"id"`
+	ToolName  string         `json:"tool_name"`
+	Command   string         `json:"command"`
+	Reason    string         `json:"reason"`
+	Status    ApprovalStatus `json:"status"`
+	CreatedAt time.Time      `json:"created_at"`
+}
+
+type Manager struct {
+	enabled  bool
+	patterns []*regexp.Regexp
+	reasons  []string
+	pending  map[string]ApprovalRequest
+	mu       sync.RWMutex
+}
+
+func NewManager(enabled bool) *Manager {
+	m := &Manager{
+		enabled: enabled,
+		pending: make(map[string]ApprovalRequest),
+	}
+
+	// Register dangerous command heuristics
+	m.addPattern(`(?i)\brm\s+-[a-z]*[rf]`, "دستور حذف بازگشتی یا اجباری فایل‌ها (rm -rf / rm -r)")
+	m.addPattern(`(?i)\b(mkfs|fdisk|parted)\b`, "دستور تغییر پارتیشن یا فرمت حافظه (mkfs/fdisk)")
+	m.addPattern(`(?i)\bdd\s+if=`, "دستور بازنویسی مستقیم دیسک (dd if=)")
+	m.addPattern(`(?i)\bchmod\s+-R\s+(777|000)\b`, "تغییر دسترسی ناامن یا قفل کامل فایل‌ها (chmod -R)")
+	m.addPattern(`(?i)\bsudo\s+`, "درخواست دسترسی ریشه یا ادمین (sudo)")
+	m.addPattern(`(?i)\b(shutdown|reboot|init\s+0)\b`, "دستور خاموش یا ریبوت کردن سیستم")
+	m.addPattern(`(?i)\bkill\s+-9\s+1\b`, "دستور متوقف کردن پروسس مادر سیستم")
+	m.addPattern(`(?i):\(\)\s*\{\s*:\|:&\s*\};:`, "اسکریپت مخرب فورک‌بمب (Fork Bomb)")
+	m.addPattern(`(?i)\bDROP\s+(TABLE|DATABASE)\b`, "دستور حذف جدول یا دیتابیس در SQL")
+	m.addPattern(`(?i)\bDELETE\s+FROM\s+[a-zA-Z_]+\s*;`, "دستور پاکسازی کل رکوردهای جدول بدون شرط WHERE")
+	m.addPattern(`(?i)curl\s+[^|]+\|\s*(bash|sh)`, "اجرای مستقیم اسکریپت اینترنتی در شل بدون بررسی")
+
+	return m
+}
+
+func (m *Manager) addPattern(pattern, reason string) {
+	re := regexp.MustCompile(pattern)
+	m.patterns = append(m.patterns, re)
+	m.reasons = append(m.reasons, reason)
+}
+
+func (m *Manager) IsEnabled() bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.enabled
+}
+
+func (m *Manager) SetEnabled(enabled bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.enabled = enabled
+}
+
+// CheckSafety checks if code/command contains a destructive pattern
+func (m *Manager) CheckSafety(cmd string) (bool, string) {
+	if !m.IsEnabled() {
+		return false, ""
+	}
+
+	for i, re := range m.patterns {
+		if re.MatchString(cmd) {
+			return true, m.reasons[i]
+		}
+	}
+	return false, ""
+}
+
+// CreatePending registers a command awaiting user decision
+func (m *Manager) CreatePending(toolName, command, reason string, execution Execution) *ApprovalRequest {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	req := ApprovalRequest{
+		ID:        uuid.NewString(),
+		ToolName:  toolName,
+		Execution: execution,
+		Command:   command,
+		Reason:    reason,
+		Status:    StatusPending,
+		CreatedAt: time.Now().UTC(),
+	}
+	m.pending[req.ID] = req
+	return &req
+}
+
+func (m *Manager) Get(id string) (*ApprovalRequest, bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	req, ok := m.pending[id]
+	if !ok {
+		return nil, false
+	}
+	return &req, true
+}
+
+func (m *Manager) Decide(id, session string, approve bool) (*ApprovalRequest, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	req, ok := m.pending[id]
+	if !ok || req.Execution.Session != session {
+		return nil, fmt.Errorf("approval request %s not found", id)
+	}
+
+	if req.Status != StatusPending {
+		return nil, fmt.Errorf("approval request %s already %s", id, req.Status)
+	}
+	if approve {
+		req.Status = StatusApproved
+	} else {
+		req.Status = StatusRejected
+	}
+	m.pending[id] = req
+	return &req, nil
+}
+
+func (m *Manager) ListPending() []*ApprovalRequest {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	var list []*ApprovalRequest
+	for _, req := range m.pending {
+		if req.Status == StatusPending {
+			list = append(list, &req)
+		}
+	}
+	return list
+}
+
+// ConsumeApproval permits the exact operation once in the operator's follow-up turn.
+func (m *Manager) ConsumeApproval(ctx context.Context, toolName, command string, execution Execution) bool {
+	id, ok := ctx.Value(approvalContextKey{}).(string)
+	if !ok || execution.Session == "" {
+		return false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	req, ok := m.pending[id]
+	if !ok || req.Status != StatusApproved || req.consumed || req.ToolName != toolName || req.Command != command || req.Execution != execution {
+		return false
+	}
+	req.consumed = true
+	m.pending[id] = req
+	return true
+}

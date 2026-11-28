@@ -1,0 +1,191 @@
+package envs
+
+import (
+	"log"
+	"path/filepath"
+	"reflect"
+	"strings"
+
+	"github.com/onionj/lili-agent/pkg/nocopy"
+	"github.com/spf13/viper"
+)
+
+type Env struct {
+	noCopy             nocopy.NoCopy
+	ServerAddress      string `mapstructure:"SERVER_ADDRESS"`
+	TLSCertFile        string `mapstructure:"TLS_CERT_FILE"`
+	TLSKeyFile         string `mapstructure:"TLS_KEY_FILE"`
+	HostURL            string `mapstructure:"HOST_URL"`
+	SubPath            string `mapstructure:"SUB_PATH"`
+	InstanceName       string `mapstructure:"LILI_INSTANCE_NAME"`
+	DataDir            string `mapstructure:"LILI_DATA_DIR"`
+	DBPath             string `mapstructure:"DB_PATH"`
+	LogLevel           string `mapstructure:"LOG_LEVEL"`
+	CORSAllowedOrigins string `mapstructure:"CORS_ALLOWED_ORIGINS"`
+	SwaggerUser        string `mapstructure:"SWAGGER_USER"`
+	SwaggerPassword    string `mapstructure:"SWAGGER_PASSWORD"`
+	InitialAdminUser   string `mapstructure:"INITIAL_ADMIN_USER"`
+	InitialAdminPass   string `mapstructure:"INITIAL_ADMIN_PASS"`
+
+	// JWT signing secret for sessions (HS256); at least 32 bytes.
+	JWTSecret string `mapstructure:"JWT_SECRET"`
+
+	// Captcha on admin login; false for local testing.
+	CaptchaEnabled bool `mapstructure:"CAPTCHA_ENABLED"`
+
+	// Hops allowed to set X-Forwarded-For, comma-separated IPs or CIDRs.
+	TrustedProxies string `mapstructure:"TRUSTED_PROXIES"`
+
+	// 9router & LLM configuration
+	RouterBaseURL string `mapstructure:"ROUTER_BASE_URL"`
+	RouterAPIKey  string `mapstructure:"ROUTER_API_KEY"`
+	RouterModel   string `mapstructure:"ROUTER_MODEL"`
+
+	// The installer stamps individual edited fields so the service can reconcile
+	// them once with previously saved dashboard settings.
+	RouterBaseURLRevision        string `mapstructure:"LILI_REV_ROUTER_BASE_URL"`
+	RouterAPIKeyRevision         string `mapstructure:"LILI_REV_ROUTER_API_KEY"`
+	RouterModelRevision          string `mapstructure:"LILI_REV_ROUTER_MODEL"`
+	TelegramAllowedUsersRevision string `mapstructure:"LILI_REV_TELEGRAM_ALLOWED_USERS"`
+
+	// Optional OpenAI-compatible speech-to-text endpoint.
+	STTBaseURL string `mapstructure:"STT_BASE_URL"`
+	STTAPIKey  string `mapstructure:"STT_API_KEY"`
+	STTModel   string `mapstructure:"STT_MODEL"`
+
+	WebUploadMaxMiB int `mapstructure:"WEB_UPLOAD_MAX_MIB"`
+
+	// Telegram Bot configuration
+	TelegramBotToken     string `mapstructure:"TELEGRAM_BOT_TOKEN"`
+	TelegramAllowedUsers string `mapstructure:"TELEGRAM_ALLOWED_USERS"` // Comma-separated positive numeric Telegram user IDs
+
+	// Agent persona and workspace paths
+	SoulFilePath string `mapstructure:"SOUL_FILE_PATH"`
+	WorkspaceDir string `mapstructure:"WORKSPACE_DIR"`
+
+	// Agent behavioral & memory tuning
+	AgentDefaultLanguage    string  `mapstructure:"AGENT_DEFAULT_LANGUAGE"`
+	AgentContextWindow      int     `mapstructure:"AGENT_CONTEXT_WINDOW"`
+	AgentCompactRatio       float64 `mapstructure:"AGENT_COMPACT_RATIO"`
+	AgentMaxHistoryTurns    int     `mapstructure:"AGENT_MAX_HISTORY_TURNS"`
+	AgentAutoCompressTokens int     `mapstructure:"AGENT_AUTO_COMPRESS_TOKENS"`
+	AgentMaxToolIterations  int     `mapstructure:"AGENT_MAX_TOOL_ITERATIONS"`
+	AgentCodeTimeoutSeconds int     `mapstructure:"AGENT_CODE_TIMEOUT_SECONDS"`
+}
+
+func NewEnv() *Env {
+	env := Env{}
+	config := viper.New()
+	config.SetConfigName(".env")
+	config.SetConfigType("env")
+	config.AddConfigPath(".")
+	config.AddConfigPath("..")
+	config.AddConfigPath("../..")
+	config.AddConfigPath("../../..")
+
+	// Allow environment variables to override .env
+	config.AutomaticEnv()
+	for _, field := range reflect.VisibleFields(reflect.TypeFor[Env]()) {
+		if key := field.Tag.Get("mapstructure"); key != "" {
+			_ = config.BindEnv(key, key)
+		}
+	}
+
+	err := config.ReadInConfig()
+	if err != nil {
+		log.Println("Note: .env file not found or couldn't be read, relying on environment variables:", err)
+	}
+
+	err = config.Unmarshal(&env)
+	if err != nil {
+		log.Fatal("Environment can't be loaded: ", err)
+	}
+
+	if env.ServerAddress == "" {
+		env.ServerAddress = "127.0.0.1:8085"
+	}
+
+	if env.DataDir == "" {
+		env.DataDir = "data"
+	}
+	if env.DBPath == "" {
+		env.DBPath = filepath.Join(env.DataDir, "lili.db")
+	}
+
+	if env.RouterBaseURL == "" {
+		env.RouterBaseURL = "https://api.9router.com/v1"
+	}
+	env.RouterBaseURL = strings.TrimSuffix(env.RouterBaseURL, "/")
+
+	if env.RouterModel == "" {
+		env.RouterModel = "anthropic/claude-3.5-sonnet"
+	}
+
+	if env.WorkspaceDir == "" {
+		env.WorkspaceDir = filepath.Join(env.DataDir, "workspace")
+	}
+
+	if env.AgentDefaultLanguage == "" {
+		env.AgentDefaultLanguage = "en"
+	}
+
+	if env.AgentContextWindow <= 0 {
+		env.AgentContextWindow = 128000 // Hermes & modern standard 128k context window (or 200k for Claude)
+	}
+
+	if env.AgentCompactRatio <= 0.0 || env.AgentCompactRatio >= 1.0 {
+		env.AgentCompactRatio = 0.50 // Hermes standard 50% threshold
+	}
+
+	if env.AgentMaxHistoryTurns <= 0 {
+		env.AgentMaxHistoryTurns = 200 // High turn limit; token compaction governs context bounds like Hermes
+	}
+
+	if env.AgentAutoCompressTokens <= 0 {
+		env.AgentAutoCompressTokens = int(float64(env.AgentContextWindow) * env.AgentCompactRatio) // e.g. 64,000 tokens
+	}
+
+	if env.AgentMaxToolIterations <= 0 {
+		env.AgentMaxToolIterations = 30 // Hermes standard high tool iteration limit
+	}
+
+	if env.AgentCodeTimeoutSeconds <= 0 {
+		env.AgentCodeTimeoutSeconds = 120 // Hermes standard 2min default code runner timeout
+	}
+
+	if env.HostURL != "" && !strings.HasSuffix(env.HostURL, "/") && !strings.HasPrefix(env.SubPath, "/") {
+		env.SubPath = "/" + env.SubPath
+	}
+
+	env.SubPath = strings.TrimSuffix(env.SubPath, "/")
+	if env.SubPath == "/" {
+		env.SubPath = ""
+	}
+
+	if len(env.JWTSecret) < 32 {
+		log.Println("WARNING: JWT_SECRET should be set to a random value of at least 32 bytes")
+	}
+
+	return &env
+}
+
+// TrustedProxyList splits TRUSTED_PROXIES for gin; gin validates the entries.
+func (e *Env) TrustedProxyList() []string {
+	out := make([]string, 0, 4)
+
+	for _, entry := range strings.Split(e.TrustedProxies, ",") {
+		if trimmed := strings.TrimSpace(entry); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+
+	return out
+}
+
+func (e *Env) GetApiV1Url() string {
+	return "/api/v1"
+}
+
+func (e *Env) GetApiV1UrlWithSubPath() string {
+	return e.SubPath + e.GetApiV1Url()
+}

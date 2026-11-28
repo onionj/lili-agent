@@ -1,0 +1,247 @@
+package templates
+
+import (
+	"fmt"
+	"github.com/onionj/lili-agent/internal/settings"
+)
+
+templ ModelCatalog(models []string, failed bool) {
+	<datalist id="router-model-options">
+		for _, model := range models {
+			<option value={ model }></option>
+		}
+	</datalist>
+	if failed {
+		<small>{ T(ctx, "Could not load models. You can enter a model ID.", "فهرست مدل‌ها بارگذاری نشد. می‌توانید شناسهٔ مدل را وارد کنید.") }</small>
+	} else if len(models) > 0 {
+		<small>{ fmt.Sprintf(T(ctx, "%d models available as suggestions.", "%d مدل در پیشنهادها در دسترس است."), len(models)) }</small>
+	} else {
+		<small>{ T(ctx, "Enter a model ID.", "شناسهٔ مدل را وارد کنید.") }</small>
+	}
+}
+
+templ SettingsPage(st settings.Settings, successMsg string) {
+	@Layout(T(ctx, "Settings", "تنظیمات"), "settings") {
+		if successMsg != "" {
+			<div style="background: var(--success-bg); border: 1px solid var(--success); border-radius: var(--radius); padding: 0.85rem 1.25rem; margin-bottom: 1.5rem; display: flex; align-items: center; gap: 0.5rem;">
+				@Icon("check")
+				<strong style="color: #6ee7b7; font-size: 0.9rem;">{ successMsg }</strong>
+			</div>
+		}
+
+		if st.RouterBaseURL == "" || st.RouterAPIKey == "" {
+			<div style="background: rgba(245, 158, 11, 0.15); border: 1px solid var(--warning); border-radius: var(--radius); padding: 1rem 1.25rem; margin-bottom: 1.5rem; display: flex; align-items: center; gap: 0.75rem;">
+				<span style="font-size: 1.5rem; color: #fbbf24;">⚠️</span>
+				<div>
+					<strong style="color: #fde68a; display: block; font-size: 0.95rem; margin-bottom: 0.2rem;">
+						{ T(ctx, "LLM Router Configuration Required", "تنظیم اتصال به مدل هوش مصنوعی الزامی است") }
+					</strong>
+					<span style="font-size: 0.825rem; color: var(--text-secondary);">
+						{ T(ctx, "Please set your Router Base URL and API Key below to start chatting with Lili.", "لطفاً آدرس API روتر و کلید دسترسی (API Key) را در بخش زیر وارد و ذخیره کنید تا هوش مصنوعی فعال شود.") }
+					</span>
+				</div>
+			</div>
+		}
+
+		<form id="settings-form" method="post" action={ panelURL(ctx,"/settings/save","") } autocomplete="off" hx-post={ string(panelURL(ctx, "/settings/save", "")) } hx-target="body" hx-on::response-error="alert(event.detail.xhr.responseText)">
+			<div class="settings-save-bar"><span class="settings-dirty-note" role="status" hidden>{ T(ctx,"Unsaved changes","تغییرات ذخیره نشده") }</span>
+				<button type="submit" class="btn btn-primary" style="padding: 0.7rem 2rem; font-size: 0.95rem; display: flex; align-items: center; gap: 0.4rem;">
+					@Icon("save")
+					<span>{ T(ctx, "Save System Settings", "ذخیره تنظیمات سیستم") }</span>
+				</button>
+			</div>
+			<div class="grid-2">
+				<!-- Section 1: LLM Router & Provider Settings -->
+				<div class="card">
+					<div class="card-header">
+						<h2 class="card-title" style="display: flex; align-items: center; gap: 0.4rem;">
+							@Icon("robot")
+							<span>{ T(ctx, "LLM Router & Model Provider", "تنظیمات سرور مدل هوش مصنوعی") }</span>
+						</h2>
+					</div>
+
+					<div class="form-group">
+						<label class="form-label">{ T(ctx, "Router Base URL (9router or OpenAI Compatible):", "آدرس پایه API روتر (Base URL):") }</label>
+						<input type="text" name="router_base_url" class="form-input" value={ st.RouterBaseURL } required placeholder="https://api.9router.com/v1"/>
+						<span style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">
+							{ T(ctx, "e.g. https://api.9router.com/v1 or http://127.0.0.1:20128/v1", "مثال: https://api.9router.com/v1 یا لوکال http://127.0.0.1:20128/v1") }
+						</span>
+					</div>
+
+					<div class="form-group">
+						<label class="form-label">{ T(ctx, "Router API Key:", "کلید دسترسی (API Key):") }</label>
+						<input type="text" name="router_api_key" class="form-input api-secret" autocomplete="off" spellcheck="false" dir="ltr" placeholder={ T(ctx, "Enter a new key to replace the stored key", "برای تعویض کلید ذخیره‌شده، کلید جدید را وارد کنید") } required?={ st.RouterAPIKey == "" }/>
+						<span style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">
+							{ T(ctx, "Bearer token for authenticating against 9router or local router.", "کلید احراز هویت برای ارسال درخواست به روتر مدل.") }
+						</span>
+					</div>
+
+					<div class="form-group">
+						<div style="display: flex; align-items: center; justify-content: space-between; gap: .5rem;">
+							<label for="router-model" class="form-label">{ T(ctx, "Active model", "مدل فعال") }</label>
+							<button
+								type="button"
+								class="btn btn-secondary"
+								hx-get="/settings/models"
+								hx-target="#model-catalog"
+								if st.RouterBaseURL != "" && st.RouterAPIKey != "" {
+									hx-trigger="load, click"
+								}
+								hx-indicator="#model-catalog-loading"
+							>
+								@Icon("refresh", "svg-icon-sm")
+								<span>{ T(ctx, "Refresh models", "به‌روزرسانی مدل‌ها") }</span>
+							</button>
+						</div>
+						<input id="router-model" type="text" name="router_model" list="router-model-options" class="form-input" value={ st.RouterModel } dir="ltr" required/>
+						<small id="model-catalog-loading" class="htmx-indicator" role="status">{ T(ctx, "Loading models…", "در حال دریافت مدل‌ها…") }</small>
+						<div id="model-catalog" aria-live="polite"></div>
+					</div>
+				</div>
+
+				<!-- Section 2: General & Localization -->
+				<div class="card">
+					<div class="card-header">
+						<h2 class="card-title" style="display: flex; align-items: center; gap: 0.4rem;">
+							@Icon("globe")
+							<span>{ T(ctx, "General & Telegram Access", "زبان و دسترسی تلگرام") }</span>
+						</h2>
+					</div>
+
+					<div class="form-group">
+						<label class="form-label">{ T(ctx, "Default Interface & Agent Language:", "زبان پیش‌فرض پنل و ایجنت:") }</label>
+						<select name="default_language" class="form-input">
+							<option value="en" selected?={ st.DefaultLanguage == "en" }>English (LTR)</option>
+							<option value="fa" selected?={ st.DefaultLanguage == "fa" }>فارسی (RTL)</option>
+						</select>
+						<span style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">
+							{ T(ctx, "Sets default language for Web Panel, Telegram greetings, and persona alignment.", "زبان پیش‌فرض پنل وب، پاسخ‌های بات تلگرام و انطباق پرسونا را مشخص می‌کند.") }
+						</span>
+					</div>
+
+					<div class="form-group">
+						<label class="form-label">{ T(ctx, "Allowed Telegram user IDs", "شناسهٔ عددی کاربران مجاز تلگرام") }</label>
+						<input type="text" name="telegram_allowed_users" dir="ltr" pattern={ `\s*[1-9][0-9]*(\s*,\s*[1-9][0-9]*)*\s*` } class="form-input" value={ st.TelegramAllowedUsers } placeholder="123456789"/>
+						<span style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">
+							{ T(ctx, "Enter numeric user IDs separated by commas. An empty list disables access. With group privacy on, use /ask@BotUsername or reply to the bot.", "شناسه‌های عددی را با کامای انگلیسی جدا کنید. فهرست خالی دسترسی را می‌بندد. اگر حریم خصوصی گروه فعال است، به بات ریپلای کنید یا دستور /ask@BotUsername را بفرستید.") }
+						</span>
+					</div>
+				</div>
+
+				<!-- Section 3: Context Window & Compaction -->
+				<div class="card">
+					<div class="card-header">
+						<h2 class="card-title" style="display: flex; align-items: center; gap: 0.4rem;">
+							@Icon("memories")
+							<span>{ T(ctx, "Context Window & Compaction", "کانتکست و فشرده‌سازی خودکار") }</span>
+						</h2>
+					</div>
+
+					<div class="form-group">
+						<label class="form-label">{ T(ctx, "Context Window Limit (Tokens):", "سقف کانتکست ویندو (توکن):") }</label>
+						<input type="number" name="context_window" class="form-input" value={ fmt.Sprintf("%d", st.ContextWindow) } required min="1000" max="1000000"/>
+						<span style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">
+							{ T(ctx, "Total token capacity of the model (e.g. 128,000 for standard Hermes/Claude).", "ظرفیت کامل پنجره کانتکست مدل (پیش‌فرض ۱۲۸,۰۰۰ توکن).") }
+						</span>
+					</div>
+
+					<div class="form-group">
+						<label class="form-label">{ T(ctx, "Auto-Compress Threshold (Tokens):", "آستانه فشرده‌سازی خودکار کانتکست:") }</label>
+						<input type="number" name="auto_compress_tokens" class="form-input" value={ fmt.Sprintf("%d", st.AutoCompressTokens) } required min="1000"/>
+						<span style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">
+							{ T(ctx, "When token usage exceeds this threshold, conversation is automatically summarized.", "در صورت عبور مصرف توکن از این عدد، مکالمه به صورت خودکار فشرده و خلاصه می‌شود.") }
+						</span>
+					</div>
+
+					<div class="form-group">
+						<label class="form-label">{ T(ctx, "History Window (Past Messages):", "عمق تاریخچه گفتگو (پیام‌ها):") }</label>
+						<input type="number" name="max_history_turns" class="form-input" value={ fmt.Sprintf("%d", st.MaxHistoryTurns) } required min="5" max="500"/>
+						<span style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">
+							{ T(ctx, "Number of past messages loaded into conversation window per request.", "تعداد پیام‌های گذشته سشن که برای مدل ارسال می‌شوند.") }
+						</span>
+					</div>
+					<div class="form-group">
+						<label for="pinned-memory-chars" class="form-label">{ T(ctx, "Pinned memory character limit", "سقف نویسه‌های حافظهٔ سنجاق‌شده") }</label>
+						<input id="pinned-memory-chars" type="number" min="1" required name="pinned_memory_chars" class="form-input" value={ fmt.Sprint(st.PinnedMemoryChars) } aria-describedby="pinned-memory-help"/>
+						<small id="pinned-memory-help">{ T(ctx, "Total text across all pinned facts for new chats.", "مجموع طول متن همهٔ فکت‌های سنجاق‌شده برای گفتگوهای تازه.") }</small>
+					</div>
+
+				</div>
+
+				<!-- Section 4: Tool Execution & Safety -->
+				<div class="card">
+					<div class="card-header">
+						<h2 class="card-title" style="display: flex; align-items: center; gap: 0.4rem;">
+							@Icon("tools")
+							<span>{ T(ctx, "Tool Calling & Safety Guard", "اجرای ابزارها و سیستم ایمنی") }</span>
+						</h2>
+					</div>
+
+					<div class="form-group">
+						<label class="form-label">{ T(ctx, "Max Tool Iterations (ReAct Loop):", "حداکثر دفعات فراخوانی متوالی ابزارها:") }</label>
+						<input type="number" name="max_tool_iterations" class="form-input" value={ fmt.Sprintf("%d", st.MaxToolIterations) } required min="1" max="50"/>
+						<span style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">
+							{ T(ctx, "Max tool loop iterations permitted per single user prompt.", "سقف گام‌های متوالی ReAct برای اجرای اسکریپت‌ها و جستجوها در یک دور.") }
+						</span>
+					</div>
+
+					<div class="form-group">
+						<label class="form-label">{ T(ctx, "Code Execution Timeout (Seconds):", "تایم‌اوت اجرای اسکریپت‌ها (ثانیه):") }</label>
+						<input type="number" name="code_timeout_seconds" class="form-input" value={ fmt.Sprintf("%d", st.CodeTimeoutSeconds) } required min="5" max="300"/>
+						<span style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">
+							{ T(ctx, "Max time a Python or Bash command is allowed to run before SIGKILL.", "مدت زمان مجاز اجرای کد پیش از خاتمه خودکار توسط پروسس منیجر.") }
+						</span>
+					</div>
+
+					<div class="form-group" style="margin-top: 1.25rem; background: rgba(0,0,0,0.2); padding: 1rem; border-radius: 8px; border: 1px solid var(--border);">
+						<label style="display: flex; align-items: center; gap: 0.6rem; cursor: pointer;">
+							<input type="checkbox" name="safety_guard_enabled" value="true" checked?={ st.SafetyGuardEnabled } style="width: 18px; height: 18px; accent-color: var(--accent);"/>
+							<span style="font-weight: 600; font-size: 0.9rem; display: flex; align-items: center; gap: 0.35rem;">
+								@Icon("shield")
+								<span>{ T(ctx, "Enable Command Safety Guard", "فعال‌سازی سپر حفاظتی دستورات خطرناک") }</span>
+							</span>
+						</label>
+						<span style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-top: 0.4rem;">
+							{ T(ctx, "Intercepts commands like rm -rf, DROP TABLE, mkfs, sudo and requires explicit user confirmation before executing.", "دستورات بالقوه مخرب روی دیسک یا دیتابیس را متوقف کرده و تا زمان تایید کاربر اجرا نمی‌کند.") }
+						</span>
+					</div>
+				</div>
+				<section class="card">
+					<div class="card-header">
+						<h2 class="card-title">{ T(ctx, "Scheduled task timeouts", "مهلت کارهای زمان‌بندی‌شده") }</h2>
+					</div>
+					<div class="form-group">
+						<label for="schedule-idle-seconds" class="form-label">{ T(ctx, "Inactivity (seconds)", "بی‌فعالیتی (ثانیه)") }</label>
+						<input id="schedule-idle-seconds" type="number" name="schedule_idle_seconds" class="form-input" value={ fmt.Sprint(st.ScheduleIdleSeconds) } min="0" required aria-describedby="schedule-idle-help"/>
+						<small id="schedule-idle-help">{ T(ctx, "Progress resets this timer. Enter 0 to disable it.", "پیشرفت اجرا این مهلت را از نو شروع می‌کند. صفر یعنی غیرفعال.") }</small>
+					</div>
+					<div class="form-group">
+						<label for="schedule-model-seconds" class="form-label">{ T(ctx, "Each model request (seconds)", "هر درخواست مدل (ثانیه)") }</label>
+						<input id="schedule-model-seconds" type="number" name="schedule_model_seconds" class="form-input" value={ fmt.Sprint(st.ScheduleModelSeconds) } min="1" required/>
+					</div>
+					<div class="form-group">
+						<label for="schedule-script-seconds" class="form-label">{ T(ctx, "Direct scheduled script (seconds)", "اسکریپت زمان‌بندی‌شدهٔ مستقیم (ثانیه)") }</label>
+						<input id="schedule-script-seconds" type="number" name="schedule_script_seconds" class="form-input" value={ fmt.Sprint(st.ScheduleScriptSeconds) } min="1" required/>
+					</div>
+				</section>
+			</div>
+
+
+		</form>
+        <script>
+        (() => {
+          const form = document.getElementById('settings-form');
+          const values = () => new URLSearchParams(new FormData(form)).toString();
+          const original = values();
+          function update() {
+            const dirty = values() !== original;
+            form.classList.toggle('is-dirty', dirty);
+            form.querySelector('.settings-dirty-note').hidden = !dirty;
+          }
+          form.addEventListener('input', update);
+          form.addEventListener('change', update);
+        })();
+        </script>
+
+	}
+}

@@ -1,0 +1,46 @@
+package templates
+
+import (
+	"encoding/json"
+	"github.com/onionj/lili-agent/internal/types"
+)
+
+func formatParams(params any) string {
+	b, err := json.MarshalIndent(params, "", "  ")
+	if err != nil {
+		return "{}"
+	}
+	return string(b)
+}
+
+templ ToolsPage(tools []types.ToolInfo) {
+	@Layout(T(ctx, "Active Agent Tools", "ابزارهای فعال ایجنت"), "tools") {
+		<div style="margin-bottom: 1.5rem;">
+			<p style="color: var(--text-secondary); font-size: 0.95rem;">
+				{ T(ctx, "Native Function Calling tools enabled for Lili. The model autonomously invokes these functions and analyzes output to complete complex workflows:", "لیست ابزارهای فعال (Native Function Calling) که در اختیار لیلی قرار دارند. مدل در صورت نیاز به طور خودکار این توابع را صدا زده و خروجی را بررسی می‌کند:") }
+			</p>
+		</div>
+
+		<div class="tool-grid">
+			for _, t := range tools {
+				<div class="tool-card">
+					<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem;">
+						<span style="font-size: 1.1rem; font-weight: 700; color: var(--accent); font-family: ui-monospace, monospace;">
+							{ t.Name }
+						</span>
+						<span class="tag tag-accent">{ T(ctx, "Active Tool", "ابزار فعال") }</span>
+					</div>
+					<p style="font-size: 0.875rem; color: var(--text-secondary); line-height: 1.5; margin-bottom: 1rem;">
+						{ t.Description }
+					</p>
+					<div>
+						<div style="font-size: 0.75rem; font-weight: 600; color: var(--text-muted); margin-bottom: 0.35rem;">
+							{ T(ctx, "Input Schema & Parameters (JSON Schema):", "ورودی‌ها و پارامترها (JSON Schema):") }
+						</div>
+						<pre style="background: var(--bg-primary); border: 1px solid var(--border); padding: 0.75rem; border-radius: 6px; font-size: 0.75rem; font-family: ui-monospace, monospace; color: var(--text-primary); max-height: 160px; overflow-y: auto;">{ formatParams(t.Parameters) }</pre>
+					</div>
+				</div>
+			}
+		</div>
+	}
+}
