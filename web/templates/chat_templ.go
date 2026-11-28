@@ -108,7 +108,7 @@ func ChatSessionRows(sessionID string, sessions []agent.SessionSummary) templ.Co
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "<a href=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "<a data-panel-link href=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -137,7 +137,7 @@ func ChatSessionRows(sessionID string, sessions []agent.SessionSummary) templ.Co
 			var templ_7745c5c3_Var8 string
 			templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs(s.ID)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 39, Col: 27}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 40, Col: 27}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var8))
 			if templ_7745c5c3_Err != nil {
@@ -150,7 +150,7 @@ func ChatSessionRows(sessionID string, sessions []agent.SessionSummary) templ.Co
 			var templ_7745c5c3_Var9 string
 			templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprint(s.MessageCount))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 40, Col: 51}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 41, Col: 51}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
 			if templ_7745c5c3_Err != nil {
@@ -163,7 +163,7 @@ func ChatSessionRows(sessionID string, sessions []agent.SessionSummary) templ.Co
 			var templ_7745c5c3_Var10 string
 			templ_7745c5c3_Var10, templ_7745c5c3_Err = templ.JoinStringErrs(s.LastReplyID)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 41, Col: 35}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 42, Col: 35}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var10))
 			if templ_7745c5c3_Err != nil {
@@ -176,7 +176,7 @@ func ChatSessionRows(sessionID string, sessions []agent.SessionSummary) templ.Co
 			var templ_7745c5c3_Var11 string
 			templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(s.TelegramRead)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 42, Col: 39}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 43, Col: 39}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
 			if templ_7745c5c3_Err != nil {
@@ -204,7 +204,7 @@ func ChatSessionRows(sessionID string, sessions []agent.SessionSummary) templ.Co
 				var templ_7745c5c3_Var12 string
 				templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Telegram", "تلگرام"))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 49, Col: 54}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 50, Col: 54}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var12))
 				if templ_7745c5c3_Err != nil {
@@ -217,7 +217,7 @@ func ChatSessionRows(sessionID string, sessions []agent.SessionSummary) templ.Co
 				var templ_7745c5c3_Var13 string
 				templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Telegram", "تلگرام"))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 49, Col: 104}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 50, Col: 104}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
 				if templ_7745c5c3_Err != nil {
@@ -243,7 +243,7 @@ func ChatSessionRows(sessionID string, sessions []agent.SessionSummary) templ.Co
 				var templ_7745c5c3_Var14 string
 				templ_7745c5c3_Var14, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Web", "وب"))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 51, Col: 41}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 52, Col: 41}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var14))
 				if templ_7745c5c3_Err != nil {
@@ -256,7 +256,7 @@ func ChatSessionRows(sessionID string, sessions []agent.SessionSummary) templ.Co
 				var templ_7745c5c3_Var15 string
 				templ_7745c5c3_Var15, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Web", "وب"))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 51, Col: 78}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 52, Col: 78}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var15))
 				if templ_7745c5c3_Err != nil {
@@ -282,7 +282,7 @@ func ChatSessionRows(sessionID string, sessions []agent.SessionSummary) templ.Co
 			var templ_7745c5c3_Var16 string
 			templ_7745c5c3_Var16, templ_7745c5c3_Err = templ.JoinStringErrs(chatSessionTitle(ctx, s))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 55, Col: 75}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 56, Col: 75}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var16))
 			if templ_7745c5c3_Err != nil {
@@ -300,7 +300,7 @@ func ChatSessionRows(sessionID string, sessions []agent.SessionSummary) templ.Co
 				var templ_7745c5c3_Var17 string
 				templ_7745c5c3_Var17, templ_7745c5c3_Err = templ.JoinStringErrs(s.LastMessage)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 57, Col: 67}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 58, Col: 67}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var17))
 				if templ_7745c5c3_Err != nil {
@@ -318,7 +318,7 @@ func ChatSessionRows(sessionID string, sessions []agent.SessionSummary) templ.Co
 			var templ_7745c5c3_Var18 string
 			templ_7745c5c3_Var18, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Unread messages", "پیام خوانده‌نشده"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 60, Col: 106}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 61, Col: 106}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var18))
 			if templ_7745c5c3_Err != nil {
@@ -331,7 +331,7 @@ func ChatSessionRows(sessionID string, sessions []agent.SessionSummary) templ.Co
 			var templ_7745c5c3_Var19 string
 			templ_7745c5c3_Var19, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Unread messages", "پیام خوانده‌نشده"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 60, Col: 183}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 61, Col: 183}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var19))
 			if templ_7745c5c3_Err != nil {
@@ -344,7 +344,7 @@ func ChatSessionRows(sessionID string, sessions []agent.SessionSummary) templ.Co
 			var templ_7745c5c3_Var20 string
 			templ_7745c5c3_Var20, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Pin conversation", "سنجاق گفتگو"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 63, Col: 154}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 64, Col: 154}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var20))
 			if templ_7745c5c3_Err != nil {
@@ -357,7 +357,7 @@ func ChatSessionRows(sessionID string, sessions []agent.SessionSummary) templ.Co
 			var templ_7745c5c3_Var21 string
 			templ_7745c5c3_Var21, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Pin conversation", "سنجاق گفتگو"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 63, Col: 216}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 64, Col: 216}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var21))
 			if templ_7745c5c3_Err != nil {
@@ -376,14 +376,14 @@ func ChatSessionRows(sessionID string, sessions []agent.SessionSummary) templ.Co
 				return templ_7745c5c3_Err
 			}
 			if s.ID != "web-default" && !strings.HasPrefix(s.ID, "tg:") {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "<form action=\"/chat/session/delete\" method=\"POST\" data-confirm=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "<form data-panel-form action=\"/chat/session/delete\" method=\"POST\" data-confirm=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var22 string
 				templ_7745c5c3_Var22, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Delete this conversation?", "این گفتگو حذف شود؟"))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 67, Col: 142}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 68, Col: 158}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var22))
 				if templ_7745c5c3_Err != nil {
@@ -396,7 +396,7 @@ func ChatSessionRows(sessionID string, sessions []agent.SessionSummary) templ.Co
 				var templ_7745c5c3_Var23 string
 				templ_7745c5c3_Var23, templ_7745c5c3_Err = templ.JoinStringErrs(s.ID)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 68, Col: 57}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 69, Col: 57}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var23))
 				if templ_7745c5c3_Err != nil {
@@ -409,7 +409,7 @@ func ChatSessionRows(sessionID string, sessions []agent.SessionSummary) templ.Co
 				var templ_7745c5c3_Var24 string
 				templ_7745c5c3_Var24, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Delete conversation", "حذف گفتگو"))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 69, Col: 132}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 70, Col: 132}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var24))
 				if templ_7745c5c3_Err != nil {
@@ -422,7 +422,7 @@ func ChatSessionRows(sessionID string, sessions []agent.SessionSummary) templ.Co
 				var templ_7745c5c3_Var25 string
 				templ_7745c5c3_Var25, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Delete conversation", "حذف گفتگو"))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 69, Col: 198}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 70, Col: 198}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var25))
 				if templ_7745c5c3_Err != nil {
@@ -490,7 +490,7 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var28 string
 			templ_7745c5c3_Var28, templ_7745c5c3_Err = templ.JoinStringErrs(sessionID)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 81, Col: 71}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 82, Col: 71}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var28))
 			if templ_7745c5c3_Err != nil {
@@ -503,13 +503,13 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var29 string
 			templ_7745c5c3_Var29, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", totalCount))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 81, Col: 124}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 82, Col: 124}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var29))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "\"><div class=\"chat-sidebar-scrim\" aria-hidden=\"true\" onclick=\"setChatSidebarOpen(false)\"></div><div class=\"chat-sessions-sidebar\" id=\"chat-sessions-sidebar\"><div class=\"chat-sessions-header\"><div style=\"font-weight: 700; font-size: 0.95rem; display: flex; align-items: center; gap: 0.4rem;\"><span class=\"sidebar-logo\" style=\"display: flex; align-items: center; gap: 0.35rem; font-size: 1.15rem;\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 41, "\"><div class=\"chat-sidebar-scrim\" aria-hidden=\"true\" onclick=\"LiliChat.setChatSidebarOpen(false)\"></div><div class=\"chat-sessions-sidebar\" id=\"chat-sessions-sidebar\"><div class=\"chat-sessions-header\"><div style=\"font-weight: 700; font-size: 0.95rem; display: flex; align-items: center; gap: 0.4rem;\"><span class=\"sidebar-logo\" style=\"display: flex; align-items: center; gap: 0.35rem; font-size: 1.15rem;\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -517,14 +517,14 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "<span>Lili</span></span></div><div style=\"display: flex; align-items: center; gap: 0.35rem;\"><form action=\"/chat/new\" method=\"POST\" style=\"margin: 0;\"><button type=\"submit\" class=\"btn btn-primary\" style=\"font-size: 0.75rem; padding: 0.3rem 0.55rem; display: flex; align-items: center; gap: 0.25rem;\" title=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "<span>Lili</span></span></div><div style=\"display: flex; align-items: center; gap: 0.35rem;\"><form data-panel-form action=\"/chat/new\" method=\"POST\" style=\"margin: 0;\"><button type=\"submit\" class=\"btn btn-primary\" style=\"font-size: 0.75rem; padding: 0.3rem 0.55rem; display: flex; align-items: center; gap: 0.25rem;\" title=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var30 string
 			templ_7745c5c3_Var30, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Create new conversation", "ایجاد گفتگوی جدید"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 93, Col: 233}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 94, Col: 233}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var30))
 			if templ_7745c5c3_Err != nil {
@@ -545,7 +545,7 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var31 string
 			templ_7745c5c3_Var31, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "New", "جدید"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 95, Col: 41}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 96, Col: 41}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var31))
 			if templ_7745c5c3_Err != nil {
@@ -558,7 +558,7 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var32 string
 			templ_7745c5c3_Var32, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Conversations", "گفتگوها"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 101, Col: 54}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 102, Col: 54}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var32))
 			if templ_7745c5c3_Err != nil {
@@ -571,7 +571,7 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var33 string
 			templ_7745c5c3_Var33, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Show Telegram conversations", "نمایش گفتگوهای تلگرام"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 102, Col: 190}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 103, Col: 190}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var33))
 			if templ_7745c5c3_Err != nil {
@@ -592,7 +592,7 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var34 string
 			templ_7745c5c3_Var34, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Telegram", "تلگرام"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 104, Col: 48}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 105, Col: 48}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var34))
 			if templ_7745c5c3_Err != nil {
@@ -605,7 +605,7 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var35 string
 			templ_7745c5c3_Var35, templ_7745c5c3_Err = templ.JoinStringErrs(sidebarRevision)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 108, Col: 90}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 109, Col: 90}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var35))
 			if templ_7745c5c3_Err != nil {
@@ -627,7 +627,7 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 52, "<a href=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 52, "<a data-panel-link href=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -651,13 +651,13 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var37 string
 			templ_7745c5c3_Var37, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Settings", "تنظیمات"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 116, Col: 50}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 117, Col: 50}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var37))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 55, "</span></a><!-- Language & Theme Row --><div style=\"display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding-top: 0.2rem;\"><div style=\"display: flex; background: var(--bg-primary); border: 1px solid var(--border); border-radius: 9999px; padding: 2px;\"><a href=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 55, "</span></a><!-- Language & Theme Row --><div style=\"display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding-top: 0.2rem;\"><div style=\"display: flex; background: var(--bg-primary); border: 1px solid var(--border); border-radius: 9999px; padding: 2px;\"><a data-panel-link href=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -673,13 +673,13 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var39 string
 			templ_7745c5c3_Var39, templ_7745c5c3_Err = templruntime.SanitizeStyleAttributeValues(templ.KV("background: var(--accent); color: #fff;", !IsRTL(ctx)), "font-size: 0.72rem; padding: 0.15rem 0.5rem; border-radius: 9999px; text-decoration: none; color: var(--text-muted);")
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 124, Col: 200}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 126, Col: 200}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var39))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 57, "\">EN</a> <a href=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 57, "\">EN</a> <a data-panel-link href=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -695,7 +695,7 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var41 string
 			templ_7745c5c3_Var41, templ_7745c5c3_Err = templruntime.SanitizeStyleAttributeValues(templ.KV("background: var(--accent); color: #fff;", IsRTL(ctx)), "font-size: 0.72rem; padding: 0.15rem 0.5rem; border-radius: 9999px; text-decoration: none; color: var(--text-muted);")
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 130, Col: 199}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 133, Col: 199}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var41))
 			if templ_7745c5c3_Err != nil {
@@ -708,7 +708,7 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var42 string
 			templ_7745c5c3_Var42, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Toggle Dark / Light Theme", "تغییر تم تیره / روشن"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 140, Col: 89}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 143, Col: 89}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var42))
 			if templ_7745c5c3_Err != nil {
@@ -733,20 +733,20 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var43 string
 			templ_7745c5c3_Var43, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Dark Mode", "تم تیره"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 144, Col: 78}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 147, Col: 78}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var43))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 62, "</span></button></div></div></div><!-- Center Area: Chat Feed & Floating Input --><div class=\"chat-main-area\" id=\"chat-main-area\"><div class=\"chat-header-bar\"><div class=\"chat-header-leading\" style=\"display: flex; align-items: center; gap: 0.6rem;\"><button type=\"button\" id=\"chat-sidebar-toggle\" class=\"chat-sidebar-toggle\" onclick=\"toggleChatSessionsSidebar()\" aria-controls=\"chat-sessions-sidebar\" aria-expanded=\"true\" aria-label=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 62, "</span></button></div></div></div><!-- Center Area: Chat Feed & Floating Input --><div class=\"chat-main-area\" id=\"chat-main-area\"><div class=\"chat-header-bar\"><div class=\"chat-header-leading\" style=\"display: flex; align-items: center; gap: 0.6rem;\"><button type=\"button\" id=\"chat-sidebar-toggle\" class=\"chat-sidebar-toggle\" onclick=\"LiliChat.toggleChatSessionsSidebar()\" aria-controls=\"chat-sessions-sidebar\" aria-expanded=\"true\" aria-label=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var44 string
 			templ_7745c5c3_Var44, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Conversations", "گفتگوها"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 161, Col: 61}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 164, Col: 61}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var44))
 			if templ_7745c5c3_Err != nil {
@@ -759,7 +759,7 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var45 string
 			templ_7745c5c3_Var45, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Conversations", "گفتگوها"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 162, Col: 56}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 165, Col: 56}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var45))
 			if templ_7745c5c3_Err != nil {
@@ -780,7 +780,7 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var46 string
 			templ_7745c5c3_Var46, templ_7745c5c3_Err = templ.JoinStringErrs(getSessionTitle(ctx, sessionID, sessions))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 167, Col: 93}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 170, Col: 93}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var46))
 			if templ_7745c5c3_Err != nil {
@@ -793,7 +793,7 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var47 string
 			templ_7745c5c3_Var47, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Rename conversation", "تغییر نام گفتگو"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 169, Col: 117}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 172, Col: 117}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var47))
 			if templ_7745c5c3_Err != nil {
@@ -806,7 +806,7 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var48 string
 			templ_7745c5c3_Var48, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Rename conversation", "تغییر نام گفتگو"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 169, Col: 189}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 172, Col: 189}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var48))
 			if templ_7745c5c3_Err != nil {
@@ -827,7 +827,7 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var49 string
 			templ_7745c5c3_Var49, templ_7745c5c3_Err = templ.JoinStringErrs(sessionID)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 173, Col: 65}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 176, Col: 65}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var49))
 			if templ_7745c5c3_Err != nil {
@@ -840,7 +840,7 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var50 string
 			templ_7745c5c3_Var50, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Conversation title", "عنوان گفتگو"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 174, Col: 102}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 177, Col: 102}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var50))
 			if templ_7745c5c3_Err != nil {
@@ -853,7 +853,7 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var51 string
 			templ_7745c5c3_Var51, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Save", "ذخیره"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 177, Col: 86}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 180, Col: 86}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var51))
 			if templ_7745c5c3_Err != nil {
@@ -866,7 +866,7 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var52 string
 			templ_7745c5c3_Var52, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Suggest with AI", "پیشنهاد با هوش مصنوعی"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 179, Col: 81}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 182, Col: 81}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var52))
 			if templ_7745c5c3_Err != nil {
@@ -879,7 +879,7 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var53 string
 			templ_7745c5c3_Var53, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Clear messages in this session", "پاکسازی پیام‌های این سشن"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 192, Col: 105}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 195, Col: 105}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var53))
 			if templ_7745c5c3_Err != nil {
@@ -892,7 +892,7 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var54 string
 			templ_7745c5c3_Var54, templ_7745c5c3_Err = templ.JoinStringErrs("/chat/clear?session_id=" + sessionID)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 193, Col: 56}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 196, Col: 56}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var54))
 			if templ_7745c5c3_Err != nil {
@@ -905,7 +905,7 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var55 string
 			templ_7745c5c3_Var55, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Are you sure you want to clear all messages in this session?", "آیا از پاکسازی تمام پیام‌های این سشن اطمینان دارید؟"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 196, Col: 189}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 199, Col: 189}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var55))
 			if templ_7745c5c3_Err != nil {
@@ -926,7 +926,7 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var56 string
 			templ_7745c5c3_Var56, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Clear History", "پاکسازی پیام‌ها"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 199, Col: 72}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 202, Col: 72}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var56))
 			if templ_7745c5c3_Err != nil {
@@ -947,7 +947,7 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var57 string
 			templ_7745c5c3_Var57, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Available Commands", "دستورات موجود"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 217, Col: 77}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 220, Col: 77}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var57))
 			if templ_7745c5c3_Err != nil {
@@ -960,150 +960,150 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var58 string
 			templ_7745c5c3_Var58, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "to close", "بستن"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 218, Col: 128}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 221, Col: 128}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var58))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 81, "</span></div><div class=\"slash-popup-list\" id=\"slash-popup-list\"><button type=\"button\" class=\"slash-item\" data-cmd=\"/help\" onclick=\"selectSlashCommand(&#39;/help&#39;)\"><div class=\"slash-item-left\"><span class=\"slash-cmd-icon\">👋</span> <span class=\"slash-cmd-tag\">/help</span> <span class=\"slash-cmd-desc\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 81, "</span></div><div class=\"slash-popup-list\" id=\"slash-popup-list\"><button type=\"button\" class=\"slash-item\" data-cmd=\"/help\" onclick=\"LiliChat.selectSlashCommand(&#39;/help&#39;)\"><div class=\"slash-item-left\"><span class=\"slash-cmd-icon\">👋</span> <span class=\"slash-cmd-tag\">/help</span> <span class=\"slash-cmd-desc\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var59 string
 			templ_7745c5c3_Var59, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "System overview & capabilities", "راهنمای سیستم و قابلیت‌ها"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 225, Col: 133}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 228, Col: 133}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var59))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 82, "</span></div></button> <button type=\"button\" class=\"slash-item\" data-cmd=\"/clear\" onclick=\"selectSlashCommand(&#39;/clear&#39;)\"><div class=\"slash-item-left\"><span class=\"slash-cmd-icon\">🧹</span> <span class=\"slash-cmd-tag\">/clear</span> <span class=\"slash-cmd-desc\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 82, "</span></div></button> <button type=\"button\" class=\"slash-item\" data-cmd=\"/clear\" onclick=\"LiliChat.selectSlashCommand(&#39;/clear&#39;)\"><div class=\"slash-item-left\"><span class=\"slash-cmd-icon\">🧹</span> <span class=\"slash-cmd-tag\">/clear</span> <span class=\"slash-cmd-desc\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var60 string
 			templ_7745c5c3_Var60, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Clear this session's history", "پاکسازی کامل تاریخچه این سشن"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 232, Col: 135}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 235, Col: 135}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var60))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 83, "</span></div></button> <button type=\"button\" class=\"slash-item\" data-cmd=\"/compact\" onclick=\"selectSlashCommand(&#39;/compact&#39;)\"><div class=\"slash-item-left\"><span class=\"slash-cmd-icon\">🗜️</span> <span class=\"slash-cmd-tag\">/compact</span> <span class=\"slash-cmd-desc\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 83, "</span></div></button> <button type=\"button\" class=\"slash-item\" data-cmd=\"/compact\" onclick=\"LiliChat.selectSlashCommand(&#39;/compact&#39;)\"><div class=\"slash-item-left\"><span class=\"slash-cmd-icon\">🗜️</span> <span class=\"slash-cmd-tag\">/compact</span> <span class=\"slash-cmd-desc\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var61 string
 			templ_7745c5c3_Var61, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Intelligently summarize & compress chat history", "فشرده‌سازی هوشمند تاریخچه چت"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 239, Col: 156}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 242, Col: 156}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var61))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 84, "</span></div></button> <button type=\"button\" class=\"slash-item\" data-cmd=\"/learn\" onclick=\"selectSlashCommand(&#39;/learn &#39;)\"><div class=\"slash-item-left\"><span class=\"slash-cmd-icon\">🧠</span> <span class=\"slash-cmd-tag\">/learn</span> <span class=\"slash-cmd-desc\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 84, "</span></div></button> <button type=\"button\" class=\"slash-item\" data-cmd=\"/learn\" onclick=\"LiliChat.selectSlashCommand(&#39;/learn &#39;)\"><div class=\"slash-item-left\"><span class=\"slash-cmd-icon\">🧠</span> <span class=\"slash-cmd-tag\">/learn</span> <span class=\"slash-cmd-desc\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var62 string
 			templ_7745c5c3_Var62, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Extract preferences & auto-update memory", "استخراج خودکار ترجیحات و یادگیری فعال"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 246, Col: 164}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 249, Col: 164}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var62))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 85, "</span></div></button> <button type=\"button\" class=\"slash-item\" data-cmd=\"/memory\" onclick=\"selectSlashCommand(&#39;/memory&#39;)\"><div class=\"slash-item-left\"><span class=\"slash-cmd-icon\">📑</span> <span class=\"slash-cmd-tag\">/memory</span> <span class=\"slash-cmd-desc\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 85, "</span></div></button> <button type=\"button\" class=\"slash-item\" data-cmd=\"/memory\" onclick=\"LiliChat.selectSlashCommand(&#39;/memory&#39;)\"><div class=\"slash-item-left\"><span class=\"slash-cmd-icon\">📑</span> <span class=\"slash-cmd-tag\">/memory</span> <span class=\"slash-cmd-desc\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var63 string
 			templ_7745c5c3_Var63, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "View long-term stored facts", "مشاهده فکت‌های ثبت‌شده در حافظه پایدار"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 253, Col: 155}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 256, Col: 155}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var63))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 86, "</span></div></button> <button type=\"button\" class=\"slash-item\" data-cmd=\"/remember\" onclick=\"selectSlashCommand(&#39;/remember &#39;)\"><div class=\"slash-item-left\"><span class=\"slash-cmd-icon\">✍️</span> <span class=\"slash-cmd-tag\">/remember</span> <span class=\"slash-cmd-desc\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 86, "</span></div></button> <button type=\"button\" class=\"slash-item\" data-cmd=\"/remember\" onclick=\"LiliChat.selectSlashCommand(&#39;/remember &#39;)\"><div class=\"slash-item-left\"><span class=\"slash-cmd-icon\">✍️</span> <span class=\"slash-cmd-tag\">/remember</span> <span class=\"slash-cmd-desc\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var64 string
 			templ_7745c5c3_Var64, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Save a new persistent fact to memory", "ثبت یک فکت جدید در حافظه پایدار"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 260, Col: 147}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 263, Col: 147}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var64))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 87, "</span></div></button> <button type=\"button\" class=\"slash-item\" data-cmd=\"/status\" onclick=\"selectSlashCommand(&#39;/status&#39;)\"><div class=\"slash-item-left\"><span class=\"slash-cmd-icon\">📊</span> <span class=\"slash-cmd-tag\">/status</span> <span class=\"slash-cmd-desc\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 87, "</span></div></button> <button type=\"button\" class=\"slash-item\" data-cmd=\"/status\" onclick=\"LiliChat.selectSlashCommand(&#39;/status&#39;)\"><div class=\"slash-item-left\"><span class=\"slash-cmd-icon\">📊</span> <span class=\"slash-cmd-tag\">/status</span> <span class=\"slash-cmd-desc\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var65 string
 			templ_7745c5c3_Var65, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Session history stats & estimated tokens", "وضعیت سشن، پیام‌ها و توکن‌های تخمینی"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 267, Col: 164}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 270, Col: 164}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var65))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 88, "</span></div></button> <button type=\"button\" class=\"slash-item\" data-cmd=\"/prompt\" onclick=\"selectSlashCommand(&#39;/prompt&#39;)\"><div class=\"slash-item-left\"><span class=\"slash-cmd-icon\">🔍</span> <span class=\"slash-cmd-tag\">/prompt</span> <span class=\"slash-cmd-desc\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 88, "</span></div></button> <button type=\"button\" class=\"slash-item\" data-cmd=\"/prompt\" onclick=\"LiliChat.selectSlashCommand(&#39;/prompt&#39;)\"><div class=\"slash-item-left\"><span class=\"slash-cmd-icon\">🔍</span> <span class=\"slash-cmd-tag\">/prompt</span> <span class=\"slash-cmd-desc\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var66 string
 			templ_7745c5c3_Var66, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Inspect prompt breakdown & cache efficiency", "بررسی پرامپت، تفکیک بخش‌ها و کش"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 274, Col: 156}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 277, Col: 156}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var66))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 89, "</span></div></button> <button type=\"button\" class=\"slash-item\" data-cmd=\"/rename\" onclick=\"selectSlashCommand(&#39;/rename&#39;)\"><div class=\"slash-item-left\"><span class=\"slash-cmd-icon\">✨</span> <span class=\"slash-cmd-tag\">/rename</span> <span class=\"slash-cmd-desc\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 89, "</span></div></button> <button type=\"button\" class=\"slash-item\" data-cmd=\"/rename\" onclick=\"LiliChat.selectSlashCommand(&#39;/rename&#39;)\"><div class=\"slash-item-left\"><span class=\"slash-cmd-icon\">✨</span> <span class=\"slash-cmd-tag\">/rename</span> <span class=\"slash-cmd-desc\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var67 string
 			templ_7745c5c3_Var67, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Name current session with AI", "نام‌گذاری هوشمند سشن با هوش مصنوعی"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 281, Col: 147}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 284, Col: 147}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var67))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 90, "</span></div></button></div></div><div id=\"chat-selected-files\" class=\"chat-selected-files\" hidden></div><div id=\"chat-upload-error\" class=\"chat-upload-error\" role=\"alert\" hidden></div><form id=\"chat-form\" class=\"claude-input-card\" onsubmit=\"handleChatSubmit(event)\"><input type=\"hidden\" name=\"session_id\" value=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 90, "</span></div></button></div></div><div id=\"chat-selected-files\" class=\"chat-selected-files\" hidden></div><div id=\"chat-upload-error\" class=\"chat-upload-error\" role=\"alert\" hidden></div><form id=\"chat-form\" class=\"claude-input-card\" onsubmit=\"LiliChat.handleChatSubmit(event)\"><input type=\"hidden\" name=\"session_id\" value=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var68 string
 			templ_7745c5c3_Var68, templ_7745c5c3_Err = templ.JoinStringErrs(sessionID)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 294, Col: 63}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 297, Col: 63}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var68))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 91, "\"> <button type=\"button\" class=\"slash-trigger-btn\" id=\"slash-trigger-btn\" onclick=\"toggleSlashMenu(event)\" title=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 91, "\"> <button type=\"button\" class=\"slash-trigger-btn\" id=\"slash-trigger-btn\" onclick=\"LiliChat.toggleSlashMenu(event)\" title=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var69 string
 			templ_7745c5c3_Var69, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Slash Commands (/)", "دستورات (/)"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 300, Col: 66}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 303, Col: 66}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var69))
 			if templ_7745c5c3_Err != nil {
@@ -1116,7 +1116,7 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var70 string
 			templ_7745c5c3_Var70, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprint(uploadMiB))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 304, Col: 85}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 307, Col: 85}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var70))
 			if templ_7745c5c3_Err != nil {
@@ -1129,7 +1129,7 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var71 string
 			templ_7745c5c3_Var71, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Attach files", "پیوست فایل"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 306, Col: 61}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 309, Col: 61}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var71))
 			if templ_7745c5c3_Err != nil {
@@ -1142,20 +1142,20 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var72 string
 			templ_7745c5c3_Var72, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Attach files", "پیوست فایل"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 307, Col: 66}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 310, Col: 66}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var72))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 95, "\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"m8 16 8.5-8.5a2 2 0 0 0-2.8-2.8l-9 9a4 4 0 0 0 5.7 5.7l9.1-9.1\"></path></svg></button> <button type=\"button\" class=\"chat-media-button\" id=\"chat-record-voice\" onclick=\"toggleChatRecording()\" title=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 95, "\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"m8 16 8.5-8.5a2 2 0 0 0-2.8-2.8l-9 9a4 4 0 0 0 5.7 5.7l9.1-9.1\"></path></svg></button> <button type=\"button\" class=\"chat-media-button\" id=\"chat-record-voice\" onclick=\"LiliChat.toggleChatRecording()\" title=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var73 string
 			templ_7745c5c3_Var73, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Record voice", "ضبط ویس"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 313, Col: 55}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 316, Col: 55}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var73))
 			if templ_7745c5c3_Err != nil {
@@ -1168,7 +1168,7 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var74 string
 			templ_7745c5c3_Var74, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Record voice", "ضبط ویس"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 314, Col: 60}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 317, Col: 60}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var74))
 			if templ_7745c5c3_Err != nil {
@@ -1181,20 +1181,20 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var75 string
 			templ_7745c5c3_Var75, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Message Lili or type / for commands (Shift+Enter for newline, Enter to send)...", "پیام خود را بنویسید یا با / دستورات را انتخاب کنید..."))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 325, Col: 207}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 328, Col: 207}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var75))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 98, "\" rows=\"1\" onkeydown=\"handleKeyDown(event)\" oninput=\"autoResize(this); handleMessageInput(this);\"></textarea> <button type=\"button\" class=\"claude-stop-btn\" id=\"stop-btn\" onclick=\"stopExecution()\" style=\"display: none;\" title=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 98, "\" rows=\"1\" onkeydown=\"LiliChat.handleKeyDown(event)\" oninput=\"LiliChat.autoResize(this); LiliChat.handleMessageInput(this);\"></textarea> <button type=\"button\" class=\"claude-stop-btn\" id=\"stop-btn\" onclick=\"LiliChat.stopExecution()\" style=\"display: none;\" title=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var76 string
 			templ_7745c5c3_Var76, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Stop Execution", "توقف پردازش"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 336, Col: 65}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 339, Col: 65}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var76))
 			if templ_7745c5c3_Err != nil {
@@ -1207,7 +1207,7 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			var templ_7745c5c3_Var77 string
 			templ_7745c5c3_Var77, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Send Message", "ارسال پیام"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 344, Col: 61}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 347, Col: 61}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var77))
 			if templ_7745c5c3_Err != nil {
@@ -1221,7 +1221,7 @@ func ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.M
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 101, "</button></form></div></div></div></div><script>\n\t\t\tfunction toggleSlashMenu(e) {\n\t\t\t\tif (e) e.stopPropagation();\n\t\t\t\tconst menu = document.getElementById('slash-commands-popup');\n\t\t\t\tif (!menu) return;\n\t\t\t\tconst isShowing = menu.classList.toggle('show');\n\t\t\t\tif (isShowing) {\n\t\t\t\t\tmenu.querySelectorAll('.slash-item').forEach(function(item) {\n\t\t\t\t\t\titem.style.display = 'flex';\n\t\t\t\t\t});\n\t\t\t\t}\n\t\t\t}\n\n\t\t\tfunction closeSlashMenu() {\n\t\t\t\tconst menu = document.getElementById('slash-commands-popup');\n\t\t\t\tif (menu) menu.classList.remove('show');\n\t\t\t}\n\n\t\t\tlet syncInProgress = false;\n\t\t\tlet chatRevision = 0;\n\t\t\tconst workingStatus = document.getElementById('session-working-status');\n            let serverRunning = !workingStatus.hidden;\n\t\t\t// Recover unsent text from older versions into the editable composer.\n\t\t\tconst oldQueueKey = 'lili.queue.' + getSessionId();\n\t\t\ttry {\n\t\t\t\tconst unsent = JSON.parse(sessionStorage.getItem(oldQueueKey) || '[]');\n\t\t\t\tif (Array.isArray(unsent) && unsent.length) {\n\t\t\t\t\tconst input = document.getElementById('message-input');\n\t\t\t\t\tinput.value = unsent.join('\\n\\n');\n\t\t\t\t\tautoResize(input);\n\t\t\t\t}\n\t\t\t} catch (err) {}\n\t\t\tlet isStreamingActive = false;\n\t\t\tlet currentHistoryCount = 0;\n\n\t\t\tfunction getSessionId() {\n\t\t\t\tconst chatWin = document.getElementById('chat-window');\n\t\t\t\treturn chatWin ? (chatWin.getAttribute('data-session-id') || 'web-default') : 'web-default';\n\t\t\t}\n\n\t\t\tfunction initHistoryCount() {\n\t\t\t\tconst chatWin = document.getElementById('chat-window');\n\t\t\t\tif (chatWin) {\n\t\t\t\t\tcurrentHistoryCount = parseInt(chatWin.getAttribute('data-history-count') || '0', 10);\n\t\t\t\t}\n\t\t\t}\n\t\t\tinitHistoryCount();\n\n\t\t\tfunction selectSlashCommand(cmd) {\n\t\t\t\tconst input = document.getElementById('message-input');\n\t\t\t\tif (!input) return;\n\t\t\t\tcloseSlashMenu();\n\t\t\t\tinput.value = cmd;\n\t\t\t\tautoResize(input);\n\t\t\t\tif (cmd.endsWith(' ')) {\n\t\t\t\t\tinput.focus();\n\t\t\t\t} else {\n\t\t\t\t\thandleChatSubmit();\n\t\t\t\t}\n\t\t\t}\n\n\t\t\tfunction handleMessageInput(el) {\n\t\t\t\tconst val = el.value.trim();\n\t\t\t\tconst menu = document.getElementById('slash-commands-popup');\n\t\t\t\tif (!menu) return;\n\t\t\t\tif (val.startsWith('/')) {\n\t\t\t\t\tmenu.classList.add('show');\n\t\t\t\t\tconst query = val.toLowerCase();\n\t\t\t\t\tconst items = menu.querySelectorAll('.slash-item');\n\t\t\t\t\titems.forEach(function(item) {\n\t\t\t\t\t\tconst cmd = (item.getAttribute('data-cmd') || '').toLowerCase();\n\t\t\t\t\t\tconst text = item.textContent.toLowerCase();\n\t\t\t\t\t\tif (cmd.includes(query) || text.includes(query.replace('/', ''))) {\n\t\t\t\t\t\t\titem.style.display = 'flex';\n\t\t\t\t\t\t} else {\n\t\t\t\t\t\t\titem.style.display = 'none';\n\t\t\t\t\t\t}\n\t\t\t\t\t});\n\t\t\t\t} else {\n\t\t\t\t\tmenu.classList.remove('show');\n\t\t\t\t}\n\t\t\t}\n\n\t\t\tdocument.addEventListener('click', function(e) {\n\t\t\t\tconst menu = document.getElementById('slash-commands-popup');\n\t\t\t\tconst trigger = document.getElementById('slash-trigger-btn');\n\t\t\t\tif (menu && menu.classList.contains('show')) {\n\t\t\t\t\tif (!menu.contains(e.target) && e.target !== trigger) {\n\t\t\t\t\t\tcloseSlashMenu();\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t});\n\n\t\t\tfunction autoResize(el) {\n\t\t\t\tel.style.height = 'auto';\n\t\t\t\tel.style.height = Math.min(el.scrollHeight, 180) + 'px';\n\t\t\t}\n\n\t\t\tfunction handleKeyDown(e) {\n\t\t\t\tif (e.key === 'Escape') {\n\t\t\t\t\tcloseSlashMenu();\n\t\t\t\t\treturn;\n\t\t\t\t}\n\t\t\t\tif (e.key === 'Enter' && !e.shiftKey) {\n\t\t\t\t\te.preventDefault();\n\t\t\t\t\tcloseSlashMenu();\n\t\t\t\t\thandleChatSubmit(e);\n\t\t\t\t}\n\t\t\t}\n\n\t\t\tfunction refreshHeartbeat() {\n\t\t\t\tconst indicator = document.getElementById('heartbeat-container');\n\t\t\t\tif (indicator && window.htmx) htmx.trigger(indicator, 'lili:activity');\n\t\t\t}\n\n\t\t\tfunction updateTurnControls() {\n\t\t\t\tconst busy = isStreamingActive || serverRunning;\n\t\t\t\tdocument.getElementById('session-working-status').hidden = isStreamingActive || !serverRunning;\n\t\t\t\tconst stop = document.getElementById('stop-btn');\n\t\t\t\tconst send = document.getElementById('send-btn');\n\t\t\t\tif (stop) stop.style.display = busy ? 'flex' : 'none';\n\t\t\t\tconst rtl = document.documentElement.dir === 'rtl';\n\t\t\t\tif (send) {\n\t\t\t\t\tsend.title = busy ? (rtl ? 'ادامه با پیام جدید' : 'Continue with a new message') : (rtl ? 'ارسال پیام' : 'Send message');\n\t\t\t\t\tsend.setAttribute('aria-label', send.title);\n\t\t\t\t}\n\t\t\t}\n\n\t\t\tconst chatFileInput = document.getElementById('chat-file-input');\n\t\t\tconst chatFileList = document.getElementById('chat-selected-files');\n\t\t\tconst uploadMiB = Number(chatFileInput.dataset.limitMib);\n\t\t\tconst uploadError = document.getElementById('chat-upload-error');\n\t\t\tconst recordButton = document.getElementById('chat-record-voice');\n\t\t\tconst chatIsRTL = document.documentElement.dir === 'rtl';\n\t\t\tlet chatFiles = [];\n\t\t\tlet recorder = null;\n\t\t\tlet openingMicrophone = false;\n\n\t\t\tfunction showUploadError(message) {\n\t\t\t\tuploadError.textContent = message;\n\t\t\t\tuploadError.hidden = !message;\n\t\t\t}\n\n\t\t\tfunction renderChatFiles() {\n\t\t\t\tchatFileList.replaceChildren();\n\t\t\t\tchatFiles.forEach((file, index) => {\n\t\t\t\t\tconst item = document.createElement('div');\n\t\t\t\t\tconst name = document.createElement('bdi');\n\t\t\t\t\tname.textContent = file.name;\n\t\t\t\t\tconst remove = document.createElement('button');\n\t\t\t\t\tremove.type = 'button';\n\t\t\t\t\tremove.textContent = '×';\n\t\t\t\t\tremove.setAttribute('aria-label', (chatIsRTL ? 'برداشتن ' : 'Remove ') + file.name);\n\t\t\t\t\tremove.onclick = () => {\n\t\t\t\t\t\tchatFiles.splice(index, 1);\n\t\t\t\t\t\trenderChatFiles();\n\t\t\t\t\t};\n\t\t\t\t\titem.append(name, remove);\n\t\t\t\t\tchatFileList.appendChild(item);\n\t\t\t\t});\n\t\t\t\tchatFileList.hidden = chatFiles.length === 0;\n\t\t\t}\n\n\t\t\tfunction addChatFiles(files) {\n\t\t\t\tconst selected = [...chatFiles, ...files];\n\t\t\t\tif (selected.length > 4 || selected.some(file => file.size === 0) ||\n\t\t\t\t\tselected.reduce((size, file) => size + file.size, 0) > uploadMiB * 1024 * 1024) {\n\t\t\t\t\tshowUploadError(chatIsRTL ? ('حداکثر ۴ فایل غیرخالی با مجموع حجم ' + uploadMiB + ' مگابایت بفرستید.') :\n\t\t\t\t\t\t('Attach up to four non-empty files totaling ' + uploadMiB + ' MiB.'));\n\t\t\t\t\treturn;\n\t\t\t\t}\n\t\t\t\tchatFiles = selected;\n\t\t\t\tshowUploadError('');\n\t\t\t\trenderChatFiles();\n\t\t\t}\n\n\t\t\tchatFileInput.addEventListener('change', () => {\n\t\t\t\taddChatFiles(chatFileInput.files);\n\t\t\t\tchatFileInput.value = '';\n\t\t\t});\n\t\t\tdocument.getElementById('message-input').addEventListener('paste', event => {\n\t\t\t\tif (event.clipboardData.files.length > 0) addChatFiles(event.clipboardData.files);\n\t\t\t});\n\t\t\tconst dropArea = document.getElementById('chat-main-area');\n            let dragDepth = 0;\n            dropArea.addEventListener('dragenter', event => {\n                if (!event.dataTransfer.types.includes('Files')) return;\n                event.preventDefault();\n                dragDepth++;\n                dropArea.classList.add('chat-drop-active');\n            });\n            dropArea.addEventListener('dragleave', () => {\n                dragDepth = Math.max(0, dragDepth - 1);\n                if (!dragDepth) dropArea.classList.remove('chat-drop-active');\n            });\n\t\t\tdropArea.addEventListener('dragover', event => {\n\t\t\t\tif (event.dataTransfer.types.includes('Files')) event.preventDefault();\n\t\t\t});\n\t\t\tdropArea.addEventListener('drop', event => {\n\t\t\t\tdragDepth = 0;\n                dropArea.classList.remove('chat-drop-active');\n                if (!event.dataTransfer.files.length) return;\n\t\t\t\tevent.preventDefault();\n\t\t\t\taddChatFiles(event.dataTransfer.files);\n\t\t\t});\n\n\t\t\trecordButton.hidden = !(navigator.mediaDevices && window.MediaRecorder);\n\t\t\tasync function toggleChatRecording() {\n\t\t\t\tif (recorder) {\n\t\t\t\t\tif (recorder.state === 'recording') recorder.stop();\n\t\t\t\t\treturn;\n\t\t\t\t}\n\t\t\t\tif (openingMicrophone) return;\n\t\t\t\topeningMicrophone = true;\n\t\t\t\tlet stream;\n\t\t\t\ttry {\n\t\t\t\t\tstream = await navigator.mediaDevices.getUserMedia({audio: true});\n\t\t\t\t\tconst mimeType = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus']\n\t\t\t\t\t\t.find(type => MediaRecorder.isTypeSupported(type));\n\t\t\t\t\trecorder = mimeType ? new MediaRecorder(stream, {mimeType}) : new MediaRecorder(stream);\n\t\t\t\t\tconst activeRecorder = recorder;\n\t\t\t\t\tconst chunks = [];\n\t\t\t\t\tconst stopLabel = chatIsRTL ? 'پایان ضبط' : 'Stop recording';\n\t\t\t\t\trecordButton.setAttribute('aria-pressed', 'true');\n\t\t\t\t\trecordButton.setAttribute('aria-label', stopLabel);\n\t\t\t\t\trecordButton.title = stopLabel;\n\t\t\t\t\tconst timer = setTimeout(() => {\n\t\t\t\t\t\tif (activeRecorder.state === 'recording') activeRecorder.stop();\n\t\t\t\t\t}, 120000);\n\t\t\t\t\tactiveRecorder.ondataavailable = event => {\n\t\t\t\t\t\tif (event.data.size > 0) chunks.push(event.data);\n\t\t\t\t\t};\n\t\t\t\t\tactiveRecorder.onstop = () => {\n\t\t\t\t\t\tclearTimeout(timer);\n\t\t\t\t\t\tstream.getTracks().forEach(track => track.stop());\n\t\t\t\t\t\trecorder = null;\n\t\t\t\t\t\tconst label = chatIsRTL ? 'ضبط ویس' : 'Record voice';\n\t\t\t\t\t\trecordButton.setAttribute('aria-pressed', 'false');\n\t\t\t\t\t\trecordButton.setAttribute('aria-label', label);\n\t\t\t\t\t\trecordButton.title = label;\n\t\t\t\t\t\tif (!chunks.length) return;\n\t\t\t\t\t\tconst type = activeRecorder.mimeType;\n\t\t\t\t\t\tconst ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';\n\t\t\t\t\t\taddChatFiles([new File(chunks, 'voice.' + ext, {type})]);\n\t\t\t\t\t};\n\t\t\t\t\tactiveRecorder.start();\n\t\t\t\t} catch (err) {\n\t\t\t\t\tif (stream) stream.getTracks().forEach(track => track.stop());\n\t\t\t\t\trecorder = null;\n\t\t\t\t\trecordButton.setAttribute('aria-pressed', 'false');\n\t\t\t\t\tshowUploadError(chatIsRTL ? 'دسترسی به میکروفون برقرار نشد.' : 'Could not access the microphone.');\n\t\t\t\t} finally {\n\t\t\t\t\topeningMicrophone = false;\n\t\t\t\t}\n\t\t\t}\n\n\t\t\tfunction handleChatSubmit(e) {\n\t\t\t\tif (e) e.preventDefault();\n\t\t\t\tconst input = document.getElementById('message-input');\n\t\t\t\tconst val = input && input.value.trim();\n\t\t\t\tif (!val && !chatFiles.length) return;\n\t\t\t\tconst files = chatFiles;\n\t\t\t\tchatFiles = [];\n\t\t\t\trenderChatFiles();\n\t\t\t\tshowUploadError('');\n\t\t\t\tinput.value = '';\n\t\t\t\tautoResize(input);\n\t\t\t\tsessionStorage.removeItem(oldQueueKey);\n\t\t\t\tsendChatMessage(val, files);\n\t\t\t}\n\n\t\t\tfunction sendChatMessage(val, files, resume = false) {\n\t\t\t\tconst container = document.getElementById('new-messages');\n\t\t\t\tif (!container) return;\n\n\t\t\t\tconst sessionId = getSessionId();\n\n\t\t\t\t// 1. Remove previous thinking bubble if any\n\t\t\t\tconst oldPending = document.getElementById('pending-thinking-bubble');\n\t\t\t\tif (oldPending) oldPending.remove();\n\n\t\t\t\t// 2. Append User Message Bubble Instantly (Optimistic UI)\n\t\t\t\tconst userBubble = document.createElement('div');\n\t\t\t\tuserBubble.className = 'chat-bubble bubble-user';\n\t\t\t\tconst userContent = document.createElement('div');\n\t\t\t\tuserContent.className = 'chat-user-content';\n\t\t\t\tuserContent.dir = 'auto';\n\t\t\t\tuserContent.textContent = [val, ...files.map(file => file.name)].filter(Boolean).join('\\n');\n\t\t\t\tuserBubble.appendChild(userContent);\n\t\t\t\tif (!resume) container.appendChild(userBubble);\n\t\t\t\tconst welcome = document.getElementById('chat-welcome');\n\t\t\t\tif (welcome) welcome.remove();\n\t\t\t\t// 4. Append Lili Thinking Bubble with live steps checklist (compact single-line initially)\n\t\t\t\tconst thinkingBubble = document.createElement('div');\n\t\t\t\tthinkingBubble.id = 'pending-thinking-bubble';\n\t\t\t\tthinkingBubble.className = 'chat-bubble bubble-assistant thinking-bubble-active';\n\t\t\t\tconst isRtl = document.documentElement.getAttribute('dir') === 'rtl';\n\t\t\t\tthinkingBubble.innerHTML = '<div style=\"display: flex; align-items: center; gap: 0.45rem; font-size: 0.85rem; color: var(--text-secondary); line-height: 1.3;\">' +\n\t\t\t\t\t'<span class=\"thinking-avatar-icon\" style=\"display: inline-flex; align-items: center; color: var(--primary, #38bdf8);\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" style=\"width: 14px; height: 14px;\"><rect x=\"3\" y=\"11\" width=\"18\" height=\"10\" rx=\"2\"/><circle cx=\"12\" cy=\"5\" r=\"2\"/><path d=\"M12 7v4\"/><line x1=\"8\" y1=\"16\" x2=\"8\" y2=\"16\"/><line x1=\"16\" y1=\"16\" x2=\"16\" y2=\"16\"/></svg></span>' +\n\t\t\t\t\t'<span style=\"font-weight: 600; color: var(--text-primary); font-size: 0.85rem;\">' + (isRtl ? 'لیلی' : 'Lili') + '</span>' +\n\t\t\t\t\t'<span class=\"thinking-dots-anim\" style=\"display: inline-flex; align-items: center; gap: 3px; margin-inline-start: 0.2rem;\">' +\n\t\t\t\t\t\t'<span style=\"width: 4px; height: 4px; background: var(--primary, #38bdf8); border-radius: 50%; display: inline-block; animation: pulseDots 1.4s infinite ease-in-out both;\"></span>' +\n\t\t\t\t\t\t'<span style=\"width: 4px; height: 4px; background: var(--primary, #38bdf8); border-radius: 50%; display: inline-block; animation: pulseDots 1.4s infinite ease-in-out both 0.2s;\"></span>' +\n\t\t\t\t\t\t'<span style=\"width: 4px; height: 4px; background: var(--primary, #38bdf8); border-radius: 50%; display: inline-block; animation: pulseDots 1.4s infinite ease-in-out both 0.4s;\"></span>' +\n\t\t\t\t\t'</span>' +\n\t\t\t\t\t'<span id=\"thinking-status-label\" style=\"font-size: 0.78rem; color: var(--text-muted); margin-inline-start: 0.25rem;\">' +\n\t\t\t\t\t\t(files.length\n\t\t\t\t\t\t\t? (isRtl ? 'در حال فرستادن پیوست\u200cها…' : 'Uploading attachments…')\n\t\t\t\t\t\t\t: (isRtl ? 'در حال انجام فرآیند...' : 'Processing...')) +\n\t\t\t\t\t'</span>' +\n\t\t\t\t'</div>' +\n\t\t\t\t'<div id=\"thinking-steps-list\" style=\"display: none; margin-top: 0.5rem; flex-direction: column; gap: 0.3rem; font-size: 0.78rem;\"></div>';\n\t\t\t\tcontainer.appendChild(thinkingBubble);\n\t\t\t\tscrollChatToBottom(true);\n\n\t\t\t\tisStreamingActive = true;\n\t\t\t\tconst turnRevision = ++chatRevision;\n\t\t\t\tupdateTurnControls();\n\t\t\t\trefreshHeartbeat();\n\n\t\t\t\tconst formData = new FormData();\n\t\t\t\tformData.append('session_id', sessionId);\n\t\t\t\tformData.append('message', val);\n\t\t\t\tfor (const file of files) formData.append('attachments', file);\n\n\t\t\t\tconst request = resume\n                    ? fetch('/chat/live?session_id=' + encodeURIComponent(sessionId), {cache: 'no-store'})\n                    : fetch('/chat/send?stream=1', {\n\t\t\t\t\tmethod: 'POST',\n\t\t\t\t\tbody: formData\n\t\t\t\t});\n\t\t\t\trequest.then(async function(response) {\n                    if (response.status === 204) { finalize(); return; }\n\t\t\t\t\tif (!response.ok) {\n\t\t\t\t\t\tconst contentType = response.headers.get('Content-Type') || '';\n\t\t\t\t\t\tconst message = contentType.startsWith('text/plain') ? await response.text() : '';\n\t\t\t\t\t\tthrow new Error(message || (response.status === 413\n\t\t\t\t\t\t\t? (chatIsRTL ? 'حجم فایل از سقف سرور بیشتر است.' : 'The file exceeds the server upload limit.')\n\t\t\t\t\t\t\t: ('HTTP ' + response.status)));\n\t\t\t\t\t}\n\t\t\t\t\tconst reader = response.body.getReader();\n\t\t\t\t\tconst decoder = new TextDecoder('utf-8');\n\t\t\t\t\tlet buffer = '';\n\n\t\t\t\t\tfunction processBuffer() {\n\t\t\t\t\t\tlet eventIdx;\n\t\t\t\t\t\twhile ((eventIdx = buffer.indexOf('\\n\\n')) !== -1) {\n\t\t\t\t\t\t\tconst rawEvent = buffer.substring(0, eventIdx);\n\t\t\t\t\t\t\tbuffer = buffer.substring(eventIdx + 2);\n\n\t\t\t\t\t\t\tlet eventType = 'message';\n\t\t\t\t\t\t\tlet dataStr = '';\n\t\t\t\t\t\t\tconst lines = rawEvent.split('\\n');\n\t\t\t\t\t\t\tfor (let i = 0; i < lines.length; i++) {\n\t\t\t\t\t\t\t\tconst line = lines[i];\n\t\t\t\t\t\t\t\tif (line.startsWith('event: ')) {\n\t\t\t\t\t\t\t\t\teventType = line.substring(7).trim();\n\t\t\t\t\t\t\t\t} else if (line.startsWith('data: ')) {\n\t\t\t\t\t\t\t\t\tdataStr = line.substring(6).trim();\n\t\t\t\t\t\t\t\t}\n\t\t\t\t\t\t\t}\n\n\t\t\t\t\t\t\tif (eventType === 'attachments_received') {\n\t\t\t\t\t\t\t\tconst label = thinkingBubble.querySelector('#thinking-status-label');\n\t\t\t\t\t\t\t\tif (label) label.textContent = isRtl ? 'در حال بررسی پیوست\u200cها…' : 'Processing attachments…';\n\t\t\t\t\t\t\t} else if (eventType === 'steps') {\n\t\t\t\t\t\t\t\ttry {\n\t\t\t\t\t\t\t\t\tconst update = JSON.parse(dataStr);\n                                    const list = thinkingBubble.querySelector('#thinking-steps-list');\n                                    list.style.display = 'block';\n                                    if (update.complete && list.lastElementChild) {\n                                      const wasOpen = list.lastElementChild.open;\n                                      list.lastElementChild.remove();\n                                      list.insertAdjacentHTML('beforeend', update.html);\n                                      list.lastElementChild.open = wasOpen;\n                                    } else {\n                                      list.insertAdjacentHTML('beforeend', update.html);\n                                    }\n                                    refreshHeartbeat();\n                                    scrollChatToBottom();\n                                } catch (e) {}\n\t\t\t\t\t\t\t} else if (eventType === 'whiteboard') {\n\t\t\t\t\t\t\t\ttry {\n\t\t\t\t\t\t\t\t\tthinkingBubble.insertAdjacentHTML('beforeend', JSON.parse(dataStr));\n\t\t\t\t\t\t\t\t\tscrollChatToBottom(true);\n\t\t\t\t\t\t\t\t} catch (e) {}\n\t\t\t\t\t\t\t} else if (eventType === 'done') {\n\t\t\t\t\t\t\t\ttry {\n\t\t\t\t\t\t\t\t\tconst doneData = JSON.parse(dataStr);\n\t\t\t\t\t\t\t\t\tconst pending = document.getElementById('pending-thinking-bubble');\n\t\t\t\t\t\t\t\t\tif (pending) pending.remove();\n\t\t\t\t\t\t\t\t\tlet html = typeof doneData === 'string' ? doneData : (doneData.html || '');\n\t\t\t\t\t\t\t\t\tif (doneData && Number.isInteger(doneData.total_count) && doneData.total_count > 0) {\n\t\t\t\t\t\t\t\t\t\tcurrentHistoryCount = -1;\n\t\t\t\t\t\t\t\t\t}\n\t\t\t\t\t\t\t\t\tif (html && (!resume || !doneData.total_count)) {\n\t\t\t\t\t\t\t\t\t\tconst tempDiv = document.createElement('div');\n\t\t\t\t\t\t\t\t\t\ttempDiv.innerHTML = html;\n\t\t\t\t\t\t\t\t\t\twhile (tempDiv.firstChild) {\n\t\t\t\t\t\t\t\t\t\t\tcontainer.appendChild(tempDiv.firstChild);\n\t\t\t\t\t\t\t\t\t\t}\n\t\t\t\t\t\t\t\t\t}\n\t\t\t\t\t\t\t\t\tscrollChatToBottom(true);\n\t\t\t\t\t\t\t\t} catch (e) {}\n\t\t\t\t\t\t\t}\n\t\t\t\t\t\t}\n\t\t\t\t\t}\n\n\t\t\t\t\tfunction readChunk() {\n\t\t\t\t\t\treader.read().then(function(chunk) {\n\t\t\t\t\t\t\tif (turnRevision !== chatRevision) {\n\t\t\t\t\t\t\t\treader.cancel().catch(function() {});\n\t\t\t\t\t\t\t\treturn;\n\t\t\t\t\t\t\t}\n\t\t\t\t\t\t\tif (chunk.done) {\n\t\t\t\t\t\t\t\tfinalize();\n\t\t\t\t\t\t\t\treturn;\n\t\t\t\t\t\t\t}\n\t\t\t\t\t\t\tbuffer += decoder.decode(chunk.value, { stream: true });\n\t\t\t\t\t\t\tprocessBuffer();\n\t\t\t\t\t\t\treadChunk();\n\t\t\t\t\t\t}).catch(function(err) {\n\t\t\t\t\t\t\tfinalize();\n\t\t\t\t\t\t});\n\t\t\t\t\t}\n\n\t\t\t\t\treadChunk();\n\t\t\t\t}).catch(function(err) {\n\t\t\t\t\tif (!resume && turnRevision === chatRevision) {\n\t\t\t\t\t\tuserBubble.remove();\n\t\t\t\t\t\tconst input = document.getElementById('message-input');\n\t\t\t\t\t\tif (!input.value) input.value = val;\n\t\t\t\t\t\tif (!chatFiles.length) addChatFiles(files);\n\t\t\t\t\t\tshowUploadError(err.message);\n\t\t\t\t\t}\n\t\t\t\t\tfinalize();\n\t\t\t\t});\n\n\t\t\t\tfunction finalize() {\n\t\t\t\t\tif (turnRevision !== chatRevision) return;\n\t\t\t\t\tisStreamingActive = false;\n                    if (resume) currentHistoryCount = -1;\n\t\t\t\t\tthinkingBubble.remove();\n\t\t\t\t\tchatRevision++;\n\t\t\t\t\tupdateTurnControls();\n\t\t\t\t\trefreshHeartbeat();\n\t\t\t\t\tsyncNewMessages();\n\t\t\t\t}\n\t\t\t}\n\n\t\t\tconst sessionList = document.getElementById('chat-session-list');\n\t\t\tconst telegramFilter = document.getElementById('chat-telegram-filter');\n\t\t\tconst sessionRows = () => Array.from(sessionList.querySelectorAll('[data-session-row]'));\n\t\t\tlet sidebarRevision = sessionList.dataset.revision;\n\t\t\tconst pinnedSessions = new Set();\n\t\t\tfunction loadPins() {\n\t\t\t\tpinnedSessions.clear();\n\t\t\t\ttry {\n\t\t\t\t\tfor (const id of JSON.parse(localStorage.getItem('lili.pinned-sessions') || '[]')) pinnedSessions.add(id);\n\t\t\t\t} catch (err) {}\n\t\t\t}\n\t\t\tloadPins();\n\n\t\t\tfunction applySessionPreferences() {\n\t\t\t\tconst showTelegram = localStorage.getItem('lili.hide-telegram') !== 'true';\n\t\t\t\ttelegramFilter.setAttribute('aria-pressed', String(showTelegram));\n\t\t\t\tconst rows = sessionRows();\n\t\t\t\t// Use the server's most recent ordering within each group.\n\t\t\t\trows.sort((a, b) => Number(pinnedSessions.has(b.dataset.sessionRow)) - Number(pinnedSessions.has(a.dataset.sessionRow)) || Number(a.dataset.order) - Number(b.dataset.order));\n\t\t\t\tfor (const row of rows) {\n\t\t\t\t\tconst pinned = pinnedSessions.has(row.dataset.sessionRow);\n\t\t\t\t\trow.querySelector('[data-pin-session]').setAttribute('aria-pressed', String(pinned));\n\t\t\t\t\trow.hidden = !showTelegram && row.dataset.telegram === 'true' && row.dataset.active !== 'true';\n\t\t\t\t}\n\t\t\t\tconst focused = document.activeElement;\n\t\t\t\trows.forEach((row, index) => {\n\t\t\t\t\tif (sessionList.children[index] !== row) sessionList.insertBefore(row, sessionList.children[index]);\n\t\t\t\t});\n\t\t\t\tif (document.activeElement !== focused && sessionList.contains(focused)) focused.focus({preventScroll: true});\n\t\t\t}\n\n\t\t\tfunction updateUnread(markActive) {\n\t\t\t\tlet hiddenTelegramUnread = false;\n\t\t\t\tfor (const row of sessionRows()) {\n\t\t\t\t\tconst link = row.querySelector('[data-session-key]');\n\t\t\t\t\tconst {sessionKey: id, lastReply: reply, telegramRead} = link.dataset;\n\t\t\t\t\tconst key = 'lili.seen-reply.' + id;\n\t\t\t\t\tlet seen = localStorage.getItem(key);\n\t\t\t\t\tif (reply && markActive && id === getSessionId() && !document.hidden &&\n\t\t\t\t\t\t\tNumber(link.dataset.sessionCount) === currentHistoryCount) {\n\t\t\t\t\t\tseen = reply;\n\t\t\t\t\t\tlocalStorage.setItem(key, reply);\n\t\t\t\t\t}\n\t\t\t\t\tconst unread = !!reply && reply !== seen && reply !== telegramRead;\n\t\t\t\t\tlink.querySelector('.chat-unread').hidden = !unread;\n\t\t\t\t\thiddenTelegramUnread ||= unread && row.hidden && row.dataset.telegram === 'true';\n\t\t\t\t}\n\t\t\t\ttelegramFilter.querySelector('.chat-filter-dot').hidden = !hiddenTelegramUnread;\n\t\t\t}\n\n\t\t\tfunction refreshSessionRows(html) {\n\t\t\t\tconst focused = document.activeElement.closest('[data-session-row]');\n\t\t\t\tconst focusedIndex = focused ? Array.from(focused.querySelectorAll('a, button')).indexOf(document.activeElement) : -1;\n\t\t\t\tconst focusID = focused?.dataset.sessionRow;\n\t\t\t\tconst scrollPosition = sessionList.scrollTop;\n\t\t\t\tif (typeof html === 'string') sessionList.innerHTML = html;\n\t\t\t\tconst rows = sessionRows();\n\t\t\t\trows.forEach((row, index) => { row.dataset.order = index; });\n\t\t\t\tapplySessionPreferences();\n\t\t\t\tsessionList.scrollTop = scrollPosition;\n\t\t\t\tif (focusedIndex >= 0) {\n\t\t\t\t\tconst row = rows.find(row => row.dataset.sessionRow === focusID);\n\t\t\t\t\trow?.querySelectorAll('a, button')[focusedIndex]?.focus({preventScroll: true});\n\t\t\t\t}\n\t\t\t}\n\n\t\t\tsessionList.addEventListener('click', function(evt) {\n\t\t\t\tconst pin = evt.target.closest('[data-pin-session]');\n\t\t\t\tif (!pin) return;\n\t\t\t\tconst id = pin.closest('[data-session-row]').dataset.sessionRow;\n\t\t\t\tif (pinnedSessions.has(id)) pinnedSessions.delete(id);\n\t\t\t\telse pinnedSessions.add(id);\n\t\t\t\tlocalStorage.setItem('lili.pinned-sessions', JSON.stringify([...pinnedSessions]));\n\t\t\t\tapplySessionPreferences();\n\t\t\t});\n\t\t\ttelegramFilter.addEventListener('click', function() {\n\t\t\t\tlocalStorage.setItem('lili.hide-telegram', String(telegramFilter.getAttribute('aria-pressed') === 'true'));\n\t\t\t\tapplySessionPreferences();\n\t\t\t\tupdateUnread(false);\n\t\t\t});\n\t\t\twindow.addEventListener('storage', function(evt) {\n\t\t\t\tif (evt.key === 'lili.pinned-sessions') loadPins();\n\t\t\t\tif (['lili.pinned-sessions', 'lili.hide-telegram'].includes(evt.key)) {\n\t\t\t\t\tapplySessionPreferences();\n\t\t\t\t\tupdateUnread(false);\n\t\t\t\t}\n\t\t\t\tif (evt.key?.startsWith('lili.seen-reply.')) updateUnread(false);\n\t\t\t});\n\n\t\t\tconst rename = document.getElementById('chat-rename');\n\t\t\tconst renameField = document.getElementById('chat-session-title-input');\n\t\t\tconst renameError = document.getElementById('chat-rename-error');\n\t\t\tconst renameToggle = rename.querySelector('summary');\n\t\t\trenameToggle.addEventListener('click', function() {\n\t\t\t\tif (rename.open) return;\n\t\t\t\tconst title = document.getElementById('session-header-title').textContent.trim();\n\t\t\t\trenameField.value = title;\n\t\t\t\trenameError.hidden = true;\n\t\t\t\trequestAnimationFrame(function() {\n\t\t\t\t\tif (!rename.open || renameField.value !== title) return;\n\t\t\t\t\trenameField.focus();\n\t\t\t\t\trenameField.select();\n\t\t\t\t});\n\t\t\t});\n\t\t\trename.addEventListener('keydown', function(evt) {\n\t\t\t\tif (evt.key !== 'Escape') return;\n\t\t\t\trename.open = false;\n\t\t\t\trenameToggle.focus();\n\t\t\t});\n\t\t\tdocument.addEventListener('click', function(evt) {\n\t\t\t\tif (rename.open && !rename.contains(evt.target)) rename.open = false;\n\t\t\t});\n\t\t\trename.addEventListener('htmx:afterRequest', function(evt) {\n\t\t\t\tif (evt.detail.successful) {\n\t\t\t\t\trename.open = false;\n\t\t\t\t\trenameToggle.focus();\n\t\t\t\t\tsidebarRevision = '';\n\t\t\t\t\tsyncNewMessages();\n\t\t\t\t} else {\n\t\t\t\t\trenameError.textContent = evt.detail.xhr.responseText;\n\t\t\t\t\trenameError.hidden = false;\n\t\t\t\t}\n\t\t\t});\n\n\t\t\tfunction syncNewMessages() {\n\t\t\t\tif (syncInProgress) return;\n\t\t\t\tconst sessionId = getSessionId();\n\t\t\t\tif (!sessionId) return;\n\t\t\t\tconst revision = chatRevision;\n\t\t\t\tconst requestedSidebarRevision = sidebarRevision;\n\t\t\t\tsyncInProgress = true;\n\t\t\t\tfetch('/chat/sync?session_id=' + encodeURIComponent(sessionId) + '&after_count=' + currentHistoryCount + '&sidebar=' + encodeURIComponent(requestedSidebarRevision))\n\t\t\t\t\t.then(function(r) { return r.json(); })\n\t\t\t\t\t.then(function(data) {\n\t\t\t\t\t\tif (revision !== chatRevision || !Number.isInteger(data.total_count)) return;\n\t\t\t\t\t\tif (!isStreamingActive && typeof data.html === 'string') {\n\t\t\t\t\t\t\tconst transcript = document.getElementById('chat-messages');\n\t\t\t\t\t\t\tconst nearBottom = transcript.scrollHeight - transcript.clientHeight - transcript.scrollTop <= 180;\n\t\t\t\t\t\t\tconst previousOffset = transcript.scrollTop;\n\t\t\t\t\t\t\ttranscript.innerHTML = data.html;\n\t\t\t\t\t\t\tcurrentHistoryCount = data.total_count;\n\t\t\t\t\t\t\tif (nearBottom) scrollChatToBottom(true);\n\t\t\t\t\t\t\telse transcript.scrollTop = previousOffset;\n\t\t\t\t\t\t}\n\t\t\t\t\t\tif (!isStreamingActive) serverRunning = data.running;\n\t\t\t\t\t\tif (typeof data.sidebar_html === 'string' && requestedSidebarRevision === sidebarRevision) {\n\t\t\t\t\t\t\trefreshSessionRows(data.sidebar_html);\n\t\t\t\t\t\t\tsidebarRevision = data.sidebar_revision;\n\t\t\t\t\t\t\tconst currentTitle = sessionList.querySelector('[aria-current=\"page\"] .chat-session-title');\n\t\t\t\t\t\t\tif (currentTitle) document.getElementById('session-header-title').textContent = currentTitle.textContent;\n\t\t\t\t\t\t}\n\t\t\t\t\t\tif (!isStreamingActive && data.live && data.running) sendChatMessage('', [], true);\n\t\t\t\t\t\tupdateUnread(!isStreamingActive && !data.running);\n\t\t\t\t\t\tupdateTurnControls();\n\t\t\t\t\t}).catch(function() {}).finally(function() { syncInProgress = false; });\n\t\t\t}\n\n\t\t\tfunction requestTurnStop(mode) {\n\t\t\t\tconst params = new URLSearchParams({session_id: getSessionId(), mode: mode});\n\t\t\t\tconst revision = chatRevision;\n\t\t\t\tfunction stop(attempt) {\n\t\t\t\t\tif (chatRevision !== revision) return;\n\t\t\t\t\tfetch('/chat/stop', {method: 'POST', body: params})\n\t\t\t\t\t\t.then(function(resp) { return resp.json(); })\n\t\t\t\t\t\t.then(function(data) {\n\t\t\t\t\t\t\tif (!data.stopped && isStreamingActive && attempt < 4) {\n\t\t\t\t\t\t\t\tsetTimeout(function() { stop(attempt + 1); }, 150);\n\t\t\t\t\t\t\t} else {\n\t\t\t\t\t\t\t\tsyncNewMessages();\n\t\t\t\t\t\t\t}\n\t\t\t\t\t\t}).catch(function() {});\n\t\t\t\t}\n\t\t\t\tstop(0);\n\t\t\t}\n\n\t\t\tfunction stopExecution() {\n\t\t\t\trequestTurnStop('stop');\n\t\t\t}\n\n\t\t\tif (localStorage.getItem('lili.seen-reply.initialized') !== 'true') {\n\t\t\t\tfor (const link of sessionList.querySelectorAll('[data-last-reply]')) {\n\t\t\t\t\tif (link.dataset.lastReply) localStorage.setItem('lili.seen-reply.' + link.dataset.sessionKey, link.dataset.lastReply);\n\t\t\t\t}\n\t\t\t\tlocalStorage.setItem('lili.seen-reply.initialized', 'true');\n\t\t\t}\n\t\t\trefreshSessionRows();\n\t\t\tupdateUnread(true);\n\t\t\tupdateTurnControls();\n\t\t\tdocument.addEventListener('visibilitychange', function() {\n\t\t\t\tif (!document.hidden) syncNewMessages();\n\t\t\t});\n\t\t\tsetInterval(syncNewMessages, 2500);\n\t\t\tsyncNewMessages();\n\n\t\t\tfunction setPrompt(text) {\n\t\t\t\tconst input = document.getElementById('message-input');\n\t\t\t\tif (input) {\n\t\t\t\t\tinput.value = text;\n\t\t\t\t\tinput.focus();\n\t\t\t\t\tautoResize(input);\n\t\t\t\t}\n\t\t\t}\n\n\t\t\t// Scroll chat strictly when needed, never interrupt user reading history\n\t\t\tfunction scrollChatToBottom(force) {\n\t\t\t\tconst chatMessages = document.getElementById('chat-messages');\n\t\t\t\tif (!chatMessages) return;\n\t\t\t\tconst isNearBottom = (chatMessages.scrollHeight - chatMessages.clientHeight - chatMessages.scrollTop) <= 180;\n\t\t\t\tif (document.getElementById('whiteboard-viewer')?.open) return;\n\t\t\t\tif (force || isNearBottom) {\n\t\t\t\t\tchatMessages.scrollTop = chatMessages.scrollHeight;\n\t\t\t\t}\n\t\t\t}\n\n\t\t\t// Multi-stage scroll to bottom on load (ensuring fonts, cards & SVGs have rendered)\n\t\t\twindow.addEventListener('DOMContentLoaded', function() {\n\t\t\t\tscrollChatToBottom(true);\n\t\t\t\tsetTimeout(function() { scrollChatToBottom(true); }, 60);\n\t\t\t\tsetTimeout(function() { scrollChatToBottom(true); }, 250);\n\t\t\t\tsetTimeout(function() { scrollChatToBottom(true); }, 600);\n\t\t\t});\n\t\t\tscrollChatToBottom(true);\n\t\t\tsetTimeout(function() { scrollChatToBottom(true); }, 60);\n\t\t\tsetTimeout(function() { scrollChatToBottom(true); }, 250);\n\t\t\tsetTimeout(function() { scrollChatToBottom(true); }, 600);\n\n\t\t\t// Only scroll on HTMX swaps when the chat feed itself is updated (never on heartbeat)\n\t\t\tdocument.body.addEventListener('htmx:afterSwap', function(evt) {\n\t\t\t\tif (evt.detail.target && (evt.detail.target.id === 'new-messages' || evt.detail.target.id === 'chat-messages')) {\n\t\t\t\t\tscrollChatToBottom(true);\n\t\t\t\t}\n\t\t\t});\n\n\t\t\tfunction nextSlide(wbId, total) {\n\t\t\t\tlet activeIdx = 0;\n\t\t\t\tfor (let i = 0; i < total; i++) {\n\t\t\t\t\tconst s = document.getElementById('slide-' + wbId + '-' + i);\n\t\t\t\t\tif (s && s.style.display !== 'none') {\n\t\t\t\t\t\tactiveIdx = i;\n\t\t\t\t\t\tbreak;\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t\tconst nextIdx = (activeIdx + 1) % total;\n\t\t\t\tshowSlide(wbId, nextIdx, total);\n\t\t\t}\n\n\t\t\tfunction prevSlide(wbId, total) {\n\t\t\t\tlet activeIdx = 0;\n\t\t\t\tfor (let i = 0; i < total; i++) {\n\t\t\t\t\tconst s = document.getElementById('slide-' + wbId + '-' + i);\n\t\t\t\t\tif (s && s.style.display !== 'none') {\n\t\t\t\t\t\tactiveIdx = i;\n\t\t\t\t\t\tbreak;\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t\tconst prevIdx = (activeIdx - 1 + total) % total;\n\t\t\t\tshowSlide(wbId, prevIdx, total);\n\t\t\t}\n\n\t\t\tfunction showSlide(wbId, idx, total) {\n\t\t\t\tfor (let i = 0; i < total; i++) {\n\t\t\t\t\tconst s = document.getElementById('slide-' + wbId + '-' + i);\n\t\t\t\t\tif (s) {\n\t\t\t\t\t\ts.style.display = (i === idx) ? 'block' : 'none';\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t\tconst ind = document.getElementById('slide-indicator-' + wbId);\n\t\t\t\tif (ind) {\n\t\t\t\t\tind.textContent = 'Slide ' + (idx + 1) + ' of ' + total;\n\t\t\t\t}\n\t\t\t}\n\n\t\t\tconst chatSidebar = document.getElementById('chat-sessions-sidebar');\n\t\t\tconst chatSidebarToggle = document.getElementById('chat-sidebar-toggle');\n\t\t\tconst compactChat = window.matchMedia('(max-width: 680px)');\n\t\t\tfunction setChatSidebarOpen(open) {\n\t\t\t\tchatSidebar.classList.toggle('collapsed', !open);\n\t\t\t\tchatSidebarToggle.setAttribute('aria-expanded', String(open));\n\t\t\t\tif (!open && chatSidebar.contains(document.activeElement)) chatSidebarToggle.focus();\n\t\t\t}\n\t\t\tfunction toggleChatSessionsSidebar() {\n\t\t\t\tconst open = chatSidebar.classList.contains('collapsed');\n\t\t\t\tsetChatSidebarOpen(open);\n\t\t\t\tif (!compactChat.matches) localStorage.setItem('lili_sessions_collapsed', String(!open));\n\t\t\t}\n\t\t\tfunction initChatSidebar() {\n\t\t\t\tsetChatSidebarOpen(!compactChat.matches && localStorage.getItem('lili_sessions_collapsed') !== 'true');\n\t\t\t}\n\t\t\tinitChatSidebar();\n\t\t\tcompactChat.addEventListener('change', initChatSidebar);\n\t\t\tdocument.addEventListener('keydown', function(evt) {\n\t\t\t\tif (evt.key === 'Escape' && compactChat.matches && !chatSidebar.classList.contains('collapsed')) {\n\t\t\t\t\tsetChatSidebarOpen(false);\n\t\t\t\t}\n\t\t\t});\n\n\t\t\tasync function downloadWhiteboardSVG(wbId) {\n\t\t\t\tconst image = document.querySelector('#svg-container-' + CSS.escape(wbId) + ' img');\n\t\t\t\tif (!image) return;\n\t\t\t\tconst response = await fetch(image.src);\n\t\t\t\tconst url = URL.createObjectURL(await response.blob());\n\t\t\t\tconst link = document.createElement('a');\n\t\t\t\tlink.href = url;\n\t\t\t\tlink.download = wbId + '.svg';\n\t\t\t\tdocument.body.appendChild(link);\n\t\t\t\tlink.click();\n\t\t\t\tlink.remove();\n\t\t\t\tsetTimeout(function() { URL.revokeObjectURL(url); }, 1000);\n\t\t\t}\n\n\t\t\tfunction toggleWhiteboardZoom(wbId) {\n\t\t\t\tconst open = document.getElementById('whiteboard-viewer');\n                if (open) { open.close(); return; }\n                const card = document.getElementById('wb-card-' + wbId);\n                if (!card) return;\n                const modal = document.createElement('dialog');\n                modal.id = 'whiteboard-viewer';\n                modal.setAttribute('aria-label', card.querySelector('strong').textContent);\n                const copy = card.cloneNode(true);\n                const zoomId = wbId + '-viewer';\n                for (const el of [copy, ...copy.querySelectorAll('[id],[data-id]')]) {\n                    if (el.id) el.id = el.id.replace(wbId, zoomId);\n                    if (el.dataset.id === wbId) el.dataset.id = zoomId;\n                }\n                const close = copy.querySelector('.wb-zoom-btn');\n                close.textContent = document.documentElement.dir === 'rtl' ? 'بستن' : 'Close';\n                close.title = close.textContent;\n                modal.appendChild(copy);\n                modal.addEventListener('close', () => modal.remove(), {once:true});\n                document.body.appendChild(modal);\n                modal.showModal();\n                close.focus({preventScroll:true});\n            }\n        </script>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 101, "</button></form></div></div></div></div><script>\n\t\t\t(() => {\n\t\t\tconst lifetime = new AbortController();\n\t\t\tconst { signal } = lifetime;\n\t\t\twindow.LiliChat = {\n\t\t\t\tsetChatSidebarOpen, toggleChatSessionsSidebar, selectSlashCommand, handleChatSubmit,\n\t\t\t\ttoggleSlashMenu, toggleChatRecording, handleKeyDown, autoResize, handleMessageInput,\n\t\t\t\tstopExecution, setPrompt, downloadWhiteboardSVG, toggleWhiteboardZoom, prevSlide, nextSlide,\n\t\t\t};\n\n\t\t\tfunction toggleSlashMenu(e) {\n\t\t\t\tif (e) e.stopPropagation();\n\t\t\t\tconst menu = document.getElementById('slash-commands-popup');\n\t\t\t\tif (!menu) return;\n\t\t\t\tconst isShowing = menu.classList.toggle('show');\n\t\t\t\tif (isShowing) {\n\t\t\t\t\tmenu.querySelectorAll('.slash-item').forEach(function(item) {\n\t\t\t\t\t\titem.style.display = 'flex';\n\t\t\t\t\t});\n\t\t\t\t}\n\t\t\t}\n\n\t\t\tfunction closeSlashMenu() {\n\t\t\t\tconst menu = document.getElementById('slash-commands-popup');\n\t\t\t\tif (menu) menu.classList.remove('show');\n\t\t\t}\n\n\t\t\tlet syncInProgress = false;\n\t\t\tlet chatRevision = 0;\n\t\t\tconst workingStatus = document.getElementById('session-working-status');\n            let serverRunning = !workingStatus.hidden;\n\t\t\t// Recover unsent text from older versions into the editable composer.\n\t\t\tconst oldQueueKey = 'lili.queue.' + getSessionId();\n\t\t\ttry {\n\t\t\t\tconst unsent = JSON.parse(sessionStorage.getItem(oldQueueKey) || '[]');\n\t\t\t\tif (Array.isArray(unsent) && unsent.length) {\n\t\t\t\t\tconst input = document.getElementById('message-input');\n\t\t\t\t\tinput.value = unsent.join('\\n\\n');\n\t\t\t\t\tautoResize(input);\n\t\t\t\t}\n\t\t\t} catch (err) {}\n\t\t\tlet isStreamingActive = false;\n\t\t\tlet currentHistoryCount = 0;\n\n\t\t\tfunction getSessionId() {\n\t\t\t\tconst chatWin = document.getElementById('chat-window');\n\t\t\t\treturn chatWin ? (chatWin.getAttribute('data-session-id') || 'web-default') : 'web-default';\n\t\t\t}\n\n\t\t\tfunction initHistoryCount() {\n\t\t\t\tconst chatWin = document.getElementById('chat-window');\n\t\t\t\tif (chatWin) {\n\t\t\t\t\tcurrentHistoryCount = parseInt(chatWin.getAttribute('data-history-count') || '0', 10);\n\t\t\t\t}\n\t\t\t}\n\t\t\tinitHistoryCount();\n\n\t\t\tfunction selectSlashCommand(cmd) {\n\t\t\t\tconst input = document.getElementById('message-input');\n\t\t\t\tif (!input) return;\n\t\t\t\tcloseSlashMenu();\n\t\t\t\tinput.value = cmd;\n\t\t\t\tautoResize(input);\n\t\t\t\tif (cmd.endsWith(' ')) {\n\t\t\t\t\tinput.focus();\n\t\t\t\t} else {\n\t\t\t\t\thandleChatSubmit();\n\t\t\t\t}\n\t\t\t}\n\n\t\t\tfunction handleMessageInput(el) {\n\t\t\t\tconst val = el.value.trim();\n\t\t\t\tconst menu = document.getElementById('slash-commands-popup');\n\t\t\t\tif (!menu) return;\n\t\t\t\tif (val.startsWith('/')) {\n\t\t\t\t\tmenu.classList.add('show');\n\t\t\t\t\tconst query = val.toLowerCase();\n\t\t\t\t\tconst items = menu.querySelectorAll('.slash-item');\n\t\t\t\t\titems.forEach(function(item) {\n\t\t\t\t\t\tconst cmd = (item.getAttribute('data-cmd') || '').toLowerCase();\n\t\t\t\t\t\tconst text = item.textContent.toLowerCase();\n\t\t\t\t\t\tif (cmd.includes(query) || text.includes(query.replace('/', ''))) {\n\t\t\t\t\t\t\titem.style.display = 'flex';\n\t\t\t\t\t\t} else {\n\t\t\t\t\t\t\titem.style.display = 'none';\n\t\t\t\t\t\t}\n\t\t\t\t\t});\n\t\t\t\t} else {\n\t\t\t\t\tmenu.classList.remove('show');\n\t\t\t\t}\n\t\t\t}\n\n\t\t\tdocument.addEventListener('click', function(e) {\n\t\t\t\tconst menu = document.getElementById('slash-commands-popup');\n\t\t\t\tconst trigger = document.getElementById('slash-trigger-btn');\n\t\t\t\tif (menu && menu.classList.contains('show')) {\n\t\t\t\t\tif (!menu.contains(e.target) && e.target !== trigger) {\n\t\t\t\t\t\tcloseSlashMenu();\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}, { signal });\n\n\t\t\tfunction autoResize(el) {\n\t\t\t\tel.style.height = 'auto';\n\t\t\t\tel.style.height = Math.min(el.scrollHeight, 180) + 'px';\n\t\t\t}\n\n\t\t\tfunction handleKeyDown(e) {\n\t\t\t\tif (e.key === 'Escape') {\n\t\t\t\t\tcloseSlashMenu();\n\t\t\t\t\treturn;\n\t\t\t\t}\n\t\t\t\tif (e.key === 'Enter' && !e.shiftKey) {\n\t\t\t\t\te.preventDefault();\n\t\t\t\t\tcloseSlashMenu();\n\t\t\t\t\thandleChatSubmit(e);\n\t\t\t\t}\n\t\t\t}\n\n\t\t\tfunction refreshHeartbeat() {\n\t\t\t\tconst indicator = document.getElementById('heartbeat-container');\n\t\t\t\tif (indicator && window.htmx) htmx.trigger(indicator, 'lili:activity');\n\t\t\t}\n\n\t\t\tfunction updateTurnControls() {\n\t\t\t\tconst busy = isStreamingActive || serverRunning;\n\t\t\t\tdocument.getElementById('session-working-status').hidden = isStreamingActive || !serverRunning;\n\t\t\t\tconst stop = document.getElementById('stop-btn');\n\t\t\t\tconst send = document.getElementById('send-btn');\n\t\t\t\tif (stop) stop.style.display = busy ? 'flex' : 'none';\n\t\t\t\tconst rtl = document.documentElement.dir === 'rtl';\n\t\t\t\tif (send) {\n\t\t\t\t\tsend.title = busy ? (rtl ? 'ادامه با پیام جدید' : 'Continue with a new message') : (rtl ? 'ارسال پیام' : 'Send message');\n\t\t\t\t\tsend.setAttribute('aria-label', send.title);\n\t\t\t\t}\n\t\t\t}\n\n\t\t\tconst chatFileInput = document.getElementById('chat-file-input');\n\t\t\tconst chatFileList = document.getElementById('chat-selected-files');\n\t\t\tconst uploadMiB = Number(chatFileInput.dataset.limitMib);\n\t\t\tconst uploadError = document.getElementById('chat-upload-error');\n\t\t\tconst recordButton = document.getElementById('chat-record-voice');\n\t\t\tconst chatIsRTL = document.documentElement.dir === 'rtl';\n\t\t\tlet chatFiles = [];\n\t\t\tlet recorder = null;\n\t\t\tlet openingMicrophone = false;\n\n\t\t\tfunction showUploadError(message) {\n\t\t\t\tuploadError.textContent = message;\n\t\t\t\tuploadError.hidden = !message;\n\t\t\t}\n\n\t\t\tfunction renderChatFiles() {\n\t\t\t\tchatFileList.replaceChildren();\n\t\t\t\tchatFiles.forEach((file, index) => {\n\t\t\t\t\tconst item = document.createElement('div');\n\t\t\t\t\tconst name = document.createElement('bdi');\n\t\t\t\t\tname.textContent = file.name;\n\t\t\t\t\tconst remove = document.createElement('button');\n\t\t\t\t\tremove.type = 'button';\n\t\t\t\t\tremove.textContent = '×';\n\t\t\t\t\tremove.setAttribute('aria-label', (chatIsRTL ? 'برداشتن ' : 'Remove ') + file.name);\n\t\t\t\t\tremove.onclick = () => {\n\t\t\t\t\t\tchatFiles.splice(index, 1);\n\t\t\t\t\t\trenderChatFiles();\n\t\t\t\t\t};\n\t\t\t\t\titem.append(name, remove);\n\t\t\t\t\tchatFileList.appendChild(item);\n\t\t\t\t});\n\t\t\t\tchatFileList.hidden = chatFiles.length === 0;\n\t\t\t}\n\n\t\t\tfunction addChatFiles(files) {\n\t\t\t\tconst selected = [...chatFiles, ...files];\n\t\t\t\tif (selected.length > 4 || selected.some(file => file.size === 0) ||\n\t\t\t\t\tselected.reduce((size, file) => size + file.size, 0) > uploadMiB * 1024 * 1024) {\n\t\t\t\t\tshowUploadError(chatIsRTL ? ('حداکثر ۴ فایل غیرخالی با مجموع حجم ' + uploadMiB + ' مگابایت بفرستید.') :\n\t\t\t\t\t\t('Attach up to four non-empty files totaling ' + uploadMiB + ' MiB.'));\n\t\t\t\t\treturn;\n\t\t\t\t}\n\t\t\t\tchatFiles = selected;\n\t\t\t\tshowUploadError('');\n\t\t\t\trenderChatFiles();\n\t\t\t}\n\n\t\t\tchatFileInput.addEventListener('change', () => {\n\t\t\t\taddChatFiles(chatFileInput.files);\n\t\t\t\tchatFileInput.value = '';\n\t\t\t});\n\t\t\tdocument.getElementById('message-input').addEventListener('paste', event => {\n\t\t\t\tif (event.clipboardData.files.length > 0) addChatFiles(event.clipboardData.files);\n\t\t\t});\n\t\t\tconst dropArea = document.getElementById('chat-main-area');\n            let dragDepth = 0;\n            dropArea.addEventListener('dragenter', event => {\n                if (!event.dataTransfer.types.includes('Files')) return;\n                event.preventDefault();\n                dragDepth++;\n                dropArea.classList.add('chat-drop-active');\n            });\n            dropArea.addEventListener('dragleave', () => {\n                dragDepth = Math.max(0, dragDepth - 1);\n                if (!dragDepth) dropArea.classList.remove('chat-drop-active');\n            });\n\t\t\tdropArea.addEventListener('dragover', event => {\n\t\t\t\tif (event.dataTransfer.types.includes('Files')) event.preventDefault();\n\t\t\t});\n\t\t\tdropArea.addEventListener('drop', event => {\n\t\t\t\tdragDepth = 0;\n                dropArea.classList.remove('chat-drop-active');\n                if (!event.dataTransfer.files.length) return;\n\t\t\t\tevent.preventDefault();\n\t\t\t\taddChatFiles(event.dataTransfer.files);\n\t\t\t});\n\n\t\t\trecordButton.hidden = !(navigator.mediaDevices && window.MediaRecorder);\n\t\t\tasync function toggleChatRecording() {\n\t\t\t\tif (recorder) {\n\t\t\t\t\tif (recorder.state === 'recording') recorder.stop();\n\t\t\t\t\treturn;\n\t\t\t\t}\n\t\t\t\tif (openingMicrophone) return;\n\t\t\t\topeningMicrophone = true;\n\t\t\t\tlet stream;\n\t\t\t\ttry {\n\t\t\t\t\tstream = await navigator.mediaDevices.getUserMedia({audio: true});\n\t\t\t\t\tif (signal.aborted) {\n\t\t\t\t\t\tstream.getTracks().forEach(track => track.stop());\n\t\t\t\t\t\treturn;\n\t\t\t\t\t}\n\t\t\t\t\tconst mimeType = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus']\n\t\t\t\t\t\t.find(type => MediaRecorder.isTypeSupported(type));\n\t\t\t\t\trecorder = mimeType ? new MediaRecorder(stream, {mimeType}) : new MediaRecorder(stream);\n\t\t\t\t\tconst activeRecorder = recorder;\n\t\t\t\t\tconst chunks = [];\n\t\t\t\t\tconst stopLabel = chatIsRTL ? 'پایان ضبط' : 'Stop recording';\n\t\t\t\t\trecordButton.setAttribute('aria-pressed', 'true');\n\t\t\t\t\trecordButton.setAttribute('aria-label', stopLabel);\n\t\t\t\t\trecordButton.title = stopLabel;\n\t\t\t\t\tconst timer = setTimeout(() => {\n\t\t\t\t\t\tif (activeRecorder.state === 'recording') activeRecorder.stop();\n\t\t\t\t\t}, 120000);\n\t\t\t\t\tactiveRecorder.ondataavailable = event => {\n\t\t\t\t\t\tif (event.data.size > 0) chunks.push(event.data);\n\t\t\t\t\t};\n\t\t\t\t\tactiveRecorder.onstop = () => {\n\t\t\t\t\t\tclearTimeout(timer);\n\t\t\t\t\t\tstream.getTracks().forEach(track => track.stop());\n\t\t\t\t\t\trecorder = null;\n\t\t\t\t\t\tconst label = chatIsRTL ? 'ضبط ویس' : 'Record voice';\n\t\t\t\t\t\trecordButton.setAttribute('aria-pressed', 'false');\n\t\t\t\t\t\trecordButton.setAttribute('aria-label', label);\n\t\t\t\t\t\trecordButton.title = label;\n\t\t\t\t\t\tif (signal.aborted || !chunks.length) return;\n\t\t\t\t\t\tconst type = activeRecorder.mimeType;\n\t\t\t\t\t\tconst ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';\n\t\t\t\t\t\taddChatFiles([new File(chunks, 'voice.' + ext, {type})]);\n\t\t\t\t\t};\n\t\t\t\t\tactiveRecorder.start();\n\t\t\t\t} catch (err) {\n\t\t\t\t\tif (stream) stream.getTracks().forEach(track => track.stop());\n\t\t\t\t\trecorder = null;\n\t\t\t\t\trecordButton.setAttribute('aria-pressed', 'false');\n\t\t\t\t\tshowUploadError(chatIsRTL ? 'دسترسی به میکروفون برقرار نشد.' : 'Could not access the microphone.');\n\t\t\t\t} finally {\n\t\t\t\t\topeningMicrophone = false;\n\t\t\t\t}\n\t\t\t}\n\n\t\t\tfunction handleChatSubmit(e) {\n\t\t\t\tif (e) e.preventDefault();\n\t\t\t\tconst input = document.getElementById('message-input');\n\t\t\t\tconst val = input && input.value.trim();\n\t\t\t\tif (!val && !chatFiles.length) return;\n\t\t\t\tconst files = chatFiles;\n\t\t\t\tchatFiles = [];\n\t\t\t\trenderChatFiles();\n\t\t\t\tshowUploadError('');\n\t\t\t\tinput.value = '';\n\t\t\t\tautoResize(input);\n\t\t\t\tsessionStorage.removeItem(oldQueueKey);\n\t\t\t\tsendChatMessage(val, files);\n\t\t\t}\n\n\t\t\tfunction sendChatMessage(val, files, resume = false) {\n\t\t\t\tconst container = document.getElementById('new-messages');\n\t\t\t\tif (!container) return;\n\n\t\t\t\tconst sessionId = getSessionId();\n\n\t\t\t\t// 1. Remove previous thinking bubble if any\n\t\t\t\tconst oldPending = document.getElementById('pending-thinking-bubble');\n\t\t\t\tif (oldPending) oldPending.remove();\n\n\t\t\t\t// 2. Append User Message Bubble Instantly (Optimistic UI)\n\t\t\t\tconst userBubble = document.createElement('div');\n\t\t\t\tuserBubble.className = 'chat-bubble bubble-user';\n\t\t\t\tconst userContent = document.createElement('div');\n\t\t\t\tuserContent.className = 'chat-user-content';\n\t\t\t\tuserContent.dir = 'auto';\n\t\t\t\tuserContent.textContent = [val, ...files.map(file => file.name)].filter(Boolean).join('\\n');\n\t\t\t\tuserBubble.appendChild(userContent);\n\t\t\t\tif (!resume) container.appendChild(userBubble);\n\t\t\t\tconst welcome = document.getElementById('chat-welcome');\n\t\t\t\tif (welcome) welcome.remove();\n\t\t\t\t// 4. Append Lili Thinking Bubble with live steps checklist (compact single-line initially)\n\t\t\t\tconst thinkingBubble = document.createElement('div');\n\t\t\t\tthinkingBubble.id = 'pending-thinking-bubble';\n\t\t\t\tthinkingBubble.className = 'chat-bubble bubble-assistant thinking-bubble-active';\n\t\t\t\tconst isRtl = document.documentElement.getAttribute('dir') === 'rtl';\n\t\t\t\tthinkingBubble.innerHTML = '<div style=\"display: flex; align-items: center; gap: 0.45rem; font-size: 0.85rem; color: var(--text-secondary); line-height: 1.3;\">' +\n\t\t\t\t\t'<span class=\"thinking-avatar-icon\" style=\"display: inline-flex; align-items: center; color: var(--primary, #38bdf8);\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" style=\"width: 14px; height: 14px;\"><rect x=\"3\" y=\"11\" width=\"18\" height=\"10\" rx=\"2\"/><circle cx=\"12\" cy=\"5\" r=\"2\"/><path d=\"M12 7v4\"/><line x1=\"8\" y1=\"16\" x2=\"8\" y2=\"16\"/><line x1=\"16\" y1=\"16\" x2=\"16\" y2=\"16\"/></svg></span>' +\n\t\t\t\t\t'<span style=\"font-weight: 600; color: var(--text-primary); font-size: 0.85rem;\">' + (isRtl ? 'لیلی' : 'Lili') + '</span>' +\n\t\t\t\t\t'<span class=\"thinking-dots-anim\" style=\"display: inline-flex; align-items: center; gap: 3px; margin-inline-start: 0.2rem;\">' +\n\t\t\t\t\t\t'<span style=\"width: 4px; height: 4px; background: var(--primary, #38bdf8); border-radius: 50%; display: inline-block; animation: pulseDots 1.4s infinite ease-in-out both;\"></span>' +\n\t\t\t\t\t\t'<span style=\"width: 4px; height: 4px; background: var(--primary, #38bdf8); border-radius: 50%; display: inline-block; animation: pulseDots 1.4s infinite ease-in-out both 0.2s;\"></span>' +\n\t\t\t\t\t\t'<span style=\"width: 4px; height: 4px; background: var(--primary, #38bdf8); border-radius: 50%; display: inline-block; animation: pulseDots 1.4s infinite ease-in-out both 0.4s;\"></span>' +\n\t\t\t\t\t'</span>' +\n\t\t\t\t\t'<span id=\"thinking-status-label\" style=\"font-size: 0.78rem; color: var(--text-muted); margin-inline-start: 0.25rem;\">' +\n\t\t\t\t\t\t(files.length\n\t\t\t\t\t\t\t? (isRtl ? 'در حال فرستادن پیوست\u200cها…' : 'Uploading attachments…')\n\t\t\t\t\t\t\t: (isRtl ? 'در حال انجام فرآیند...' : 'Processing...')) +\n\t\t\t\t\t'</span>' +\n\t\t\t\t'</div>' +\n\t\t\t\t'<div id=\"thinking-steps-list\" style=\"display: none; margin-top: 0.5rem; flex-direction: column; gap: 0.3rem; font-size: 0.78rem;\"></div>';\n\t\t\t\tcontainer.appendChild(thinkingBubble);\n\t\t\t\tscrollChatToBottom(true);\n\n\t\t\t\tisStreamingActive = true;\n\t\t\t\tconst turnRevision = ++chatRevision;\n\t\t\t\tupdateTurnControls();\n\t\t\t\trefreshHeartbeat();\n\n\t\t\t\tconst formData = new FormData();\n\t\t\t\tformData.append('session_id', sessionId);\n\t\t\t\tformData.append('message', val);\n\t\t\t\tfor (const file of files) formData.append('attachments', file);\n\n\t\t\t\tconst request = resume\n                    ? fetch('/chat/live?session_id=' + encodeURIComponent(sessionId), {cache: 'no-store', signal})\n                    : fetch('/chat/send?stream=1', {\n\t\t\t\t\tmethod: 'POST',\n\t\t\t\t\t\tbody: formData, signal\n\t\t\t\t});\n\t\t\t\trequest.then(async function(response) {\n                    if (response.status === 204) { finalize(); return; }\n\t\t\t\t\tif (!response.ok) {\n\t\t\t\t\t\tconst contentType = response.headers.get('Content-Type') || '';\n\t\t\t\t\t\tconst message = contentType.startsWith('text/plain') ? await response.text() : '';\n\t\t\t\t\t\tthrow new Error(message || (response.status === 413\n\t\t\t\t\t\t\t? (chatIsRTL ? 'حجم فایل از سقف سرور بیشتر است.' : 'The file exceeds the server upload limit.')\n\t\t\t\t\t\t\t: ('HTTP ' + response.status)));\n\t\t\t\t\t}\n\t\t\t\t\tconst reader = response.body.getReader();\n\t\t\t\t\tconst decoder = new TextDecoder('utf-8');\n\t\t\t\t\tlet buffer = '';\n\n\t\t\t\t\tfunction processBuffer() {\n\t\t\t\t\t\tlet eventIdx;\n\t\t\t\t\t\twhile ((eventIdx = buffer.indexOf('\\n\\n')) !== -1) {\n\t\t\t\t\t\t\tconst rawEvent = buffer.substring(0, eventIdx);\n\t\t\t\t\t\t\tbuffer = buffer.substring(eventIdx + 2);\n\n\t\t\t\t\t\t\tlet eventType = 'message';\n\t\t\t\t\t\t\tlet dataStr = '';\n\t\t\t\t\t\t\tconst lines = rawEvent.split('\\n');\n\t\t\t\t\t\t\tfor (let i = 0; i < lines.length; i++) {\n\t\t\t\t\t\t\t\tconst line = lines[i];\n\t\t\t\t\t\t\t\tif (line.startsWith('event: ')) {\n\t\t\t\t\t\t\t\t\teventType = line.substring(7).trim();\n\t\t\t\t\t\t\t\t} else if (line.startsWith('data: ')) {\n\t\t\t\t\t\t\t\t\tdataStr = line.substring(6).trim();\n\t\t\t\t\t\t\t\t}\n\t\t\t\t\t\t\t}\n\n\t\t\t\t\t\t\tif (eventType === 'attachments_received') {\n\t\t\t\t\t\t\t\tconst label = thinkingBubble.querySelector('#thinking-status-label');\n\t\t\t\t\t\t\t\tif (label) label.textContent = isRtl ? 'در حال بررسی پیوست\u200cها…' : 'Processing attachments…';\n\t\t\t\t\t\t\t} else if (eventType === 'steps') {\n\t\t\t\t\t\t\t\ttry {\n\t\t\t\t\t\t\t\t\tconst update = JSON.parse(dataStr);\n                                    const list = thinkingBubble.querySelector('#thinking-steps-list');\n                                    list.style.display = 'block';\n                                    if (update.complete && list.lastElementChild) {\n                                      const wasOpen = list.lastElementChild.open;\n                                      list.lastElementChild.remove();\n                                      list.insertAdjacentHTML('beforeend', update.html);\n                                      list.lastElementChild.open = wasOpen;\n                                    } else {\n                                      list.insertAdjacentHTML('beforeend', update.html);\n                                    }\n                                    refreshHeartbeat();\n                                    scrollChatToBottom();\n                                } catch (e) {}\n\t\t\t\t\t\t\t} else if (eventType === 'whiteboard') {\n\t\t\t\t\t\t\t\ttry {\n\t\t\t\t\t\t\t\t\tthinkingBubble.insertAdjacentHTML('beforeend', JSON.parse(dataStr));\n\t\t\t\t\t\t\t\t\tscrollChatToBottom(true);\n\t\t\t\t\t\t\t\t} catch (e) {}\n\t\t\t\t\t\t\t} else if (eventType === 'done') {\n\t\t\t\t\t\t\t\ttry {\n\t\t\t\t\t\t\t\t\tconst doneData = JSON.parse(dataStr);\n\t\t\t\t\t\t\t\t\tconst pending = document.getElementById('pending-thinking-bubble');\n\t\t\t\t\t\t\t\t\tif (pending) pending.remove();\n\t\t\t\t\t\t\t\t\tlet html = typeof doneData === 'string' ? doneData : (doneData.html || '');\n\t\t\t\t\t\t\t\t\tif (doneData && Number.isInteger(doneData.total_count) && doneData.total_count > 0) {\n\t\t\t\t\t\t\t\t\t\tcurrentHistoryCount = -1;\n\t\t\t\t\t\t\t\t\t}\n\t\t\t\t\t\t\t\t\tif (html && (!resume || !doneData.total_count)) {\n\t\t\t\t\t\t\t\t\t\tconst tempDiv = document.createElement('div');\n\t\t\t\t\t\t\t\t\t\ttempDiv.innerHTML = html;\n\t\t\t\t\t\t\t\t\t\twhile (tempDiv.firstChild) {\n\t\t\t\t\t\t\t\t\t\t\tcontainer.appendChild(tempDiv.firstChild);\n\t\t\t\t\t\t\t\t\t\t}\n\t\t\t\t\t\t\t\t\t}\n\t\t\t\t\t\t\t\t\tscrollChatToBottom(true);\n\t\t\t\t\t\t\t\t} catch (e) {}\n\t\t\t\t\t\t\t}\n\t\t\t\t\t\t}\n\t\t\t\t\t}\n\n\t\t\t\t\tfunction readChunk() {\n\t\t\t\t\t\treader.read().then(function(chunk) {\n\t\t\t\t\t\t\tif (turnRevision !== chatRevision) {\n\t\t\t\t\t\t\t\treader.cancel().catch(function() {});\n\t\t\t\t\t\t\t\treturn;\n\t\t\t\t\t\t\t}\n\t\t\t\t\t\t\tif (chunk.done) {\n\t\t\t\t\t\t\t\tfinalize();\n\t\t\t\t\t\t\t\treturn;\n\t\t\t\t\t\t\t}\n\t\t\t\t\t\t\tbuffer += decoder.decode(chunk.value, { stream: true });\n\t\t\t\t\t\t\tprocessBuffer();\n\t\t\t\t\t\t\treadChunk();\n\t\t\t\t\t\t}).catch(function(err) {\n\t\t\t\t\t\t\tfinalize();\n\t\t\t\t\t\t});\n\t\t\t\t\t}\n\n\t\t\t\t\treadChunk();\n\t\t\t\t}).catch(function(err) {\n\t\t\t\t\tif (!resume && turnRevision === chatRevision) {\n\t\t\t\t\t\tuserBubble.remove();\n\t\t\t\t\t\tconst input = document.getElementById('message-input');\n\t\t\t\t\t\tif (!input.value) input.value = val;\n\t\t\t\t\t\tif (!chatFiles.length) addChatFiles(files);\n\t\t\t\t\t\tshowUploadError(err.message);\n\t\t\t\t\t}\n\t\t\t\t\tfinalize();\n\t\t\t\t});\n\n\t\t\t\tfunction finalize() {\n\t\t\t\t\tif (turnRevision !== chatRevision) return;\n\t\t\t\t\tisStreamingActive = false;\n                    if (resume) currentHistoryCount = -1;\n\t\t\t\t\tthinkingBubble.remove();\n\t\t\t\t\tchatRevision++;\n\t\t\t\t\tupdateTurnControls();\n\t\t\t\t\trefreshHeartbeat();\n\t\t\t\t\tsyncNewMessages();\n\t\t\t\t}\n\t\t\t}\n\n\t\t\tconst sessionList = document.getElementById('chat-session-list');\n\t\t\tconst telegramFilter = document.getElementById('chat-telegram-filter');\n\t\t\tconst sessionRows = () => Array.from(sessionList.querySelectorAll('[data-session-row]'));\n\t\t\tlet sidebarRevision = sessionList.dataset.revision;\n\t\t\tconst pinnedSessions = new Set();\n\t\t\tfunction loadPins() {\n\t\t\t\tpinnedSessions.clear();\n\t\t\t\ttry {\n\t\t\t\t\tfor (const id of JSON.parse(localStorage.getItem('lili.pinned-sessions') || '[]')) pinnedSessions.add(id);\n\t\t\t\t} catch (err) {}\n\t\t\t}\n\t\t\tloadPins();\n\n\t\t\tfunction applySessionPreferences() {\n\t\t\t\tconst showTelegram = localStorage.getItem('lili.hide-telegram') !== 'true';\n\t\t\t\ttelegramFilter.setAttribute('aria-pressed', String(showTelegram));\n\t\t\t\tconst rows = sessionRows();\n\t\t\t\t// Use the server's most recent ordering within each group.\n\t\t\t\trows.sort((a, b) => Number(pinnedSessions.has(b.dataset.sessionRow)) - Number(pinnedSessions.has(a.dataset.sessionRow)) || Number(a.dataset.order) - Number(b.dataset.order));\n\t\t\t\tfor (const row of rows) {\n\t\t\t\t\tconst pinned = pinnedSessions.has(row.dataset.sessionRow);\n\t\t\t\t\trow.querySelector('[data-pin-session]').setAttribute('aria-pressed', String(pinned));\n\t\t\t\t\trow.hidden = !showTelegram && row.dataset.telegram === 'true' && row.dataset.active !== 'true';\n\t\t\t\t}\n\t\t\t\tconst focused = document.activeElement;\n\t\t\t\trows.forEach((row, index) => {\n\t\t\t\t\tif (sessionList.children[index] !== row) sessionList.insertBefore(row, sessionList.children[index]);\n\t\t\t\t});\n\t\t\t\tif (document.activeElement !== focused && sessionList.contains(focused)) focused.focus({preventScroll: true});\n\t\t\t}\n\n\t\t\tfunction updateUnread(markActive) {\n\t\t\t\tlet hiddenTelegramUnread = false;\n\t\t\t\tfor (const row of sessionRows()) {\n\t\t\t\t\tconst link = row.querySelector('[data-session-key]');\n\t\t\t\t\tconst {sessionKey: id, lastReply: reply, telegramRead} = link.dataset;\n\t\t\t\t\tconst key = 'lili.seen-reply.' + id;\n\t\t\t\t\tlet seen = localStorage.getItem(key);\n\t\t\t\t\tif (reply && markActive && id === getSessionId() && !document.hidden &&\n\t\t\t\t\t\t\tNumber(link.dataset.sessionCount) === currentHistoryCount) {\n\t\t\t\t\t\tseen = reply;\n\t\t\t\t\t\tlocalStorage.setItem(key, reply);\n\t\t\t\t\t}\n\t\t\t\t\tconst unread = !!reply && reply !== seen && reply !== telegramRead;\n\t\t\t\t\tlink.querySelector('.chat-unread').hidden = !unread;\n\t\t\t\t\thiddenTelegramUnread ||= unread && row.hidden && row.dataset.telegram === 'true';\n\t\t\t\t}\n\t\t\t\ttelegramFilter.querySelector('.chat-filter-dot').hidden = !hiddenTelegramUnread;\n\t\t\t}\n\n\t\t\tfunction refreshSessionRows(html) {\n\t\t\t\tconst focused = document.activeElement.closest('[data-session-row]');\n\t\t\t\tconst focusedIndex = focused ? Array.from(focused.querySelectorAll('a, button')).indexOf(document.activeElement) : -1;\n\t\t\t\tconst focusID = focused?.dataset.sessionRow;\n\t\t\t\tconst scrollPosition = sessionList.scrollTop;\n\t\t\t\tif (typeof html === 'string') sessionList.innerHTML = html;\n\t\t\t\tconst rows = sessionRows();\n\t\t\t\trows.forEach((row, index) => { row.dataset.order = index; });\n\t\t\t\tapplySessionPreferences();\n\t\t\t\tsessionList.scrollTop = scrollPosition;\n\t\t\t\tif (focusedIndex >= 0) {\n\t\t\t\t\tconst row = rows.find(row => row.dataset.sessionRow === focusID);\n\t\t\t\t\trow?.querySelectorAll('a, button')[focusedIndex]?.focus({preventScroll: true});\n\t\t\t\t}\n\t\t\t}\n\n\t\t\tsessionList.addEventListener('click', function(evt) {\n\t\t\t\tconst pin = evt.target.closest('[data-pin-session]');\n\t\t\t\tif (!pin) return;\n\t\t\t\tconst id = pin.closest('[data-session-row]').dataset.sessionRow;\n\t\t\t\tif (pinnedSessions.has(id)) pinnedSessions.delete(id);\n\t\t\t\telse pinnedSessions.add(id);\n\t\t\t\tlocalStorage.setItem('lili.pinned-sessions', JSON.stringify([...pinnedSessions]));\n\t\t\t\tapplySessionPreferences();\n\t\t\t});\n\t\t\ttelegramFilter.addEventListener('click', function() {\n\t\t\t\tlocalStorage.setItem('lili.hide-telegram', String(telegramFilter.getAttribute('aria-pressed') === 'true'));\n\t\t\t\tapplySessionPreferences();\n\t\t\t\tupdateUnread(false);\n\t\t\t});\n\t\t\twindow.addEventListener('storage', function(evt) {\n\t\t\t\tif (evt.key === 'lili.pinned-sessions') loadPins();\n\t\t\t\tif (['lili.pinned-sessions', 'lili.hide-telegram'].includes(evt.key)) {\n\t\t\t\t\tapplySessionPreferences();\n\t\t\t\t\tupdateUnread(false);\n\t\t\t\t}\n\t\t\t\tif (evt.key?.startsWith('lili.seen-reply.')) updateUnread(false);\n\t\t\t}, { signal });\n\n\t\t\tconst rename = document.getElementById('chat-rename');\n\t\t\tconst renameField = document.getElementById('chat-session-title-input');\n\t\t\tconst renameError = document.getElementById('chat-rename-error');\n\t\t\tconst renameToggle = rename.querySelector('summary');\n\t\t\trenameToggle.addEventListener('click', function() {\n\t\t\t\tif (rename.open) return;\n\t\t\t\tconst title = document.getElementById('session-header-title').textContent.trim();\n\t\t\t\trenameField.value = title;\n\t\t\t\trenameError.hidden = true;\n\t\t\t\trequestAnimationFrame(function() {\n\t\t\t\t\tif (!rename.open || renameField.value !== title) return;\n\t\t\t\t\trenameField.focus();\n\t\t\t\t\trenameField.select();\n\t\t\t\t});\n\t\t\t});\n\t\t\trename.addEventListener('keydown', function(evt) {\n\t\t\t\tif (evt.key !== 'Escape') return;\n\t\t\t\trename.open = false;\n\t\t\t\trenameToggle.focus();\n\t\t\t});\n\t\t\tdocument.addEventListener('click', function(evt) {\n\t\t\t\tif (rename.open && !rename.contains(evt.target)) rename.open = false;\n\t\t\t}, { signal });\n\t\t\trename.addEventListener('htmx:afterRequest', function(evt) {\n\t\t\t\tif (evt.detail.successful) {\n\t\t\t\t\trename.open = false;\n\t\t\t\t\trenameToggle.focus();\n\t\t\t\t\tsidebarRevision = '';\n\t\t\t\t\tsyncNewMessages();\n\t\t\t\t} else {\n\t\t\t\t\trenameError.textContent = evt.detail.xhr.responseText;\n\t\t\t\t\trenameError.hidden = false;\n\t\t\t\t}\n\t\t\t});\n\n\t\t\tfunction syncNewMessages() {\n\t\t\t\tif (signal.aborted || syncInProgress) return;\n\t\t\t\tconst sessionId = getSessionId();\n\t\t\t\tif (!sessionId) return;\n\t\t\t\tconst revision = chatRevision;\n\t\t\t\tconst requestedSidebarRevision = sidebarRevision;\n\t\t\t\tsyncInProgress = true;\n\t\t\t\tfetch('/chat/sync?session_id=' + encodeURIComponent(sessionId) + '&after_count=' + currentHistoryCount + '&sidebar=' + encodeURIComponent(requestedSidebarRevision), {signal})\n\t\t\t\t\t.then(function(r) { return r.json(); })\n\t\t\t\t\t.then(function(data) {\n\t\t\t\t\t\tif (revision !== chatRevision || !Number.isInteger(data.total_count)) return;\n\t\t\t\t\t\tif (!isStreamingActive && typeof data.html === 'string') {\n\t\t\t\t\t\t\tconst transcript = document.getElementById('chat-messages');\n\t\t\t\t\t\t\tconst nearBottom = transcript.scrollHeight - transcript.clientHeight - transcript.scrollTop <= 180;\n\t\t\t\t\t\t\tconst previousOffset = transcript.scrollTop;\n\t\t\t\t\t\t\ttranscript.innerHTML = data.html;\n\t\t\t\t\t\t\tcurrentHistoryCount = data.total_count;\n\t\t\t\t\t\t\tif (nearBottom) scrollChatToBottom(true);\n\t\t\t\t\t\t\telse transcript.scrollTop = previousOffset;\n\t\t\t\t\t\t}\n\t\t\t\t\t\tif (!isStreamingActive) serverRunning = data.running;\n\t\t\t\t\t\tif (typeof data.sidebar_html === 'string' && requestedSidebarRevision === sidebarRevision) {\n\t\t\t\t\t\t\trefreshSessionRows(data.sidebar_html);\n\t\t\t\t\t\t\tsidebarRevision = data.sidebar_revision;\n\t\t\t\t\t\t\tconst currentTitle = sessionList.querySelector('[aria-current=\"page\"] .chat-session-title');\n\t\t\t\t\t\t\tif (currentTitle) document.getElementById('session-header-title').textContent = currentTitle.textContent;\n\t\t\t\t\t\t}\n\t\t\t\t\t\tif (!isStreamingActive && data.live && data.running) sendChatMessage('', [], true);\n\t\t\t\t\t\tupdateUnread(!isStreamingActive && !data.running);\n\t\t\t\t\t\tupdateTurnControls();\n\t\t\t\t\t}).catch(function() {}).finally(function() { syncInProgress = false; });\n\t\t\t}\n\n\t\t\tfunction requestTurnStop(mode) {\n\t\t\t\tconst params = new URLSearchParams({session_id: getSessionId(), mode: mode});\n\t\t\t\tconst revision = chatRevision;\n\t\t\t\tfunction stop(attempt) {\n\t\t\t\t\tif (chatRevision !== revision) return;\n\t\t\t\t\tfetch('/chat/stop', {method: 'POST', body: params, signal})\n\t\t\t\t\t\t.then(function(resp) { return resp.json(); })\n\t\t\t\t\t\t.then(function(data) {\n\t\t\t\t\t\t\tif (!data.stopped && isStreamingActive && attempt < 4) {\n\t\t\t\t\t\t\t\tsetTimeout(function() { stop(attempt + 1); }, 150);\n\t\t\t\t\t\t\t} else {\n\t\t\t\t\t\t\t\tsyncNewMessages();\n\t\t\t\t\t\t\t}\n\t\t\t\t\t\t}).catch(function() {});\n\t\t\t\t}\n\t\t\t\tstop(0);\n\t\t\t}\n\n\t\t\tfunction stopExecution() {\n\t\t\t\trequestTurnStop('stop');\n\t\t\t}\n\n\t\t\tif (localStorage.getItem('lili.seen-reply.initialized') !== 'true') {\n\t\t\t\tfor (const link of sessionList.querySelectorAll('[data-last-reply]')) {\n\t\t\t\t\tif (link.dataset.lastReply) localStorage.setItem('lili.seen-reply.' + link.dataset.sessionKey, link.dataset.lastReply);\n\t\t\t\t}\n\t\t\t\tlocalStorage.setItem('lili.seen-reply.initialized', 'true');\n\t\t\t}\n\t\t\trefreshSessionRows();\n\t\t\tupdateUnread(true);\n\t\t\tupdateTurnControls();\n\t\t\tdocument.addEventListener('visibilitychange', function() {\n\t\t\t\tif (!document.hidden) syncNewMessages();\n\t\t\t}, { signal });\n\t\t\tconst syncTimer = setInterval(syncNewMessages, 2500);\n\t\t\tdocument.body.addEventListener('lili:before-panel-swap', function() {\n\t\t\t\tchatRevision++;\n\t\t\t\tclearInterval(syncTimer);\n\t\t\t\tlifetime.abort();\n\t\t\t\tif (recorder?.state === 'recording') recorder.stop();\n\t\t\t\tdelete window.LiliChat;\n\t\t\t}, { once: true });\n\t\t\tsyncNewMessages();\n\n\t\t\tfunction setPrompt(text) {\n\t\t\t\tconst input = document.getElementById('message-input');\n\t\t\t\tif (input) {\n\t\t\t\t\tinput.value = text;\n\t\t\t\t\tinput.focus();\n\t\t\t\t\tautoResize(input);\n\t\t\t\t}\n\t\t\t}\n\n\t\t\t// Scroll chat strictly when needed, never interrupt user reading history\n\t\t\tfunction scrollChatToBottom(force) {\n\t\t\t\tif (signal.aborted) return;\n\t\t\t\tconst chatMessages = document.getElementById('chat-messages');\n\t\t\t\tif (!chatMessages) return;\n\t\t\t\tconst isNearBottom = (chatMessages.scrollHeight - chatMessages.clientHeight - chatMessages.scrollTop) <= 180;\n\t\t\t\tif (document.getElementById('whiteboard-viewer')?.open) return;\n\t\t\t\tif (force || isNearBottom) {\n\t\t\t\t\tchatMessages.scrollTop = chatMessages.scrollHeight;\n\t\t\t\t}\n\t\t\t}\n\n\t\t\t// Multi-stage scroll to bottom on load (ensuring fonts, cards & SVGs have rendered)\n\t\t\tscrollChatToBottom(true);\n\t\t\tsetTimeout(function() { scrollChatToBottom(true); }, 60);\n\t\t\tsetTimeout(function() { scrollChatToBottom(true); }, 250);\n\t\t\tsetTimeout(function() { scrollChatToBottom(true); }, 600);\n\n\t\t\t// Only scroll on HTMX swaps when the chat feed itself is updated (never on heartbeat)\n\t\t\tdocument.body.addEventListener('htmx:afterSwap', function(evt) {\n\t\t\t\tif (evt.detail.target && (evt.detail.target.id === 'new-messages' || evt.detail.target.id === 'chat-messages')) {\n\t\t\t\t\tscrollChatToBottom(true);\n\t\t\t\t}\n\t\t\t}, { signal });\n\n\t\t\tfunction nextSlide(wbId, total) {\n\t\t\t\tlet activeIdx = 0;\n\t\t\t\tfor (let i = 0; i < total; i++) {\n\t\t\t\t\tconst s = document.getElementById('slide-' + wbId + '-' + i);\n\t\t\t\t\tif (s && s.style.display !== 'none') {\n\t\t\t\t\t\tactiveIdx = i;\n\t\t\t\t\t\tbreak;\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t\tconst nextIdx = (activeIdx + 1) % total;\n\t\t\t\tshowSlide(wbId, nextIdx, total);\n\t\t\t}\n\n\t\t\tfunction prevSlide(wbId, total) {\n\t\t\t\tlet activeIdx = 0;\n\t\t\t\tfor (let i = 0; i < total; i++) {\n\t\t\t\t\tconst s = document.getElementById('slide-' + wbId + '-' + i);\n\t\t\t\t\tif (s && s.style.display !== 'none') {\n\t\t\t\t\t\tactiveIdx = i;\n\t\t\t\t\t\tbreak;\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t\tconst prevIdx = (activeIdx - 1 + total) % total;\n\t\t\t\tshowSlide(wbId, prevIdx, total);\n\t\t\t}\n\n\t\t\tfunction showSlide(wbId, idx, total) {\n\t\t\t\tfor (let i = 0; i < total; i++) {\n\t\t\t\t\tconst s = document.getElementById('slide-' + wbId + '-' + i);\n\t\t\t\t\tif (s) {\n\t\t\t\t\t\ts.style.display = (i === idx) ? 'block' : 'none';\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t\tconst ind = document.getElementById('slide-indicator-' + wbId);\n\t\t\t\tif (ind) {\n\t\t\t\t\tind.textContent = 'Slide ' + (idx + 1) + ' of ' + total;\n\t\t\t\t}\n\t\t\t}\n\n\t\t\tconst chatSidebar = document.getElementById('chat-sessions-sidebar');\n\t\t\tconst chatSidebarToggle = document.getElementById('chat-sidebar-toggle');\n\t\t\tconst compactChat = window.matchMedia('(max-width: 680px)');\n\t\t\tfunction setChatSidebarOpen(open) {\n\t\t\t\tchatSidebar.classList.toggle('collapsed', !open);\n\t\t\t\tchatSidebarToggle.setAttribute('aria-expanded', String(open));\n\t\t\t\tif (!open && chatSidebar.contains(document.activeElement)) chatSidebarToggle.focus();\n\t\t\t}\n\t\t\tfunction toggleChatSessionsSidebar() {\n\t\t\t\tconst open = chatSidebar.classList.contains('collapsed');\n\t\t\t\tsetChatSidebarOpen(open);\n\t\t\t\tif (!compactChat.matches) localStorage.setItem('lili_sessions_collapsed', String(!open));\n\t\t\t}\n\t\t\tfunction initChatSidebar() {\n\t\t\t\tsetChatSidebarOpen(!compactChat.matches && localStorage.getItem('lili_sessions_collapsed') !== 'true');\n\t\t\t}\n\t\t\tinitChatSidebar();\n\t\t\tcompactChat.addEventListener('change', initChatSidebar, { signal });\n\t\t\tdocument.addEventListener('keydown', function(evt) {\n\t\t\t\tif (evt.key === 'Escape' && compactChat.matches && !chatSidebar.classList.contains('collapsed')) {\n\t\t\t\t\tsetChatSidebarOpen(false);\n\t\t\t\t}\n\t\t\t}, { signal });\n\n\t\t\tasync function downloadWhiteboardSVG(wbId) {\n\t\t\t\tconst image = document.querySelector('#svg-container-' + CSS.escape(wbId) + ' img');\n\t\t\t\tif (!image) return;\n\t\t\t\tconst response = await fetch(image.src);\n\t\t\t\tconst url = URL.createObjectURL(await response.blob());\n\t\t\t\tconst link = document.createElement('a');\n\t\t\t\tlink.href = url;\n\t\t\t\tlink.download = wbId + '.svg';\n\t\t\t\tdocument.body.appendChild(link);\n\t\t\t\tlink.click();\n\t\t\t\tlink.remove();\n\t\t\t\tsetTimeout(function() { URL.revokeObjectURL(url); }, 1000);\n\t\t\t}\n\n\t\t\tfunction toggleWhiteboardZoom(wbId) {\n\t\t\t\tconst open = document.getElementById('whiteboard-viewer');\n                if (open) { open.close(); return; }\n                const card = document.getElementById('wb-card-' + wbId);\n                if (!card) return;\n                const modal = document.createElement('dialog');\n                modal.id = 'whiteboard-viewer';\n                modal.setAttribute('aria-label', card.querySelector('strong').textContent);\n                const copy = card.cloneNode(true);\n                const zoomId = wbId + '-viewer';\n                for (const el of [copy, ...copy.querySelectorAll('[id],[data-id]')]) {\n                    if (el.id) el.id = el.id.replace(wbId, zoomId);\n                    if (el.dataset.id === wbId) el.dataset.id = zoomId;\n                }\n                const close = copy.querySelector('.wb-zoom-btn');\n                close.textContent = document.documentElement.dir === 'rtl' ? 'بستن' : 'Close';\n                close.title = close.textContent;\n                modal.appendChild(copy);\n                modal.addEventListener('close', () => modal.remove(), {once:true});\n                document.body.appendChild(modal);\n                modal.showModal();\n                close.focus({preventScroll:true});\n            }\n\t\t\t})();\n        </script>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -1272,7 +1272,7 @@ func ChatTranscript(history []llm.Message, running ...bool) templ.Component {
 			var templ_7745c5c3_Var79 string
 			templ_7745c5c3_Var79, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Hi, I’m Lili.", "سلام، من لیلی‌ام."))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1147, Col: 70}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1166, Col: 70}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var79))
 			if templ_7745c5c3_Err != nil {
@@ -1285,7 +1285,7 @@ func ChatTranscript(history []llm.Message, running ...bool) templ.Component {
 			var templ_7745c5c3_Var80 string
 			templ_7745c5c3_Var80, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "What are we working on today?", "امروز روی چی کار کنیم؟"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1148, Col: 91}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1167, Col: 91}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var80))
 			if templ_7745c5c3_Err != nil {
@@ -1298,13 +1298,13 @@ func ChatTranscript(history []llm.Message, running ...bool) templ.Component {
 			var templ_7745c5c3_Var81 string
 			templ_7745c5c3_Var81, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Draw a whiteboard to explain this workflow: ", "این فرایند را روی وایت‌برد توضیح بده: "))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1150, Col: 167}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1169, Col: 167}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var81))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 106, "\" onclick=\"setPrompt(this.dataset.prompt)\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 106, "\" onclick=\"LiliChat.setPrompt(this.dataset.prompt)\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -1319,7 +1319,7 @@ func ChatTranscript(history []llm.Message, running ...bool) templ.Component {
 			var templ_7745c5c3_Var82 string
 			templ_7745c5c3_Var82, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Draw a workflow", "رسم یک فرایند"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1152, Col: 66}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1171, Col: 66}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var82))
 			if templ_7745c5c3_Err != nil {
@@ -1332,13 +1332,13 @@ func ChatTranscript(history []llm.Message, running ...bool) templ.Component {
 			var templ_7745c5c3_Var83 string
 			templ_7745c5c3_Var83, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Search the web and compare these options: ", "در وب جست‌وجو کن و این گزینه‌ها را مقایسه کن: "))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1154, Col: 179}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1173, Col: 179}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var83))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 109, "\" onclick=\"setPrompt(this.dataset.prompt)\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 109, "\" onclick=\"LiliChat.setPrompt(this.dataset.prompt)\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -1353,7 +1353,7 @@ func ChatTranscript(history []llm.Message, running ...bool) templ.Component {
 			var templ_7745c5c3_Var84 string
 			templ_7745c5c3_Var84, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Compare options", "مقایسهٔ گزینه‌ها"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1156, Col: 74}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1175, Col: 74}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var84))
 			if templ_7745c5c3_Err != nil {
@@ -1398,7 +1398,7 @@ func ChatTranscript(history []llm.Message, running ...bool) templ.Component {
 		var templ_7745c5c3_Var85 string
 		templ_7745c5c3_Var85, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Lili is working…", "لیلی در حال کار است…"))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1171, Col: 75}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1190, Col: 75}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var85))
 		if templ_7745c5c3_Err != nil {
@@ -1440,7 +1440,7 @@ func WhiteboardBlock(wb *WhiteboardDisplayData) templ.Component {
 		var templ_7745c5c3_Var87 string
 		templ_7745c5c3_Var87, templ_7745c5c3_Err = templ.JoinStringErrs("wb-card-" + wb.ID)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1176, Col: 53}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1195, Col: 53}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var87))
 		if templ_7745c5c3_Err != nil {
@@ -1453,7 +1453,7 @@ func WhiteboardBlock(wb *WhiteboardDisplayData) templ.Component {
 		var templ_7745c5c3_Var88 string
 		templ_7745c5c3_Var88, templ_7745c5c3_Err = templ.JoinStringErrs(wb.Title)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1181, Col: 79}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1200, Col: 79}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var88))
 		if templ_7745c5c3_Err != nil {
@@ -1471,7 +1471,7 @@ func WhiteboardBlock(wb *WhiteboardDisplayData) templ.Component {
 			var templ_7745c5c3_Var89 string
 			templ_7745c5c3_Var89, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d اسلاید", len(wb.Slides)))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1184, Col: 55}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1203, Col: 55}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var89))
 			if templ_7745c5c3_Err != nil {
@@ -1494,20 +1494,20 @@ func WhiteboardBlock(wb *WhiteboardDisplayData) templ.Component {
 			var templ_7745c5c3_Var90 string
 			templ_7745c5c3_Var90, templ_7745c5c3_Err = templ.JoinStringErrs(wb.ID)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1195, Col: 21}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1214, Col: 21}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var90))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 123, "\" onclick=\"downloadWhiteboardSVG(this.getAttribute(&#39;data-id&#39;))\" title=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 123, "\" onclick=\"LiliChat.downloadWhiteboardSVG(this.getAttribute(&#39;data-id&#39;))\" title=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var91 string
 			templ_7745c5c3_Var91, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Download SVG", "دانلود فایل وکتور SVG"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1197, Col: 76}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1216, Col: 76}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var91))
 			if templ_7745c5c3_Err != nil {
@@ -1533,7 +1533,7 @@ func WhiteboardBlock(wb *WhiteboardDisplayData) templ.Component {
 		var templ_7745c5c3_Var92 string
 		templ_7745c5c3_Var92, templ_7745c5c3_Err = templ.JoinStringErrs("wb-zoom-btn-" + wb.ID)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1206, Col: 32}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1225, Col: 32}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var92))
 		if templ_7745c5c3_Err != nil {
@@ -1546,20 +1546,20 @@ func WhiteboardBlock(wb *WhiteboardDisplayData) templ.Component {
 		var templ_7745c5c3_Var93 string
 		templ_7745c5c3_Var93, templ_7745c5c3_Err = templ.JoinStringErrs(wb.ID)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1208, Col: 20}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1227, Col: 20}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var93))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 128, "\" onclick=\"toggleWhiteboardZoom(this.getAttribute(&#39;data-id&#39;))\" title=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 128, "\" onclick=\"LiliChat.toggleWhiteboardZoom(this.getAttribute(&#39;data-id&#39;))\" title=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var94 string
 		templ_7745c5c3_Var94, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Toggle Zoom", "بزرگنمایی"))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1210, Col: 56}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1229, Col: 56}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var94))
 		if templ_7745c5c3_Err != nil {
@@ -1580,7 +1580,7 @@ func WhiteboardBlock(wb *WhiteboardDisplayData) templ.Component {
 		var templ_7745c5c3_Var95 string
 		templ_7745c5c3_Var95, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Expand", "بزرگنمایی"))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1213, Col: 51}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1232, Col: 51}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var95))
 		if templ_7745c5c3_Err != nil {
@@ -1598,7 +1598,7 @@ func WhiteboardBlock(wb *WhiteboardDisplayData) templ.Component {
 			var templ_7745c5c3_Var96 string
 			templ_7745c5c3_Var96, templ_7745c5c3_Err = templ.JoinStringErrs("slides-" + wb.ID)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1220, Col: 55}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1239, Col: 55}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var96))
 			if templ_7745c5c3_Err != nil {
@@ -1616,7 +1616,7 @@ func WhiteboardBlock(wb *WhiteboardDisplayData) templ.Component {
 				var templ_7745c5c3_Var97 string
 				templ_7745c5c3_Var97, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("slide-%s-%d", wb.ID, i))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1224, Col: 47}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1243, Col: 47}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var97))
 				if templ_7745c5c3_Err != nil {
@@ -1629,7 +1629,7 @@ func WhiteboardBlock(wb *WhiteboardDisplayData) templ.Component {
 				var templ_7745c5c3_Var98 string
 				templ_7745c5c3_Var98, templ_7745c5c3_Err = templruntime.SanitizeStyleAttributeValues(templ.KV("display: block;", i == 0), templ.KV("display: none;", i > 0))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1225, Col: 84}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1244, Col: 84}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var98))
 				if templ_7745c5c3_Err != nil {
@@ -1642,7 +1642,7 @@ func WhiteboardBlock(wb *WhiteboardDisplayData) templ.Component {
 				var templ_7745c5c3_Var99 string
 				templ_7745c5c3_Var99, templ_7745c5c3_Err = templ.JoinStringErrs(s.VisualIcon)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1229, Col: 55}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1248, Col: 55}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var99))
 				if templ_7745c5c3_Err != nil {
@@ -1655,7 +1655,7 @@ func WhiteboardBlock(wb *WhiteboardDisplayData) templ.Component {
 				var templ_7745c5c3_Var100 string
 				templ_7745c5c3_Var100, templ_7745c5c3_Err = templ.JoinStringErrs(s.Heading)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1231, Col: 97}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1250, Col: 97}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var100))
 				if templ_7745c5c3_Err != nil {
@@ -1673,7 +1673,7 @@ func WhiteboardBlock(wb *WhiteboardDisplayData) templ.Component {
 					var templ_7745c5c3_Var101 string
 					templ_7745c5c3_Var101, templ_7745c5c3_Err = templ.JoinStringErrs(s.Subtitle)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1233, Col: 71}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1252, Col: 71}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var101))
 					if templ_7745c5c3_Err != nil {
@@ -1691,7 +1691,7 @@ func WhiteboardBlock(wb *WhiteboardDisplayData) templ.Component {
 				var templ_7745c5c3_Var102 string
 				templ_7745c5c3_Var102, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d / %d", i+1, len(wb.Slides)))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1238, Col: 53}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1257, Col: 53}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var102))
 				if templ_7745c5c3_Err != nil {
@@ -1709,7 +1709,7 @@ func WhiteboardBlock(wb *WhiteboardDisplayData) templ.Component {
 					var templ_7745c5c3_Var103 string
 					templ_7745c5c3_Var103, templ_7745c5c3_Err = templ.JoinStringErrs(b)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1243, Col: 15}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1262, Col: 15}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var103))
 					if templ_7745c5c3_Err != nil {
@@ -1732,7 +1732,7 @@ func WhiteboardBlock(wb *WhiteboardDisplayData) templ.Component {
 			var templ_7745c5c3_Var104 string
 			templ_7745c5c3_Var104, templ_7745c5c3_Err = templ.JoinStringErrs(wb.ID)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1254, Col: 21}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1273, Col: 21}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var104))
 			if templ_7745c5c3_Err != nil {
@@ -1745,20 +1745,20 @@ func WhiteboardBlock(wb *WhiteboardDisplayData) templ.Component {
 			var templ_7745c5c3_Var105 string
 			templ_7745c5c3_Var105, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", len(wb.Slides)))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1255, Col: 52}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1274, Col: 52}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var105))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 148, "\" onclick=\"prevSlide(this.getAttribute(&#39;data-id&#39;), parseInt(this.getAttribute(&#39;data-total&#39;)))\">◀ ")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 148, "\" onclick=\"LiliChat.prevSlide(this.getAttribute(&#39;data-id&#39;), parseInt(this.getAttribute(&#39;data-total&#39;)))\">◀ ")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var106 string
 			templ_7745c5c3_Var106, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Previous", "قبلی"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1258, Col: 42}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1277, Col: 42}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var106))
 			if templ_7745c5c3_Err != nil {
@@ -1771,7 +1771,7 @@ func WhiteboardBlock(wb *WhiteboardDisplayData) templ.Component {
 			var templ_7745c5c3_Var107 string
 			templ_7745c5c3_Var107, templ_7745c5c3_Err = templ.JoinStringErrs("slide-indicator-" + wb.ID)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1260, Col: 42}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1279, Col: 42}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var107))
 			if templ_7745c5c3_Err != nil {
@@ -1784,7 +1784,7 @@ func WhiteboardBlock(wb *WhiteboardDisplayData) templ.Component {
 			var templ_7745c5c3_Var108 string
 			templ_7745c5c3_Var108, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("Slide 1 of %d", len(wb.Slides)))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1261, Col: 52}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1280, Col: 52}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var108))
 			if templ_7745c5c3_Err != nil {
@@ -1797,7 +1797,7 @@ func WhiteboardBlock(wb *WhiteboardDisplayData) templ.Component {
 			var templ_7745c5c3_Var109 string
 			templ_7745c5c3_Var109, templ_7745c5c3_Err = templ.JoinStringErrs(wb.ID)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1267, Col: 21}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1286, Col: 21}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var109))
 			if templ_7745c5c3_Err != nil {
@@ -1810,20 +1810,20 @@ func WhiteboardBlock(wb *WhiteboardDisplayData) templ.Component {
 			var templ_7745c5c3_Var110 string
 			templ_7745c5c3_Var110, templ_7745c5c3_Err = templ.JoinStringErrs(fmt.Sprintf("%d", len(wb.Slides)))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1268, Col: 52}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1287, Col: 52}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var110))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 153, "\" onclick=\"nextSlide(this.getAttribute(&#39;data-id&#39;), parseInt(this.getAttribute(&#39;data-total&#39;)))\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 153, "\" onclick=\"LiliChat.nextSlide(this.getAttribute(&#39;data-id&#39;), parseInt(this.getAttribute(&#39;data-total&#39;)))\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var111 string
 			templ_7745c5c3_Var111, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Next", "بعدی"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1271, Col: 34}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1290, Col: 34}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var111))
 			if templ_7745c5c3_Err != nil {
@@ -1841,7 +1841,7 @@ func WhiteboardBlock(wb *WhiteboardDisplayData) templ.Component {
 			var templ_7745c5c3_Var112 string
 			templ_7745c5c3_Var112, templ_7745c5c3_Err = templ.JoinStringErrs("svg-container-" + wb.ID)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1276, Col: 68}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1295, Col: 68}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var112))
 			if templ_7745c5c3_Err != nil {
@@ -1854,20 +1854,20 @@ func WhiteboardBlock(wb *WhiteboardDisplayData) templ.Component {
 			var templ_7745c5c3_Var113 string
 			templ_7745c5c3_Var113, templ_7745c5c3_Err = templ.JoinStringErrs(wb.ID)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1276, Col: 111}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1295, Col: 111}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var113))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 157, "\" onclick=\"toggleWhiteboardZoom(this.getAttribute(&#39;data-id&#39;))\" title=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 157, "\" onclick=\"LiliChat.toggleWhiteboardZoom(this.getAttribute(&#39;data-id&#39;))\" title=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var114 string
 			templ_7745c5c3_Var114, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Click to zoom", "برای بزرگنمایی کلیک کنید"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1276, Col: 255}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1295, Col: 264}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var114))
 			if templ_7745c5c3_Err != nil {
@@ -1880,7 +1880,7 @@ func WhiteboardBlock(wb *WhiteboardDisplayData) templ.Component {
 			var templ_7745c5c3_Var115 string
 			templ_7745c5c3_Var115, templ_7745c5c3_Err = templ.JoinStringErrs("data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(wb.SVGContent)))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1277, Col: 102}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1296, Col: 102}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var115))
 			if templ_7745c5c3_Err != nil {
@@ -1893,7 +1893,7 @@ func WhiteboardBlock(wb *WhiteboardDisplayData) templ.Component {
 			var templ_7745c5c3_Var116 string
 			templ_7745c5c3_Var116, templ_7745c5c3_Err = templ.JoinStringErrs(wb.Title)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1277, Col: 119}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1296, Col: 119}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var116))
 			if templ_7745c5c3_Err != nil {
@@ -1912,7 +1912,7 @@ func WhiteboardBlock(wb *WhiteboardDisplayData) templ.Component {
 			var templ_7745c5c3_Var117 string
 			templ_7745c5c3_Var117, templ_7745c5c3_Err = templ.JoinStringErrs(wb.MediaURL)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1283, Col: 26}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1302, Col: 26}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var117))
 			if templ_7745c5c3_Err != nil {
@@ -1931,7 +1931,7 @@ func WhiteboardBlock(wb *WhiteboardDisplayData) templ.Component {
 			var templ_7745c5c3_Var118 string
 			templ_7745c5c3_Var118, templ_7745c5c3_Err = templ.JoinStringErrs(wb.Caption)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1289, Col: 27}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1308, Col: 27}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var118))
 			if templ_7745c5c3_Err != nil {
@@ -1992,7 +1992,7 @@ func FileAttachmentBlock(f *FileDisplayData) templ.Component {
 			var templ_7745c5c3_Var121 string
 			templ_7745c5c3_Var121, templ_7745c5c3_Err = templ.JoinStringErrs("/chat/file?preview=1&path=" + url.QueryEscape(f.FilePath))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1300, Col: 74}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1319, Col: 74}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var121))
 			if templ_7745c5c3_Err != nil {
@@ -2005,7 +2005,7 @@ func FileAttachmentBlock(f *FileDisplayData) templ.Component {
 			var templ_7745c5c3_Var122 string
 			templ_7745c5c3_Var122, templ_7745c5c3_Err = templ.JoinStringErrs(f.FileName)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1300, Col: 93}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1319, Col: 93}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var122))
 			if templ_7745c5c3_Err != nil {
@@ -2038,7 +2038,7 @@ func FileAttachmentBlock(f *FileDisplayData) templ.Component {
 		var templ_7745c5c3_Var123 string
 		templ_7745c5c3_Var123, templ_7745c5c3_Err = templ.JoinStringErrs(f.FileName)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1314, Col: 51}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1333, Col: 51}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var123))
 		if templ_7745c5c3_Err != nil {
@@ -2051,7 +2051,7 @@ func FileAttachmentBlock(f *FileDisplayData) templ.Component {
 		var templ_7745c5c3_Var124 string
 		templ_7745c5c3_Var124, templ_7745c5c3_Err = templ.JoinStringErrs(f.FileName)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1314, Col: 66}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1333, Col: 66}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var124))
 		if templ_7745c5c3_Err != nil {
@@ -2064,7 +2064,7 @@ func FileAttachmentBlock(f *FileDisplayData) templ.Component {
 		var templ_7745c5c3_Var125 string
 		templ_7745c5c3_Var125, templ_7745c5c3_Err = templ.JoinStringErrs(f.FormattedSize)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1316, Col: 29}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1335, Col: 29}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var125))
 		if templ_7745c5c3_Err != nil {
@@ -2082,7 +2082,7 @@ func FileAttachmentBlock(f *FileDisplayData) templ.Component {
 			var templ_7745c5c3_Var126 string
 			templ_7745c5c3_Var126, templ_7745c5c3_Err = templ.JoinStringErrs(f.Caption)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1319, Col: 24}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1338, Col: 24}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var126))
 			if templ_7745c5c3_Err != nil {
@@ -2109,7 +2109,7 @@ func FileAttachmentBlock(f *FileDisplayData) templ.Component {
 		var templ_7745c5c3_Var128 string
 		templ_7745c5c3_Var128, templ_7745c5c3_Err = templ.JoinStringErrs(f.FileName)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1326, Col: 25}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1345, Col: 25}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var128))
 		if templ_7745c5c3_Err != nil {
@@ -2122,7 +2122,7 @@ func FileAttachmentBlock(f *FileDisplayData) templ.Component {
 		var templ_7745c5c3_Var129 string
 		templ_7745c5c3_Var129, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Download File", "دانلود فایل"))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1328, Col: 60}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1347, Col: 60}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var129))
 		if templ_7745c5c3_Err != nil {
@@ -2143,7 +2143,7 @@ func FileAttachmentBlock(f *FileDisplayData) templ.Component {
 		var templ_7745c5c3_Var130 string
 		templ_7745c5c3_Var130, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Download", "دانلود"))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1331, Col: 46}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1350, Col: 46}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var130))
 		if templ_7745c5c3_Err != nil {
@@ -2258,7 +2258,7 @@ func ToolCallDetail(tc agent.ToolExecutionRecord, complete bool) templ.Component
 		var templ_7745c5c3_Var133 string
 		templ_7745c5c3_Var133, templ_7745c5c3_Err = templ.JoinStringErrs(tc.Name)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1362, Col: 45}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1381, Col: 45}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var133))
 		if templ_7745c5c3_Err != nil {
@@ -2276,7 +2276,7 @@ func ToolCallDetail(tc agent.ToolExecutionRecord, complete bool) templ.Component
 			var templ_7745c5c3_Var134 string
 			templ_7745c5c3_Var134, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Executed", "انجام شد"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1364, Col: 99}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1383, Col: 99}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var134))
 			if templ_7745c5c3_Err != nil {
@@ -2294,7 +2294,7 @@ func ToolCallDetail(tc agent.ToolExecutionRecord, complete bool) templ.Component
 			var templ_7745c5c3_Var135 string
 			templ_7745c5c3_Var135, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Running…", "در حال اجرا…"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1366, Col: 112}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1385, Col: 112}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var135))
 			if templ_7745c5c3_Err != nil {
@@ -2312,7 +2312,7 @@ func ToolCallDetail(tc agent.ToolExecutionRecord, complete bool) templ.Component
 		var templ_7745c5c3_Var136 string
 		templ_7745c5c3_Var136, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Details ▼", "جزئیات ▼"))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1370, Col: 50}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1389, Col: 50}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var136))
 		if templ_7745c5c3_Err != nil {
@@ -2330,7 +2330,7 @@ func ToolCallDetail(tc agent.ToolExecutionRecord, complete bool) templ.Component
 			var templ_7745c5c3_Var137 string
 			templ_7745c5c3_Var137, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Inputs / Arguments:", "ورودی‌ها و پارامترها:"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1376, Col: 152}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1395, Col: 152}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var137))
 			if templ_7745c5c3_Err != nil {
@@ -2343,7 +2343,7 @@ func ToolCallDetail(tc agent.ToolExecutionRecord, complete bool) templ.Component
 			var templ_7745c5c3_Var138 string
 			templ_7745c5c3_Var138, templ_7745c5c3_Err = templ.JoinStringErrs(FormatJSON(tc.Arguments))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1377, Col: 135}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1396, Col: 135}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var138))
 			if templ_7745c5c3_Err != nil {
@@ -2362,7 +2362,7 @@ func ToolCallDetail(tc agent.ToolExecutionRecord, complete bool) templ.Component
 			var templ_7745c5c3_Var139 string
 			templ_7745c5c3_Var139, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Execution Output / Result:", "خروجی و نتیجه اجرا:"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1382, Col: 153}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1401, Col: 153}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var139))
 			if templ_7745c5c3_Err != nil {
@@ -2375,7 +2375,7 @@ func ToolCallDetail(tc agent.ToolExecutionRecord, complete bool) templ.Component
 			var templ_7745c5c3_Var140 string
 			templ_7745c5c3_Var140, templ_7745c5c3_Err = templ.JoinStringErrs(FormatJSON(tc.Result))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1383, Col: 132}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1402, Col: 132}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var140))
 			if templ_7745c5c3_Err != nil {
@@ -2427,7 +2427,7 @@ func ChatUserMessage(content string, files []llm.Attachment) templ.Component {
 			var templ_7745c5c3_Var142 string
 			templ_7745c5c3_Var142, templ_7745c5c3_Err = templ.JoinStringErrs(content)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1393, Col: 54}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1412, Col: 54}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var142))
 			if templ_7745c5c3_Err != nil {
@@ -2455,7 +2455,7 @@ func ChatUserMessage(content string, files []llm.Attachment) templ.Component {
 			var templ_7745c5c3_Var144 string
 			templ_7745c5c3_Var144, templ_7745c5c3_Err = templ.JoinStringErrs(file.Name)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1396, Col: 127}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1415, Col: 127}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var144))
 			if templ_7745c5c3_Err != nil {
@@ -2473,7 +2473,7 @@ func ChatUserMessage(content string, files []llm.Attachment) templ.Component {
 				var templ_7745c5c3_Var145 string
 				templ_7745c5c3_Var145, templ_7745c5c3_Err = templ.JoinStringErrs("/chat/file?preview=1&path=" + url.QueryEscape(file.Path))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1398, Col: 73}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1417, Col: 73}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var145))
 				if templ_7745c5c3_Err != nil {
@@ -2486,7 +2486,7 @@ func ChatUserMessage(content string, files []llm.Attachment) templ.Component {
 				var templ_7745c5c3_Var146 string
 				templ_7745c5c3_Var146, templ_7745c5c3_Err = templ.JoinStringErrs(file.Name)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1398, Col: 91}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1417, Col: 91}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var146))
 				if templ_7745c5c3_Err != nil {
@@ -2504,7 +2504,7 @@ func ChatUserMessage(content string, files []llm.Attachment) templ.Component {
 			var templ_7745c5c3_Var147 string
 			templ_7745c5c3_Var147, templ_7745c5c3_Err = templ.JoinStringErrs(file.Name)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1400, Col: 32}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1419, Col: 32}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var147))
 			if templ_7745c5c3_Err != nil {
@@ -2578,7 +2578,7 @@ func ChatMessageItem(role string, content string, toolCalls []agent.ToolExecutio
 			var templ_7745c5c3_Var149 string
 			templ_7745c5c3_Var149, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Lili", "لیلی (Lili)"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1418, Col: 46}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/chat.templ`, Line: 1437, Col: 46}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var149))
 			if templ_7745c5c3_Err != nil {

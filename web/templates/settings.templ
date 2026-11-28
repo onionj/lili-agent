@@ -43,7 +43,7 @@ templ SettingsPage(st settings.Settings, successMsg string) {
 			</div>
 		}
 
-		<form id="settings-form" method="post" action={ panelURL(ctx,"/settings/save","") } autocomplete="off" hx-post={ string(panelURL(ctx, "/settings/save", "")) } hx-target="body" hx-on::response-error="alert(event.detail.xhr.responseText)">
+		<form id="settings-form" data-panel-form method="post" action={ panelURL(ctx,"/settings/save","") } autocomplete="off">
 			<div class="settings-save-bar"><span class="settings-dirty-note" role="status" hidden>{ T(ctx,"Unsaved changes","تغییرات ذخیره نشده") }</span>
 				<button type="submit" class="btn btn-primary" style="padding: 0.7rem 2rem; font-size: 0.95rem; display: flex; align-items: center; gap: 0.4rem;">
 					@Icon("save")

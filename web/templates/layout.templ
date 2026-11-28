@@ -2,20 +2,30 @@ package templates
 
 templ Layout(title string, activeNav string) {
 	<!DOCTYPE html>
-	<html lang={ GetLang(ctx) } dir={ Dir(ctx) }>
+	<html lang={ GetLang(ctx) } dir={ Dir(ctx) } data-theme="whiteboard-dark">
 		<head>
 			<meta charset="UTF-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+			<meta name="color-scheme" content="dark"/>
 			<title>{ title } - Lili Agent</title>
+			<style>
+				:root { color-scheme: dark; background-color: #0d131f; }
+				:root[data-theme="whiteboard-light"] { color-scheme: light; background-color: #f8fafc; }
+			</style>
+			<script>
+				try {
+					const saved = localStorage.getItem('lili_theme');
+					if (saved === 'whiteboard-light') {
+						document.documentElement.setAttribute('data-theme', saved);
+					}
+				} catch {}
+			</script>
 			<link rel="icon" type="image/svg+xml" href="/static/favicon.svg"/>
 			<link rel="stylesheet" href="/static/css/app.css"/>
-			<script src="/static/js/htmx.min.js"></script>
-			<script src="/static/js/sse.js"></script>
+			<script defer src="/static/js/htmx.min.js"></script>
+			<script defer src="/static/js/sse.js"></script>
+			<script defer src="/static/js/panel-navigation.js"></script>
 			<script>
-				(function() {
-					const saved = localStorage.getItem('lili_theme') || 'whiteboard-dark';
-					document.documentElement.setAttribute('data-theme', saved);
-				})();
 				function toggleWhiteboardTheme() {
 					const current = document.documentElement.getAttribute('data-theme') || 'whiteboard-dark';
 					const next = current === 'whiteboard-light' ? 'whiteboard-dark' : 'whiteboard-light';
@@ -42,7 +52,7 @@ templ Layout(title string, activeNav string) {
 					const isCollapsed = sidebar.classList.toggle('collapsed');
 					localStorage.setItem('lili_sidebar_collapsed', isCollapsed ? 'true' : 'false');
 				}
-				document.addEventListener('DOMContentLoaded', function() {
+				function updatePanelChrome() {
 					const current = document.documentElement.getAttribute('data-theme') || 'whiteboard-dark';
 					updateThemeButton(current);
 					if (window.matchMedia('(max-width: 680px)').matches) {
@@ -52,10 +62,15 @@ templ Layout(title string, activeNav string) {
 						const sb = document.getElementById('main-sidebar');
 						if (sb) sb.classList.add('collapsed');
 					}
-				});
+				}
+				document.addEventListener('DOMContentLoaded', updatePanelChrome);
 			</script>
 		</head>
-		<body class={ templ.KV("panel-shell", activeNav != "chat") }>
+		<body class={ templ.KV("panel-shell", activeNav != "chat") } data-lili-panel>
+			<div id="panel-navigation-status" role="status" aria-live="polite"
+				data-loading={ T(ctx, "Loading…", "در حال بارگذاری…") }
+				data-error={ T(ctx, "Could not open the page. Try again.", "صفحه باز نشد. دوباره تلاش کنید.") }
+			></div>
 			if activeNav != "chat" {
 				<!-- Navigation Sidebar for Settings/Tools pages -->
 				<aside class="sidebar" id="main-sidebar">
@@ -70,7 +85,7 @@ templ Layout(title string, activeNav string) {
 					</div>
 					<ul class="nav-list" aria-label={ T(ctx, "Control panel sections", "بخش‌های پنل") }>
 						<li class={ templ.KV("active", activeNav == "prompt"), "nav-item" }>
-							<a href={ panelURL(ctx, "/prompt", "") } title={ T(ctx, "Prompt", "پرامپت") }
+							<a data-panel-link href={ panelURL(ctx, "/prompt", "") } title={ T(ctx, "Prompt", "پرامپت") }
 								if activeNav == "prompt" {
 									aria-current="page"
 								}
@@ -80,7 +95,7 @@ templ Layout(title string, activeNav string) {
 							</a>
 						</li>
 						<li class={ templ.KV("active", activeNav == "tools"), "nav-item" }>
-							<a href={ panelURL(ctx, "/tools", "") } title={ T(ctx, "Tools", "ابزارها") }
+							<a data-panel-link href={ panelURL(ctx, "/tools", "") } title={ T(ctx, "Tools", "ابزارها") }
 								if activeNav == "tools" {
 									aria-current="page"
 								}
@@ -90,7 +105,7 @@ templ Layout(title string, activeNav string) {
 							</a>
 						</li>
 						<li class={ templ.KV("active", activeNav == "memories"), "nav-item" }>
-							<a href={ panelURL(ctx, "/memories", "") } title={ T(ctx, "Memory", "حافظه") }
+							<a data-panel-link href={ panelURL(ctx, "/memories", "") } title={ T(ctx, "Memory", "حافظه") }
 								if activeNav == "memories" {
 									aria-current="page"
 								}
@@ -100,7 +115,7 @@ templ Layout(title string, activeNav string) {
 							</a>
 						</li>
 						<li class={ templ.KV("active", activeNav == "schedules"), "nav-item" }>
-							<a href={ panelURL(ctx, "/schedules", "") } title={ T(ctx, "Schedules", "زمان‌بندی") }
+							<a data-panel-link href={ panelURL(ctx, "/schedules", "") } title={ T(ctx, "Schedules", "زمان‌بندی") }
 								if activeNav == "schedules" {
 									aria-current="page"
 								}
@@ -110,7 +125,7 @@ templ Layout(title string, activeNav string) {
 							</a>
 						</li>
 						<li class={ templ.KV("active", activeNav == "tokens"), "nav-item" }>
-							<a href={ panelURL(ctx, "/tokens", "") } title={ T(ctx, "Token usage", "مصرف توکن") }
+							<a data-panel-link href={ panelURL(ctx, "/tokens", "") } title={ T(ctx, "Token usage", "مصرف توکن") }
 								if activeNav == "tokens" {
 									aria-current="page"
 								}
@@ -120,7 +135,7 @@ templ Layout(title string, activeNav string) {
 							</a>
 						</li>
 						<li class={ templ.KV("active", activeNav == "backup"), "nav-item" }>
-							<a href={ panelURL(ctx, "/backup", "") } title={ T(ctx, "Backups", "پشتیبان‌گیری") }
+							<a data-panel-link href={ panelURL(ctx, "/backup", "") } title={ T(ctx, "Backups", "پشتیبان‌گیری") }
 								if activeNav == "backup" {
 									aria-current="page"
 								}
@@ -130,7 +145,7 @@ templ Layout(title string, activeNav string) {
 							</a>
 						</li>
 						<li class={ templ.KV("active", activeNav == "settings"), "nav-item" }>
-							<a href={ panelURL(ctx, "/settings", "") } title={ T(ctx, "Settings", "تنظیمات") }
+							<a data-panel-link href={ panelURL(ctx, "/settings", "") } title={ T(ctx, "Settings", "تنظیمات") }
 								if activeNav == "settings" {
 									aria-current="page"
 								}
@@ -150,7 +165,7 @@ templ Layout(title string, activeNav string) {
 				if activeNav != "chat" {
 					<header class="top-bar">
 						<div class="panel-heading">
-							<a href={ panelChatURL(ctx) } class="panel-chat-link">
+							<a data-panel-link href={ panelChatURL(ctx) } class="panel-chat-link">
 								@Icon("arrow-left", "svg-icon-sm")
 								<span>{ T(ctx, "Back to chat", "بازگشت به چت") }</span>
 							</a>
@@ -160,12 +175,14 @@ templ Layout(title string, activeNav string) {
 							<!-- Language Switcher Pill -->
 							<div style="display: flex; background: var(--bg-tertiary); border-radius: 9999px; padding: 2px;">
 								<a
+									data-panel-link
 									href={ panelURL(ctx, "", "en") }
 									style={ templ.KV("background: var(--accent); color: #fff;", !IsRTL(ctx)), "font-size: 0.72rem; padding: 0.2rem 0.55rem; border-radius: 9999px; text-decoration: none; color: var(--text-muted);" }
 								>
 									EN
 								</a>
 								<a
+									data-panel-link
 									href={ panelURL(ctx, "", "fa") }
 									style={ templ.KV("background: var(--accent); color: #fff;", IsRTL(ctx)), "font-size: 0.72rem; padding: 0.2rem 0.55rem; border-radius: 9999px; text-decoration: none; color: var(--text-muted);" }
 								>

@@ -137,6 +137,21 @@ body {
   overflow: hidden;
 }
 
+#panel-navigation-status:not(:empty) {
+  position: fixed;
+  inset-block-start: .5rem;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 100;
+  padding: .35rem .7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: .85rem;
+  pointer-events: none;
+}
+
 /* Sidebar */
 .sidebar {
   width: 260px;

@@ -34,6 +34,7 @@ templ ChatSessionRows(sessionID string, sessions []agent.SessionSummary) {
 	for _, s := range sessions {
 		<div class="chat-session-row" data-session-row={ s.ID } data-telegram={ fmt.Sprint(strings.HasPrefix(s.ID, "tg:")) } data-active={ fmt.Sprint(s.ID == sessionID) }>
 			<a
+				data-panel-link
 				href={ templ.SafeURL("/chat?session_id=" + url.QueryEscape(s.ID)) }
 				class={ templ.KV("active", s.ID == sessionID), "chat-session-item" }
 				data-session-key={ s.ID }
@@ -64,7 +65,7 @@ templ ChatSessionRows(sessionID string, sessions []agent.SessionSummary) {
 					@Icon("pin", "svg-icon-sm")
 				</button>
 				if s.ID != "web-default" && !strings.HasPrefix(s.ID, "tg:") {
-					<form action="/chat/session/delete" method="POST" data-confirm={ T(ctx, "Delete this conversation?", "این گفتگو حذف شود؟") } onsubmit="return confirm(this.dataset.confirm)">
+					<form data-panel-form action="/chat/session/delete" method="POST" data-confirm={ T(ctx, "Delete this conversation?", "این گفتگو حذف شود؟") } onsubmit="return confirm(this.dataset.confirm)">
 						<input type="hidden" name="session_id" value={ s.ID }/>
 						<button type="submit" class="chat-session-icon chat-session-delete" title={ T(ctx, "Delete conversation", "حذف گفتگو") } aria-label={ T(ctx, "Delete conversation", "حذف گفتگو") }>
 							@Icon("trash", "svg-icon-sm")
@@ -79,7 +80,7 @@ templ ChatSessionRows(sessionID string, sessions []agent.SessionSummary) {
 templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.Message, totalCount int, sidebarRevision string, uploadMiB int, running bool) {
 	@Layout(T(ctx, "AI Chat & Sessions", "چت هوشمند"), "chat") {
 		<div class="chat-window" id="chat-window" data-session-id={ sessionID } data-history-count={ fmt.Sprintf("%d", totalCount) }>
-			<div class="chat-sidebar-scrim" aria-hidden="true" onclick="setChatSidebarOpen(false)"></div>
+			<div class="chat-sidebar-scrim" aria-hidden="true" onclick="LiliChat.setChatSidebarOpen(false)"></div>
 			<div class="chat-sessions-sidebar" id="chat-sessions-sidebar">
 				<div class="chat-sessions-header">
 					<div style="font-weight: 700; font-size: 0.95rem; display: flex; align-items: center; gap: 0.4rem;">
@@ -89,7 +90,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 						</span>
 					</div>
 					<div style="display: flex; align-items: center; gap: 0.35rem;">
-						<form action="/chat/new" method="POST" style="margin: 0;">
+						<form data-panel-form action="/chat/new" method="POST" style="margin: 0;">
 							<button type="submit" class="btn btn-primary" style="font-size: 0.75rem; padding: 0.3rem 0.55rem; display: flex; align-items: center; gap: 0.25rem;" title={ T(ctx, "Create new conversation", "ایجاد گفتگوی جدید") }>
 								@Icon("plus", "svg-icon-sm")
 								<span>{ T(ctx, "New", "جدید") }</span>
@@ -111,7 +112,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 
 				<div class="chat-sidebar-footer">
 					@HeartbeatMount()
-					<a href={ settingsFromChatURL(sessionID) } class="chat-settings-link">
+					<a data-panel-link href={ settingsFromChatURL(sessionID) } class="chat-settings-link">
 						@Icon("settings", "svg-icon-sm")
 						<span>{ T(ctx, "Settings", "تنظیمات") }</span>
 					</a>
@@ -120,12 +121,14 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 					<div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding-top: 0.2rem;">
 						<div style="display: flex; background: var(--bg-primary); border: 1px solid var(--border); border-radius: 9999px; padding: 2px;">
 							<a
+								data-panel-link
 								href={ templ.SafeURL("/chat?session_id=" + url.QueryEscape(sessionID) + "&lang=en") }
 								style={ templ.KV("background: var(--accent); color: #fff;", !IsRTL(ctx)), "font-size: 0.72rem; padding: 0.15rem 0.5rem; border-radius: 9999px; text-decoration: none; color: var(--text-muted);" }
 							>
 								EN
 							</a>
 							<a
+								data-panel-link
 								href={ templ.SafeURL("/chat?session_id=" + url.QueryEscape(sessionID) + "&lang=fa") }
 								style={ templ.KV("background: var(--accent); color: #fff;", IsRTL(ctx)), "font-size: 0.72rem; padding: 0.15rem 0.5rem; border-radius: 9999px; text-decoration: none; color: var(--text-muted);" }
 							>
@@ -155,7 +158,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 							type="button"
 							id="chat-sidebar-toggle"
 							class="chat-sidebar-toggle"
-							onclick="toggleChatSessionsSidebar()"
+							onclick="LiliChat.toggleChatSessionsSidebar()"
 							aria-controls="chat-sessions-sidebar"
 							aria-expanded="true"
 							aria-label={ T(ctx, "Conversations", "گفتگوها") }
@@ -218,63 +221,63 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 								<span style="font-size: 0.72rem; color: var(--text-muted); font-family: monospace;">ESC { T(ctx, "to close", "بستن") }</span>
 							</div>
 							<div class="slash-popup-list" id="slash-popup-list">
-								<button type="button" class="slash-item" data-cmd="/help" onclick="selectSlashCommand('/help')">
+								<button type="button" class="slash-item" data-cmd="/help" onclick="LiliChat.selectSlashCommand('/help')">
 									<div class="slash-item-left">
 										<span class="slash-cmd-icon">👋</span>
 										<span class="slash-cmd-tag">/help</span>
 										<span class="slash-cmd-desc">{ T(ctx, "System overview & capabilities", "راهنمای سیستم و قابلیت‌ها") }</span>
 									</div>
 								</button>
-								<button type="button" class="slash-item" data-cmd="/clear" onclick="selectSlashCommand('/clear')">
+								<button type="button" class="slash-item" data-cmd="/clear" onclick="LiliChat.selectSlashCommand('/clear')">
 									<div class="slash-item-left">
 										<span class="slash-cmd-icon">🧹</span>
 										<span class="slash-cmd-tag">/clear</span>
 										<span class="slash-cmd-desc">{ T(ctx, "Clear this session's history", "پاکسازی کامل تاریخچه این سشن") }</span>
 									</div>
 								</button>
-								<button type="button" class="slash-item" data-cmd="/compact" onclick="selectSlashCommand('/compact')">
+								<button type="button" class="slash-item" data-cmd="/compact" onclick="LiliChat.selectSlashCommand('/compact')">
 									<div class="slash-item-left">
 										<span class="slash-cmd-icon">🗜️</span>
 										<span class="slash-cmd-tag">/compact</span>
 										<span class="slash-cmd-desc">{ T(ctx, "Intelligently summarize & compress chat history", "فشرده‌سازی هوشمند تاریخچه چت") }</span>
 									</div>
 								</button>
-								<button type="button" class="slash-item" data-cmd="/learn" onclick="selectSlashCommand('/learn ')">
+								<button type="button" class="slash-item" data-cmd="/learn" onclick="LiliChat.selectSlashCommand('/learn ')">
 									<div class="slash-item-left">
 										<span class="slash-cmd-icon">🧠</span>
 										<span class="slash-cmd-tag">/learn</span>
 										<span class="slash-cmd-desc">{ T(ctx, "Extract preferences & auto-update memory", "استخراج خودکار ترجیحات و یادگیری فعال") }</span>
 									</div>
 								</button>
-								<button type="button" class="slash-item" data-cmd="/memory" onclick="selectSlashCommand('/memory')">
+								<button type="button" class="slash-item" data-cmd="/memory" onclick="LiliChat.selectSlashCommand('/memory')">
 									<div class="slash-item-left">
 										<span class="slash-cmd-icon">📑</span>
 										<span class="slash-cmd-tag">/memory</span>
 										<span class="slash-cmd-desc">{ T(ctx, "View long-term stored facts", "مشاهده فکت‌های ثبت‌شده در حافظه پایدار") }</span>
 									</div>
 								</button>
-								<button type="button" class="slash-item" data-cmd="/remember" onclick="selectSlashCommand('/remember ')">
+								<button type="button" class="slash-item" data-cmd="/remember" onclick="LiliChat.selectSlashCommand('/remember ')">
 									<div class="slash-item-left">
 										<span class="slash-cmd-icon">✍️</span>
 										<span class="slash-cmd-tag">/remember</span>
 										<span class="slash-cmd-desc">{ T(ctx, "Save a new persistent fact to memory", "ثبت یک فکت جدید در حافظه پایدار") }</span>
 									</div>
 								</button>
-								<button type="button" class="slash-item" data-cmd="/status" onclick="selectSlashCommand('/status')">
+								<button type="button" class="slash-item" data-cmd="/status" onclick="LiliChat.selectSlashCommand('/status')">
 									<div class="slash-item-left">
 										<span class="slash-cmd-icon">📊</span>
 										<span class="slash-cmd-tag">/status</span>
 										<span class="slash-cmd-desc">{ T(ctx, "Session history stats & estimated tokens", "وضعیت سشن، پیام‌ها و توکن‌های تخمینی") }</span>
 									</div>
 								</button>
-								<button type="button" class="slash-item" data-cmd="/prompt" onclick="selectSlashCommand('/prompt')">
+								<button type="button" class="slash-item" data-cmd="/prompt" onclick="LiliChat.selectSlashCommand('/prompt')">
 									<div class="slash-item-left">
 										<span class="slash-cmd-icon">🔍</span>
 										<span class="slash-cmd-tag">/prompt</span>
 										<span class="slash-cmd-desc">{ T(ctx, "Inspect prompt breakdown & cache efficiency", "بررسی پرامپت، تفکیک بخش‌ها و کش") }</span>
 									</div>
 								</button>
-								<button type="button" class="slash-item" data-cmd="/rename" onclick="selectSlashCommand('/rename')">
+								<button type="button" class="slash-item" data-cmd="/rename" onclick="LiliChat.selectSlashCommand('/rename')">
 									<div class="slash-item-left">
 										<span class="slash-cmd-icon">✨</span>
 										<span class="slash-cmd-tag">/rename</span>
@@ -289,14 +292,14 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 						<form
 							id="chat-form"
 							class="claude-input-card"
-							onsubmit="handleChatSubmit(event)"
+							onsubmit="LiliChat.handleChatSubmit(event)"
 						>
 							<input type="hidden" name="session_id" value={ sessionID }/>
 							<button
 								type="button"
 								class="slash-trigger-btn"
 								id="slash-trigger-btn"
-								onclick="toggleSlashMenu(event)"
+								onclick="LiliChat.toggleSlashMenu(event)"
 								title={ T(ctx, "Slash Commands (/)", "دستورات (/)") }
 							>
 								/
@@ -309,7 +312,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 									<path d="m8 16 8.5-8.5a2 2 0 0 0-2.8-2.8l-9 9a4 4 0 0 0 5.7 5.7l9.1-9.1"/>
 								</svg>
 							</button>
-							<button type="button" class="chat-media-button" id="chat-record-voice" onclick="toggleChatRecording()"
+							<button type="button" class="chat-media-button" id="chat-record-voice" onclick="LiliChat.toggleChatRecording()"
 								title={ T(ctx, "Record voice", "ضبط ویس") }
 								aria-label={ T(ctx, "Record voice", "ضبط ویس") } aria-pressed="false" hidden>
 								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
@@ -324,14 +327,14 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 								class="claude-textarea"
 								placeholder={ T(ctx, "Message Lili or type / for commands (Shift+Enter for newline, Enter to send)...", "پیام خود را بنویسید یا با / دستورات را انتخاب کنید...") }
 								rows="1"
-								onkeydown="handleKeyDown(event)"
-								oninput="autoResize(this); handleMessageInput(this);"
+								onkeydown="LiliChat.handleKeyDown(event)"
+								oninput="LiliChat.autoResize(this); LiliChat.handleMessageInput(this);"
 							></textarea>
 							<button
 								type="button"
 								class="claude-stop-btn"
 								id="stop-btn"
-								onclick="stopExecution()"
+								onclick="LiliChat.stopExecution()"
 								style="display: none;"
 								title={ T(ctx, "Stop Execution", "توقف پردازش") }
 							>
@@ -352,6 +355,15 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 		</div>
 
 		<script>
+			(() => {
+			const lifetime = new AbortController();
+			const { signal } = lifetime;
+			window.LiliChat = {
+				setChatSidebarOpen, toggleChatSessionsSidebar, selectSlashCommand, handleChatSubmit,
+				toggleSlashMenu, toggleChatRecording, handleKeyDown, autoResize, handleMessageInput,
+				stopExecution, setPrompt, downloadWhiteboardSVG, toggleWhiteboardZoom, prevSlide, nextSlide,
+			};
+
 			function toggleSlashMenu(e) {
 				if (e) e.stopPropagation();
 				const menu = document.getElementById('slash-commands-popup');
@@ -442,7 +454,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 						closeSlashMenu();
 					}
 				}
-			});
+			}, { signal });
 
 			function autoResize(el) {
 				el.style.height = 'auto';
@@ -568,6 +580,10 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 				let stream;
 				try {
 					stream = await navigator.mediaDevices.getUserMedia({audio: true});
+					if (signal.aborted) {
+						stream.getTracks().forEach(track => track.stop());
+						return;
+					}
 					const mimeType = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus']
 						.find(type => MediaRecorder.isTypeSupported(type));
 					recorder = mimeType ? new MediaRecorder(stream, {mimeType}) : new MediaRecorder(stream);
@@ -591,7 +607,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 						recordButton.setAttribute('aria-pressed', 'false');
 						recordButton.setAttribute('aria-label', label);
 						recordButton.title = label;
-						if (!chunks.length) return;
+						if (signal.aborted || !chunks.length) return;
 						const type = activeRecorder.mimeType;
 						const ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';
 						addChatFiles([new File(chunks, 'voice.' + ext, {type})]);
@@ -677,10 +693,10 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 				for (const file of files) formData.append('attachments', file);
 
 				const request = resume
-                    ? fetch('/chat/live?session_id=' + encodeURIComponent(sessionId), {cache: 'no-store'})
+                    ? fetch('/chat/live?session_id=' + encodeURIComponent(sessionId), {cache: 'no-store', signal})
                     : fetch('/chat/send?stream=1', {
 					method: 'POST',
-					body: formData
+						body: formData, signal
 				});
 				request.then(async function(response) {
                     if (response.status === 204) { finalize(); return; }
@@ -888,7 +904,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 					updateUnread(false);
 				}
 				if (evt.key?.startsWith('lili.seen-reply.')) updateUnread(false);
-			});
+			}, { signal });
 
 			const rename = document.getElementById('chat-rename');
 			const renameField = document.getElementById('chat-session-title-input');
@@ -912,7 +928,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 			});
 			document.addEventListener('click', function(evt) {
 				if (rename.open && !rename.contains(evt.target)) rename.open = false;
-			});
+			}, { signal });
 			rename.addEventListener('htmx:afterRequest', function(evt) {
 				if (evt.detail.successful) {
 					rename.open = false;
@@ -926,13 +942,13 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 			});
 
 			function syncNewMessages() {
-				if (syncInProgress) return;
+				if (signal.aborted || syncInProgress) return;
 				const sessionId = getSessionId();
 				if (!sessionId) return;
 				const revision = chatRevision;
 				const requestedSidebarRevision = sidebarRevision;
 				syncInProgress = true;
-				fetch('/chat/sync?session_id=' + encodeURIComponent(sessionId) + '&after_count=' + currentHistoryCount + '&sidebar=' + encodeURIComponent(requestedSidebarRevision))
+				fetch('/chat/sync?session_id=' + encodeURIComponent(sessionId) + '&after_count=' + currentHistoryCount + '&sidebar=' + encodeURIComponent(requestedSidebarRevision), {signal})
 					.then(function(r) { return r.json(); })
 					.then(function(data) {
 						if (revision !== chatRevision || !Number.isInteger(data.total_count)) return;
@@ -963,7 +979,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 				const revision = chatRevision;
 				function stop(attempt) {
 					if (chatRevision !== revision) return;
-					fetch('/chat/stop', {method: 'POST', body: params})
+					fetch('/chat/stop', {method: 'POST', body: params, signal})
 						.then(function(resp) { return resp.json(); })
 						.then(function(data) {
 							if (!data.stopped && isStreamingActive && attempt < 4) {
@@ -991,8 +1007,15 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 			updateTurnControls();
 			document.addEventListener('visibilitychange', function() {
 				if (!document.hidden) syncNewMessages();
-			});
-			setInterval(syncNewMessages, 2500);
+			}, { signal });
+			const syncTimer = setInterval(syncNewMessages, 2500);
+			document.body.addEventListener('lili:before-panel-swap', function() {
+				chatRevision++;
+				clearInterval(syncTimer);
+				lifetime.abort();
+				if (recorder?.state === 'recording') recorder.stop();
+				delete window.LiliChat;
+			}, { once: true });
 			syncNewMessages();
 
 			function setPrompt(text) {
@@ -1006,6 +1029,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 
 			// Scroll chat strictly when needed, never interrupt user reading history
 			function scrollChatToBottom(force) {
+				if (signal.aborted) return;
 				const chatMessages = document.getElementById('chat-messages');
 				if (!chatMessages) return;
 				const isNearBottom = (chatMessages.scrollHeight - chatMessages.clientHeight - chatMessages.scrollTop) <= 180;
@@ -1016,12 +1040,6 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 			}
 
 			// Multi-stage scroll to bottom on load (ensuring fonts, cards & SVGs have rendered)
-			window.addEventListener('DOMContentLoaded', function() {
-				scrollChatToBottom(true);
-				setTimeout(function() { scrollChatToBottom(true); }, 60);
-				setTimeout(function() { scrollChatToBottom(true); }, 250);
-				setTimeout(function() { scrollChatToBottom(true); }, 600);
-			});
 			scrollChatToBottom(true);
 			setTimeout(function() { scrollChatToBottom(true); }, 60);
 			setTimeout(function() { scrollChatToBottom(true); }, 250);
@@ -1032,7 +1050,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 				if (evt.detail.target && (evt.detail.target.id === 'new-messages' || evt.detail.target.id === 'chat-messages')) {
 					scrollChatToBottom(true);
 				}
-			});
+			}, { signal });
 
 			function nextSlide(wbId, total) {
 				let activeIdx = 0;
@@ -1090,12 +1108,12 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 				setChatSidebarOpen(!compactChat.matches && localStorage.getItem('lili_sessions_collapsed') !== 'true');
 			}
 			initChatSidebar();
-			compactChat.addEventListener('change', initChatSidebar);
+			compactChat.addEventListener('change', initChatSidebar, { signal });
 			document.addEventListener('keydown', function(evt) {
 				if (evt.key === 'Escape' && compactChat.matches && !chatSidebar.classList.contains('collapsed')) {
 					setChatSidebarOpen(false);
 				}
-			});
+			}, { signal });
 
 			async function downloadWhiteboardSVG(wbId) {
 				const image = document.querySelector('#svg-container-' + CSS.escape(wbId) + ' img');
@@ -1134,6 +1152,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
                 modal.showModal();
                 close.focus({preventScroll:true});
             }
+			})();
         </script>
 	}
 }
@@ -1147,11 +1166,11 @@ templ ChatTranscript(history []llm.Message, running ...bool) {
 			<h1>{ T(ctx, "Hi, I’m Lili.", "سلام، من لیلی‌ام.") }</h1>
 			<p>{ T(ctx, "What are we working on today?", "امروز روی چی کار کنیم؟") }</p>
 			<div class="chat-starters">
-				<button type="button" data-prompt={ T(ctx, "Draw a whiteboard to explain this workflow: ", "این فرایند را روی وایت‌برد توضیح بده: ") } onclick="setPrompt(this.dataset.prompt)">
+				<button type="button" data-prompt={ T(ctx, "Draw a whiteboard to explain this workflow: ", "این فرایند را روی وایت‌برد توضیح بده: ") } onclick="LiliChat.setPrompt(this.dataset.prompt)">
 					@Icon("prompt", "svg-icon-sm")
 					<span>{ T(ctx, "Draw a workflow", "رسم یک فرایند") }</span>
 				</button>
-				<button type="button" data-prompt={ T(ctx, "Search the web and compare these options: ", "در وب جست‌وجو کن و این گزینه‌ها را مقایسه کن: ") } onclick="setPrompt(this.dataset.prompt)">
+				<button type="button" data-prompt={ T(ctx, "Search the web and compare these options: ", "در وب جست‌وجو کن و این گزینه‌ها را مقایسه کن: ") } onclick="LiliChat.setPrompt(this.dataset.prompt)">
 					@Icon("globe", "svg-icon-sm")
 					<span>{ T(ctx, "Compare options", "مقایسهٔ گزینه‌ها") }</span>
 				</button>
@@ -1193,7 +1212,7 @@ templ WhiteboardBlock(wb *WhiteboardDisplayData) {
 						class="btn btn-secondary"
 						style="font-size: 0.72rem; padding: 0.25rem 0.6rem; display: inline-flex; align-items: center; gap: 0.25rem;"
 						data-id={ wb.ID }
-						onclick="downloadWhiteboardSVG(this.getAttribute('data-id'))"
+						onclick="LiliChat.downloadWhiteboardSVG(this.getAttribute('data-id'))"
 						title={ T(ctx, "Download SVG", "دانلود فایل وکتور SVG") }
 					>
 						@Icon("download", "svg-icon-sm")
@@ -1206,7 +1225,7 @@ templ WhiteboardBlock(wb *WhiteboardDisplayData) {
 					id={ "wb-zoom-btn-" + wb.ID }
 					style="font-size: 0.72rem; padding: 0.25rem 0.6rem; display: inline-flex; align-items: center; gap: 0.25rem;"
 					data-id={ wb.ID }
-					onclick="toggleWhiteboardZoom(this.getAttribute('data-id'))"
+					onclick="LiliChat.toggleWhiteboardZoom(this.getAttribute('data-id'))"
 					title={ T(ctx, "Toggle Zoom", "بزرگنمایی") }
 				>
 					@Icon("prompt", "svg-icon-sm")
@@ -1253,7 +1272,7 @@ templ WhiteboardBlock(wb *WhiteboardDisplayData) {
 						style="font-size: 0.75rem; padding: 0.25rem 0.65rem;"
 						data-id={ wb.ID }
 						data-total={ fmt.Sprintf("%d", len(wb.Slides)) }
-						onclick="prevSlide(this.getAttribute('data-id'), parseInt(this.getAttribute('data-total')))"
+						onclick="LiliChat.prevSlide(this.getAttribute('data-id'), parseInt(this.getAttribute('data-total')))"
 					>
 						◀ { T(ctx, "Previous", "قبلی") }
 					</button>
@@ -1266,14 +1285,14 @@ templ WhiteboardBlock(wb *WhiteboardDisplayData) {
 						style="font-size: 0.75rem; padding: 0.25rem 0.65rem;"
 						data-id={ wb.ID }
 						data-total={ fmt.Sprintf("%d", len(wb.Slides)) }
-						onclick="nextSlide(this.getAttribute('data-id'), parseInt(this.getAttribute('data-total')))"
+						onclick="LiliChat.nextSlide(this.getAttribute('data-id'), parseInt(this.getAttribute('data-total')))"
 					>
 						{ T(ctx, "Next", "بعدی") } ▶
 					</button>
 				</div>
 			</div>
 		} else if wb.SVGContent != "" {
-			<div class="whiteboard-canvas-area" id={ "svg-container-" + wb.ID } style="cursor: zoom-in;" data-id={ wb.ID } onclick="toggleWhiteboardZoom(this.getAttribute('data-id'))" title={ T(ctx, "Click to zoom", "برای بزرگنمایی کلیک کنید") }>
+			<div class="whiteboard-canvas-area" id={ "svg-container-" + wb.ID } style="cursor: zoom-in;" data-id={ wb.ID } onclick="LiliChat.toggleWhiteboardZoom(this.getAttribute('data-id'))" title={ T(ctx, "Click to zoom", "برای بزرگنمایی کلیک کنید") }>
 				<img src={ "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(wb.SVGContent)) } alt={ wb.Title } style="display: block; width: 100%; height: auto;" />
 			</div>
 		}
