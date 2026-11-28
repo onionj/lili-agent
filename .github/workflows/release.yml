@@ -137,7 +137,8 @@ jobs:
           trap 'docker compose down -v' EXIT
           docker compose config --quiet
           docker compose up --build -d
-          if ! curl -fsS --retry 15 --retry-connrefused http://127.0.0.1:18085/login >/dev/null; then
+          if ! curl -fsS --retry 30 --retry-all-errors --retry-delay 1 \
+            --retry-max-time 30 --max-time 2 http://127.0.0.1:18085/login >/dev/null; then
             docker compose logs lili
             exit 1
           fi
