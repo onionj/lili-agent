@@ -4,10 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
+	"github.com/onionj/lili-agent/internal/middleware"
 	"github.com/onionj/lili-agent/internal/types"
+	"github.com/onionj/lili-agent/pkg/ratelimit"
 	"github.com/onionj/lili-agent/test/testutil"
 
 	"github.com/stretchr/testify/assert"
@@ -63,23 +67,28 @@ func TestAuthErrorEnvelopes(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusForbidden, code, "an inactive user must not get a session")
 	})
+}
 
-	t.Run("RateLimitedWithEnvelope", func(t *testing.T) {
-		found := false
-		for i := 0; i < 200 && !found; i++ {
-			resp, err := client.Get(ts.URL + "/api/v1/captcha")
-			require.NoError(t, err)
-			if resp.StatusCode == http.StatusTooManyRequests {
-				var envelope types.APIResponse[any]
-				require.NoError(t, json.NewDecoder(resp.Body).Decode(&envelope))
-				assert.Equal(t, int(types.CodeTooManyRequests), envelope.Code)
-				assert.NotEmpty(t, envelope.Msg)
-				found = true
-			}
-			resp.Body.Close()
-		}
-		assert.True(t, found, "rate limit should trigger with rapid requests")
-
-		time.Sleep(1100 * time.Millisecond)
+func TestRateLimitedWithEnvelope(t *testing.T) {
+	cache := testutil.SetupTestCache()
+	defer cache.Close()
+	router := gin.New()
+	router.Use(middleware.SetupRateLimit(testutil.NewTestLogger(), cache, "", map[string][]ratelimit.Limit{
+		"GET:/limited": {{Count: 1, Period: time.Minute, KeyPrefix: "test"}},
+	}))
+	router.GET("/limited", func(c *gin.Context) {
+		c.Status(http.StatusNoContent)
 	})
+
+	allowed := httptest.NewRecorder()
+	router.ServeHTTP(allowed, httptest.NewRequest(http.MethodGet, "/limited", nil))
+	require.Equal(t, http.StatusNoContent, allowed.Code)
+
+	blocked := httptest.NewRecorder()
+	router.ServeHTTP(blocked, httptest.NewRequest(http.MethodGet, "/limited", nil))
+	require.Equal(t, http.StatusTooManyRequests, blocked.Code)
+	var envelope types.APIResponse[any]
+	require.NoError(t, json.NewDecoder(blocked.Body).Decode(&envelope))
+	assert.Equal(t, int(types.CodeTooManyRequests), envelope.Code)
+	assert.NotEmpty(t, envelope.Msg)
 }

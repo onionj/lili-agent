@@ -39,15 +39,38 @@ curl -fL https://github.com/onionj/lili-agent/releases/latest/download/install.s
 
 For a named instance, add `--instance NAME` to the `sudo bash` command.
 
-## Docker Compose
+## Install with Docker
 
-From a checkout, copy `.env.example` to `.env` and run `chmod 600 .env`. Before the first start, set a unique `INITIAL_ADMIN_PASS` (generate one with `openssl rand -hex 16`), a separate `JWT_SECRET` (use `openssl rand -hex 32`), and your model settings. Then run:
+On a server with Docker, replace `vX.Y.Z` with a published image tag and download its configuration template into a new directory.
+
+```sh
+LILI_VERSION=vX.Y.Z
+mkdir lili && cd lili &&
+  curl -fL "https://raw.githubusercontent.com/onionj/lili-agent/${LILI_VERSION}/.env.example" -o .env &&
+  chmod 600 .env
+```
+
+Set `INITIAL_ADMIN_PASS` in `.env` (generate one with `openssl rand -hex 16`), set a separate `JWT_SECRET` (use `openssl rand -hex 32`), and enter your model settings. Run the published image with the tag for the version you want.
+
+```sh
+docker run -d --name lili --restart unless-stopped --init \
+  --security-opt no-new-privileges:true --env-file .env \
+  -e SERVER_ADDRESS=0.0.0.0:8085 -e LILI_DATA_DIR=/data \
+  -p 127.0.0.1:8085:8085 -v lili-data:/data \
+  "ghcr.io/onionj/lili-agent:${LILI_VERSION}"
+```
+
+Open [the local panel](http://127.0.0.1:8085) and sign in as `admin` with the password you set. The named volume `lili-data` holds your data. For public HTTPS, put a reverse proxy in front of the container.
+
+### Build with Docker Compose
+
+From a checkout, copy `.env.example` to `.env`, run `chmod 600 .env`, and set the same credentials and model settings. Then run:
 
 ```sh
 docker compose up -d --build
 ```
 
-Open [the local panel](http://127.0.0.1:8085). Compose keeps data in the `lili-data` volume. To publish on other interfaces or change the host port, set `LILI_BIND_ADDRESS` and `LILI_PORT` in `.env`. For public HTTPS, you can put a reverse proxy in front of the container.
+With Compose, set `LILI_BIND_ADDRESS` and `LILI_PORT` in `.env` to change the host bind address or port.
 
 ## Local development
 
