@@ -5,7 +5,8 @@ set -euo pipefail
 binary=$(realpath -e -- "$1")
 scripts_dir=$(cd -- "$(dirname -- "$0")/../../scripts" && pwd)
 installer="$scripts_dir/install.sh"
-root=$(mktemp -d /opt/lili-smoke-XXXXXXXX)
+# GitHub-hosted runners can have a group-writable /opt.
+root=$(mktemp -d /var/lib/lili-smoke-XXXXXXXX)
 chmod 0755 "$root"
 suffix=${root##*-}
 suffix=${suffix,,}
