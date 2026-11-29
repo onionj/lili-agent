@@ -4,100 +4,165 @@ import "github.com/onionj/lili-agent/internal/types"
 
 templ LoginPage(errorMsg string, initialUser string, challenge *types.CaptchaResponse, unavailable bool) {
 	<!DOCTYPE html>
-	<html lang={ GetLang(ctx) } dir={ Dir(ctx) }>
+	<html lang={ GetLang(ctx) } dir={ Dir(ctx) } data-theme="whiteboard-dark">
 		<head>
 			<meta charset="UTF-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 			<title>{ T(ctx, "Sign In", "ورود به سیستم") } - Lili Agent</title>
 			<link rel="icon" type="image/svg+xml" href="/static/favicon.svg"/>
 			<style>
-				:root { color-scheme: dark; }
+				@font-face {
+					font-family: Outfit;
+					src: url("/static/fonts/outfit-latin.woff2") format("woff2");
+					font-weight: 400 700;
+					font-display: swap;
+				}
+				:root {
+					color-scheme: dark;
+					--canvas: #101c20;
+					--surface: #19292e;
+					--text: #edf6f5;
+					--line: #344b51;
+					--action: #a3ddd1;
+					--action-ink: #102e2a;
+					--error: #ff9b9b;
+					--display: Outfit, system-ui, sans-serif;
+					background: var(--canvas);
+				}
+				:root[data-theme="whiteboard-light"] {
+					color-scheme: light;
+					--canvas: #eef5f7;
+					--surface: #fbfdfe;
+					--text: #152a31;
+					--line: #bfd4da;
+					--action: #0f5257;
+					--action-ink: #ffffff;
+					--error: #9d3237;
+				}
+				[lang="fa"] { --display: system-ui, sans-serif; }
 				*, *::before, *::after { box-sizing: border-box; }
 				body {
 					display: grid;
 					place-items: center;
-					min-height: 100vh;
+					min-height: 100dvh;
 					margin: 0;
-					padding: 1rem;
-					color: #f8fafc;
-					background: radial-gradient(circle at 50% 20%, #1e1b4b 0%, #0f172a 70%);
+					padding: clamp(.85rem, 4vw, 3rem);
+					color: var(--text);
 					font: 1rem/1.5 system-ui, sans-serif;
 				}
-				.login-box {
-					width: min(100%, 420px);
-					padding: clamp(1.25rem, 5vw, 2rem);
-					border: 1px solid #334155;
-					border-radius: 1rem;
-					background: #1e293b;
-					box-shadow: 0 20px 40px #0006;
+				.login-shell {
+					display: grid;
+					grid-template-columns: .93fr 1fr;
+					width: min(100%, 53rem);
+					border: 1px solid var(--line);
+					border-radius: 1.35rem;
+					background: var(--surface);
+					overflow: hidden;
 				}
-				.login-heading { text-align: center; margin-bottom: 1.5rem; }
+				.login-brand {
+					display: flex;
+					flex-direction: column;
+					justify-content: center;
+					align-items: start;
+					min-block-size: 31rem;
+					padding: clamp(1.35rem, 5vw, 3rem);
+					color: #edf6f5;
+					background: radial-gradient(ellipse at 10% 2%, #70aaab 0%, transparent 52%),
+						linear-gradient(155deg, #205c62 0%, #12353b 75%);
+				}
 				.login-mark {
-					display: inline-grid;
+					display: grid;
 					place-items: center;
-					width: 3.5rem;
-					height: 3.5rem;
-					border: 1px solid #4f46e5;
-					border-radius: 1rem;
-					background: #312e81;
-					color: #c7d2fe;
+					flex: none;
+					inline-size: 3rem;
+					block-size: 3rem;
+					border: 1px solid #c3e9e399;
+					border-radius: .85rem;
+					background: #0f525777;
 				}
-				.login-mark svg { width: 1.75rem; height: 1.75rem; }
-				h1 { margin: .65rem 0 0; font-size: 1.5rem; }
+				.login-mark svg { width: 1.55rem; height: 1.55rem; }
+				.login-identity { display: flex; align-items: center; gap: .85rem; }
+				.login-brand strong { font: 500 clamp(2.8rem, 6vw, 4.25rem)/1.1 var(--display); }
+				.login-brand p { margin: .65rem 0 0; color: #daf2ee; }
+				.login-box { padding: clamp(1.3rem, 5vw, 3rem); align-self: center; }
+				h1 { margin: 0 0 1.35rem; font: 600 clamp(1.65rem, 4vw, 2.1rem)/1.15 var(--display); }
 				.login-error {
 					margin: 0 0 1rem;
 					padding: .65rem .8rem;
-					border: 1px solid #b45356;
-					border-radius: .5rem;
-					background: #452b39;
-					color: #fecaca;
+					border: 1px solid var(--error);
+					border-radius: .55rem;
+					color: var(--error);
 				}
-				form { display: grid; gap: .9rem; }
-				label { display: block; margin-bottom: .35rem; font-size: .875rem; font-weight: 600; }
+				form { display: grid; gap: 1rem; }
+				label { display: block; margin-bottom: .4rem; font-size: .875rem; font-weight: 600; }
 				input, button { font: inherit; }
 				input:not([type="hidden"]), button {
 					width: 100%;
-					min-height: 2.75rem;
-					padding: .5rem .75rem;
-					border-radius: .5rem;
+					min-height: 2.95rem;
+					padding: .55rem .8rem;
+					border-radius: .6rem;
 				}
-				input:not([type="hidden"]) { border: 1px solid #64748b; background: #0f172a; color: #f8fafc; }
-				:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; }
-				.captcha-image { display: block; width: min(100%, 240px); height: auto; margin-bottom: .5rem; border-radius: .5rem; }
-				button { border: 0; background: #6366f1; color: #fff; font-weight: 600; cursor: pointer; }
-				button:hover { background: #4f46e5; }
+				input:not([type="hidden"]) { border: 1px solid var(--line); background: var(--canvas); color: var(--text); }
+				:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
+				.login-captcha { display: grid; gap: .5rem; }
+				.login-captcha label { margin: 0; }
+				.captcha-image { display: block; width: min(100%, 240px); height: auto; justify-self: start; border-radius: .5rem; }
+				button { border: 0; background: var(--action); color: var(--action-ink); font-weight: 700; cursor: pointer; }
+				button:hover { filter: brightness(1.1); }
+				button:active { transform: translateY(1px); }
+				@media (max-width: 690px) {
+					.login-shell { grid-template-columns: minmax(0, 1fr); max-inline-size: 29rem; }
+					.login-brand { min-block-size: 0; padding: 1.15rem 1.25rem; }
+					.login-identity { gap: .6rem; }
+					.login-brand strong { font-size: 2.35rem; }
+					.login-brand p { margin-block-start: .3rem; font-size: .87rem; }
+					.login-mark { inline-size: 2.4rem; block-size: 2.4rem; }
+				}
 			</style>
+			<script>
+				try {
+					if (localStorage.getItem('lili_theme') === 'whiteboard-light') {
+						document.documentElement.dataset.theme = 'whiteboard-light';
+					}
+				} catch {}
+			</script>
 		</head>
 		<body>
-			<main class="login-box">
-				<header class="login-heading">
-					<span class="login-mark" aria-hidden="true">@Icon("robot")</span>
-					<h1>{ T(ctx, "Sign in to Lili", "ورود به لیلی") }</h1>
-				</header>
-				if errorMsg != "" {
-					<p class="login-error" role="alert">{ errorMsg }</p>
-				}
-				if !unavailable {
-					<form action="/login" method="POST">
-						<div>
-							<label for="username">{ T(ctx, "Username", "نام کاربری") }</label>
-							<input id="username" type="text" name="username" value={ initialUser } autocomplete="username" autocapitalize="none" dir="auto" required autofocus/>
-						</div>
-						<div>
-							<label for="password">{ T(ctx, "Password", "رمز عبور") }</label>
-							<input id="password" type="password" name="password" autocomplete="current-password" required/>
-						</div>
-						if challenge != nil {
+			<main class="login-shell">
+				<div class="login-brand">
+					<div class="login-identity">
+						<span class="login-mark" aria-hidden="true">@Icon("robot")</span>
+						<strong>{ T(ctx, "Lili", "لیلی") }</strong>
+					</div>
+					<p>{ T(ctx, "Private AI workspace", "فضای کاری خصوصی هوش مصنوعی") }</p>
+				</div>
+				<section class="login-box">
+					<h1>{ T(ctx, "Sign in", "ورود") }</h1>
+					if errorMsg != "" {
+						<p class="login-error" role="alert">{ errorMsg }</p>
+					}
+					if !unavailable {
+						<form action="/login" method="POST">
 							<div>
-								<label for="captcha-answer">{ T(ctx, "Enter the digits in the image", "عددهای داخل تصویر را وارد کنید") }</label>
-								<img class="captcha-image" src={ challenge.Image } alt={ T(ctx, "Verification code", "کد امنیتی") } width="240" height="80"/>
-								<input type="hidden" name="captcha_id" value={ challenge.ID }/>
-								<input id="captcha-answer" name="captcha_answer" type="text" inputmode="numeric" autocomplete="off" dir="ltr" required/>
+								<label for="username">{ T(ctx, "Username", "نام کاربری") }</label>
+								<input id="username" type="text" name="username" value={ initialUser } autocomplete="username" autocapitalize="none" dir="auto" required autofocus/>
 							</div>
-						}
-						<button type="submit">{ T(ctx, "Sign in", "ورود") }</button>
-					</form>
-				}
+							<div>
+								<label for="password">{ T(ctx, "Password", "رمز عبور") }</label>
+								<input id="password" type="password" name="password" autocomplete="current-password" required/>
+							</div>
+							if challenge != nil {
+									<div class="login-captcha">
+									<label for="captcha-answer">{ T(ctx, "Enter the digits in the image", "عددهای داخل تصویر را وارد کنید") }</label>
+									<img class="captcha-image" src={ challenge.Image } alt={ T(ctx, "Verification code", "کد امنیتی") } width="240" height="80"/>
+									<input type="hidden" name="captcha_id" value={ challenge.ID }/>
+									<input id="captcha-answer" name="captcha_answer" type="text" inputmode="numeric" autocomplete="off" dir="ltr" required/>
+								</div>
+							}
+							<button type="submit">{ T(ctx, "Sign in", "ورود") }</button>
+						</form>
+					}
+				</section>
 			</main>
 		</body>
 	</html>

@@ -57,7 +57,7 @@ func LoginPage(errorMsg string, initialUser string, challenge *types.CaptchaResp
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "\"><head><meta charset=\"UTF-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\"><title>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "\" data-theme=\"whiteboard-dark\"><head><meta charset=\"UTF-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\"><title>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -70,7 +70,7 @@ func LoginPage(errorMsg string, initialUser string, challenge *types.CaptchaResp
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, " - Lili Agent</title><link rel=\"icon\" type=\"image/svg+xml\" href=\"/static/favicon.svg\"><style>\n\t\t\t\t:root { color-scheme: dark; }\n\t\t\t\t*, *::before, *::after { box-sizing: border-box; }\n\t\t\t\tbody {\n\t\t\t\t\tdisplay: grid;\n\t\t\t\t\tplace-items: center;\n\t\t\t\t\tmin-height: 100vh;\n\t\t\t\t\tmargin: 0;\n\t\t\t\t\tpadding: 1rem;\n\t\t\t\t\tcolor: #f8fafc;\n\t\t\t\t\tbackground: radial-gradient(circle at 50% 20%, #1e1b4b 0%, #0f172a 70%);\n\t\t\t\t\tfont: 1rem/1.5 system-ui, sans-serif;\n\t\t\t\t}\n\t\t\t\t.login-box {\n\t\t\t\t\twidth: min(100%, 420px);\n\t\t\t\t\tpadding: clamp(1.25rem, 5vw, 2rem);\n\t\t\t\t\tborder: 1px solid #334155;\n\t\t\t\t\tborder-radius: 1rem;\n\t\t\t\t\tbackground: #1e293b;\n\t\t\t\t\tbox-shadow: 0 20px 40px #0006;\n\t\t\t\t}\n\t\t\t\t.login-heading { text-align: center; margin-bottom: 1.5rem; }\n\t\t\t\t.login-mark {\n\t\t\t\t\tdisplay: inline-grid;\n\t\t\t\t\tplace-items: center;\n\t\t\t\t\twidth: 3.5rem;\n\t\t\t\t\theight: 3.5rem;\n\t\t\t\t\tborder: 1px solid #4f46e5;\n\t\t\t\t\tborder-radius: 1rem;\n\t\t\t\t\tbackground: #312e81;\n\t\t\t\t\tcolor: #c7d2fe;\n\t\t\t\t}\n\t\t\t\t.login-mark svg { width: 1.75rem; height: 1.75rem; }\n\t\t\t\th1 { margin: .65rem 0 0; font-size: 1.5rem; }\n\t\t\t\t.login-error {\n\t\t\t\t\tmargin: 0 0 1rem;\n\t\t\t\t\tpadding: .65rem .8rem;\n\t\t\t\t\tborder: 1px solid #b45356;\n\t\t\t\t\tborder-radius: .5rem;\n\t\t\t\t\tbackground: #452b39;\n\t\t\t\t\tcolor: #fecaca;\n\t\t\t\t}\n\t\t\t\tform { display: grid; gap: .9rem; }\n\t\t\t\tlabel { display: block; margin-bottom: .35rem; font-size: .875rem; font-weight: 600; }\n\t\t\t\tinput, button { font: inherit; }\n\t\t\t\tinput:not([type=\"hidden\"]), button {\n\t\t\t\t\twidth: 100%;\n\t\t\t\t\tmin-height: 2.75rem;\n\t\t\t\t\tpadding: .5rem .75rem;\n\t\t\t\t\tborder-radius: .5rem;\n\t\t\t\t}\n\t\t\t\tinput:not([type=\"hidden\"]) { border: 1px solid #64748b; background: #0f172a; color: #f8fafc; }\n\t\t\t\t:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; }\n\t\t\t\t.captcha-image { display: block; width: min(100%, 240px); height: auto; margin-bottom: .5rem; border-radius: .5rem; }\n\t\t\t\tbutton { border: 0; background: #6366f1; color: #fff; font-weight: 600; cursor: pointer; }\n\t\t\t\tbutton:hover { background: #4f46e5; }\n\t\t\t</style></head><body><main class=\"login-box\"><header class=\"login-heading\"><span class=\"login-mark\" aria-hidden=\"true\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, " - Lili Agent</title><link rel=\"icon\" type=\"image/svg+xml\" href=\"/static/favicon.svg\"><style>\n\t\t\t\t@font-face {\n\t\t\t\t\tfont-family: Outfit;\n\t\t\t\t\tsrc: url(\"/static/fonts/outfit-latin.woff2\") format(\"woff2\");\n\t\t\t\t\tfont-weight: 400 700;\n\t\t\t\t\tfont-display: swap;\n\t\t\t\t}\n\t\t\t\t:root {\n\t\t\t\t\tcolor-scheme: dark;\n\t\t\t\t\t--canvas: #101c20;\n\t\t\t\t\t--surface: #19292e;\n\t\t\t\t\t--text: #edf6f5;\n\t\t\t\t\t--line: #344b51;\n\t\t\t\t\t--action: #a3ddd1;\n\t\t\t\t\t--action-ink: #102e2a;\n\t\t\t\t\t--error: #ff9b9b;\n\t\t\t\t\t--display: Outfit, system-ui, sans-serif;\n\t\t\t\t\tbackground: var(--canvas);\n\t\t\t\t}\n\t\t\t\t:root[data-theme=\"whiteboard-light\"] {\n\t\t\t\t\tcolor-scheme: light;\n\t\t\t\t\t--canvas: #eef5f7;\n\t\t\t\t\t--surface: #fbfdfe;\n\t\t\t\t\t--text: #152a31;\n\t\t\t\t\t--line: #bfd4da;\n\t\t\t\t\t--action: #0f5257;\n\t\t\t\t\t--action-ink: #ffffff;\n\t\t\t\t\t--error: #9d3237;\n\t\t\t\t}\n\t\t\t\t[lang=\"fa\"] { --display: system-ui, sans-serif; }\n\t\t\t\t*, *::before, *::after { box-sizing: border-box; }\n\t\t\t\tbody {\n\t\t\t\t\tdisplay: grid;\n\t\t\t\t\tplace-items: center;\n\t\t\t\t\tmin-height: 100dvh;\n\t\t\t\t\tmargin: 0;\n\t\t\t\t\tpadding: clamp(.85rem, 4vw, 3rem);\n\t\t\t\t\tcolor: var(--text);\n\t\t\t\t\tfont: 1rem/1.5 system-ui, sans-serif;\n\t\t\t\t}\n\t\t\t\t.login-shell {\n\t\t\t\t\tdisplay: grid;\n\t\t\t\t\tgrid-template-columns: .93fr 1fr;\n\t\t\t\t\twidth: min(100%, 53rem);\n\t\t\t\t\tborder: 1px solid var(--line);\n\t\t\t\t\tborder-radius: 1.35rem;\n\t\t\t\t\tbackground: var(--surface);\n\t\t\t\t\toverflow: hidden;\n\t\t\t\t}\n\t\t\t\t.login-brand {\n\t\t\t\t\tdisplay: flex;\n\t\t\t\t\tflex-direction: column;\n\t\t\t\t\tjustify-content: center;\n\t\t\t\t\talign-items: start;\n\t\t\t\t\tmin-block-size: 31rem;\n\t\t\t\t\tpadding: clamp(1.35rem, 5vw, 3rem);\n\t\t\t\t\tcolor: #edf6f5;\n\t\t\t\t\tbackground: radial-gradient(ellipse at 10% 2%, #70aaab 0%, transparent 52%),\n\t\t\t\t\t\tlinear-gradient(155deg, #205c62 0%, #12353b 75%);\n\t\t\t\t}\n\t\t\t\t.login-mark {\n\t\t\t\t\tdisplay: grid;\n\t\t\t\t\tplace-items: center;\n\t\t\t\t\tflex: none;\n\t\t\t\t\tinline-size: 3rem;\n\t\t\t\t\tblock-size: 3rem;\n\t\t\t\t\tborder: 1px solid #c3e9e399;\n\t\t\t\t\tborder-radius: .85rem;\n\t\t\t\t\tbackground: #0f525777;\n\t\t\t\t}\n\t\t\t\t.login-mark svg { width: 1.55rem; height: 1.55rem; }\n\t\t\t\t.login-identity { display: flex; align-items: center; gap: .85rem; }\n\t\t\t\t.login-brand strong { font: 500 clamp(2.8rem, 6vw, 4.25rem)/1.1 var(--display); }\n\t\t\t\t.login-brand p { margin: .65rem 0 0; color: #daf2ee; }\n\t\t\t\t.login-box { padding: clamp(1.3rem, 5vw, 3rem); align-self: center; }\n\t\t\t\th1 { margin: 0 0 1.35rem; font: 600 clamp(1.65rem, 4vw, 2.1rem)/1.15 var(--display); }\n\t\t\t\t.login-error {\n\t\t\t\t\tmargin: 0 0 1rem;\n\t\t\t\t\tpadding: .65rem .8rem;\n\t\t\t\t\tborder: 1px solid var(--error);\n\t\t\t\t\tborder-radius: .55rem;\n\t\t\t\t\tcolor: var(--error);\n\t\t\t\t}\n\t\t\t\tform { display: grid; gap: 1rem; }\n\t\t\t\tlabel { display: block; margin-bottom: .4rem; font-size: .875rem; font-weight: 600; }\n\t\t\t\tinput, button { font: inherit; }\n\t\t\t\tinput:not([type=\"hidden\"]), button {\n\t\t\t\t\twidth: 100%;\n\t\t\t\t\tmin-height: 2.95rem;\n\t\t\t\t\tpadding: .55rem .8rem;\n\t\t\t\t\tborder-radius: .6rem;\n\t\t\t\t}\n\t\t\t\tinput:not([type=\"hidden\"]) { border: 1px solid var(--line); background: var(--canvas); color: var(--text); }\n\t\t\t\t:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }\n\t\t\t\t.login-captcha { display: grid; gap: .5rem; }\n\t\t\t\t.login-captcha label { margin: 0; }\n\t\t\t\t.captcha-image { display: block; width: min(100%, 240px); height: auto; justify-self: start; border-radius: .5rem; }\n\t\t\t\tbutton { border: 0; background: var(--action); color: var(--action-ink); font-weight: 700; cursor: pointer; }\n\t\t\t\tbutton:hover { filter: brightness(1.1); }\n\t\t\t\tbutton:active { transform: translateY(1px); }\n\t\t\t\t@media (max-width: 690px) {\n\t\t\t\t\t.login-shell { grid-template-columns: minmax(0, 1fr); max-inline-size: 29rem; }\n\t\t\t\t\t.login-brand { min-block-size: 0; padding: 1.15rem 1.25rem; }\n\t\t\t\t\t.login-identity { gap: .6rem; }\n\t\t\t\t\t.login-brand strong { font-size: 2.35rem; }\n\t\t\t\t\t.login-brand p { margin-block-start: .3rem; font-size: .87rem; }\n\t\t\t\t\t.login-mark { inline-size: 2.4rem; block-size: 2.4rem; }\n\t\t\t\t}\n\t\t\t</style><script>\n\t\t\t\ttry {\n\t\t\t\t\tif (localStorage.getItem('lili_theme') === 'whiteboard-light') {\n\t\t\t\t\t\tdocument.documentElement.dataset.theme = 'whiteboard-light';\n\t\t\t\t\t}\n\t\t\t\t} catch {}\n\t\t\t</script></head><body><main class=\"login-shell\"><div class=\"login-brand\"><div class=\"login-identity\"><span class=\"login-mark\" aria-hidden=\"true\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -78,163 +78,189 @@ func LoginPage(errorMsg string, initialUser string, challenge *types.CaptchaResp
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "</span><h1>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "</span> <strong>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var5 string
-		templ_7745c5c3_Var5, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Sign in to Lili", "ورود به لیلی"))
+		templ_7745c5c3_Var5, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Lili", "لیلی"))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/login.templ`, Line: 75, Col: 62}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/login.templ`, Line: 135, Col: 42}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var5))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "</h1></header>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "</strong></div><p>")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var6 string
+		templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Private AI workspace", "فضای کاری خصوصی هوش مصنوعی"))
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/login.templ`, Line: 137, Col: 92}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</p></div><section class=\"login-box\"><h1>")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		var templ_7745c5c3_Var7 string
+		templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Sign in", "ورود"))
+		if templ_7745c5c3_Err != nil {
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/login.templ`, Line: 140, Col: 40}
+		}
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "</h1>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		if errorMsg != "" {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "<p class=\"login-error\" role=\"alert\">")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			var templ_7745c5c3_Var6 string
-			templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinStringErrs(errorMsg)
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/login.templ`, Line: 78, Col: 51}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "</p>")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-		}
-		if !unavailable {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<form action=\"/login\" method=\"POST\"><div><label for=\"username\">")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			var templ_7745c5c3_Var7 string
-			templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Username", "نام کاربری"))
-			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/login.templ`, Line: 83, Col: 72}
-			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "</label> <input id=\"username\" type=\"text\" name=\"username\" value=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<p class=\"login-error\" role=\"alert\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var8 string
-			templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs(initialUser)
+			templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs(errorMsg)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/login.templ`, Line: 84, Col: 75}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/login.templ`, Line: 142, Col: 52}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var8))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "\" autocomplete=\"username\" autocapitalize=\"none\" dir=\"auto\" required autofocus></div><div><label for=\"password\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "</p>")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+		}
+		if !unavailable {
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "<form action=\"/login\" method=\"POST\"><div><label for=\"username\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var9 string
-			templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Password", "رمز عبور"))
+			templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Username", "نام کاربری"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/login.templ`, Line: 87, Col: 68}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/login.templ`, Line: 147, Col: 73}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "</label> <input id=\"password\" type=\"password\" name=\"password\" autocomplete=\"current-password\" required></div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 12, "</label> <input id=\"username\" type=\"text\" name=\"username\" value=\"")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var10 string
+			templ_7745c5c3_Var10, templ_7745c5c3_Err = templ.JoinStringErrs(initialUser)
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/login.templ`, Line: 148, Col: 76}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var10))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "\" autocomplete=\"username\" autocapitalize=\"none\" dir=\"auto\" required autofocus></div><div><label for=\"password\">")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			var templ_7745c5c3_Var11 string
+			templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Password", "رمز عبور"))
+			if templ_7745c5c3_Err != nil {
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/login.templ`, Line: 151, Col: 69}
+			}
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "</label> <input id=\"password\" type=\"password\" name=\"password\" autocomplete=\"current-password\" required></div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if challenge != nil {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "<div><label for=\"captcha-answer\">")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var10 string
-				templ_7745c5c3_Var10, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Enter the digits in the image", "عددهای داخل تصویر را وارد کنید"))
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/login.templ`, Line: 92, Col: 136}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var10))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "</label> <img class=\"captcha-image\" src=\"")
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				var templ_7745c5c3_Var11 string
-				templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(challenge.Image)
-				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/login.templ`, Line: 93, Col: 56}
-				}
-				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "\" alt=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 15, "<div class=\"login-captcha\"><label for=\"captcha-answer\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var12 string
-				templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Verification code", "کد امنیتی"))
+				templ_7745c5c3_Var12, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Enter the digits in the image", "عددهای داخل تصویر را وارد کنید"))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/login.templ`, Line: 93, Col: 113}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/login.templ`, Line: 156, Col: 137}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var12))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "\" width=\"240\" height=\"80\"> <input type=\"hidden\" name=\"captcha_id\" value=\"")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 16, "</label> <img class=\"captcha-image\" src=\"")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var13 string
-				templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(challenge.ID)
+				templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(challenge.Image)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/login.templ`, Line: 94, Col: 67}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/login.templ`, Line: 157, Col: 57}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "\"> <input id=\"captcha-answer\" name=\"captcha_answer\" type=\"text\" inputmode=\"numeric\" autocomplete=\"off\" dir=\"ltr\" required></div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "\" alt=\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var14 string
+				templ_7745c5c3_Var14, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Verification code", "کد امنیتی"))
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/login.templ`, Line: 157, Col: 114}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var14))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "\" width=\"240\" height=\"80\"> <input type=\"hidden\" name=\"captcha_id\" value=\"")
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				var templ_7745c5c3_Var15 string
+				templ_7745c5c3_Var15, templ_7745c5c3_Err = templ.JoinStringErrs(challenge.ID)
+				if templ_7745c5c3_Err != nil {
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/login.templ`, Line: 158, Col: 68}
+				}
+				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var15))
+				if templ_7745c5c3_Err != nil {
+					return templ_7745c5c3_Err
+				}
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "\"> <input id=\"captcha-answer\" name=\"captcha_answer\" type=\"text\" inputmode=\"numeric\" autocomplete=\"off\" dir=\"ltr\" required></div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "<button type=\"submit\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "<button type=\"submit\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			var templ_7745c5c3_Var14 string
-			templ_7745c5c3_Var14, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Sign in", "ورود"))
+			var templ_7745c5c3_Var16 string
+			templ_7745c5c3_Var16, templ_7745c5c3_Err = templ.JoinStringErrs(T(ctx, "Sign in", "ورود"))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/login.templ`, Line: 98, Col: 59}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/login.templ`, Line: 162, Col: 60}
 			}
-			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var14))
+			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var16))
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "</button></form>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "</button></form>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "</main></body></html>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "</section></main></body></html>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

@@ -94,7 +94,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 						<form data-panel-form action="/chat/new" method="POST" style="margin: 0;">
 							<button type="submit" class="btn btn-primary" style="font-size: 0.75rem; padding: 0.3rem 0.55rem; display: flex; align-items: center; gap: 0.25rem;" title={ T(ctx, "Create new conversation", "ایجاد گفتگوی جدید") }>
 								@Icon("plus", "svg-icon-sm")
-								<span>{ T(ctx, "New", "جدید") }</span>
+								<span>{ T(ctx, "New chat", "گفتگوی جدید") }</span>
 							</button>
 						</form>
 					</div>
@@ -120,18 +120,18 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 
 					<!-- Language & Theme Row -->
 					<div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding-top: 0.2rem;">
-						<div style="display: flex; background: var(--bg-primary); border: 1px solid var(--border); border-radius: 9999px; padding: 2px;">
+						<div class="language-switcher">
 							<a
 								data-panel-link
 								href={ templ.SafeURL("/chat?session_id=" + url.QueryEscape(sessionID) + "&lang=en") }
-								style={ templ.KV("background: var(--accent); color: #fff;", !IsRTL(ctx)), "font-size: 0.72rem; padding: 0.15rem 0.5rem; border-radius: 9999px; text-decoration: none; color: var(--text-muted);" }
+								class={ "language-option", templ.KV("selected", !IsRTL(ctx)) }
 							>
 								EN
 							</a>
 							<a
 								data-panel-link
 								href={ templ.SafeURL("/chat?session_id=" + url.QueryEscape(sessionID) + "&lang=fa") }
-								style={ templ.KV("background: var(--accent); color: #fff;", IsRTL(ctx)), "font-size: 0.72rem; padding: 0.15rem 0.5rem; border-radius: 9999px; text-decoration: none; color: var(--text-muted);" }
+								class={ "language-option", templ.KV("selected", IsRTL(ctx)) }
 							>
 								FA
 							</a>
@@ -330,7 +330,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 								name="message"
 								dir="auto"
 								class="claude-textarea"
-								placeholder={ T(ctx, "Message Lili or type / for commands (Shift+Enter for newline, Enter to send)...", "پیام خود را بنویسید یا با / دستورات را انتخاب کنید...") }
+								placeholder={ T(ctx, "Message Lili…", "به لیلی پیام بده…") }
 								rows="1"
 								onkeydown="LiliChat.handleKeyDown(event)"
 								oninput="LiliChat.autoResize(this); LiliChat.handleMessageInput(this);"
@@ -1145,6 +1145,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 			}
 			function initChatSidebar() {
 				setChatSidebarOpen(!compactChat.matches && localStorage.getItem('lili_sessions_collapsed') !== 'true');
+				chatSidebar.closest('.chat-window').dataset.sidebarReady = 'true';
 			}
 			initChatSidebar();
 			compactChat.addEventListener('change', initChatSidebar, { signal });

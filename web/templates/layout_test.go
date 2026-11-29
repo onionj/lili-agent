@@ -17,8 +17,8 @@ func TestLayoutPreparesThemeBeforeLoadingPanelAssets(t *testing.T) {
 	require.Greater(t, stylesheet, 0)
 	earlyHead := html[:stylesheet]
 	require.Contains(t, earlyHead, `name="color-scheme"`)
-	require.Contains(t, earlyHead, `background-color: #0d131f`)
-	require.Contains(t, earlyHead, `background-color: #f8fafc`)
+	require.Contains(t, earlyHead, `background-color: #101c20`)
+	require.Contains(t, earlyHead, `background-color: #eef5f7`)
 	require.Contains(t, earlyHead, `localStorage.getItem('lili_theme')`)
 	require.Contains(t, html, `<script defer src="/static/js/htmx.min.js"`)
 }

@@ -9,8 +9,8 @@ templ Layout(title string, activeNav string) {
 			<meta name="color-scheme" content="dark"/>
 			<title>{ title } - Lili Agent</title>
 			<style>
-				:root { color-scheme: dark; background-color: #0d131f; }
-				:root[data-theme="whiteboard-light"] { color-scheme: light; background-color: #f8fafc; }
+				:root { color-scheme: dark; background-color: #101c20; }
+				:root[data-theme="whiteboard-light"] { color-scheme: light; background-color: #eef5f7; }
 			</style>
 			<script>
 				try {
@@ -172,18 +172,18 @@ templ Layout(title string, activeNav string) {
 						</div>
 						<div class="panel-actions">
 							<!-- Language Switcher Pill -->
-							<div style="display: flex; background: var(--bg-tertiary); border-radius: 9999px; padding: 2px;">
+							<div class="language-switcher">
 								<a
 									data-panel-link
 									href={ panelURL(ctx, "", "en") }
-									style={ templ.KV("background: var(--accent); color: #fff;", !IsRTL(ctx)), "font-size: 0.72rem; padding: 0.2rem 0.55rem; border-radius: 9999px; text-decoration: none; color: var(--text-muted);" }
+									class={ "language-option", templ.KV("selected", !IsRTL(ctx)) }
 								>
 									EN
 								</a>
 								<a
 									data-panel-link
 									href={ panelURL(ctx, "", "fa") }
-									style={ templ.KV("background: var(--accent); color: #fff;", IsRTL(ctx)), "font-size: 0.72rem; padding: 0.2rem 0.55rem; border-radius: 9999px; text-decoration: none; color: var(--text-muted);" }
+									class={ "language-option", templ.KV("selected", IsRTL(ctx)) }
 								>
 									FA
 								</a>
