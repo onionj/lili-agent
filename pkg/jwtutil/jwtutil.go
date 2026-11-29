@@ -22,7 +22,7 @@ const (
 )
 
 // Claims is a lightweight JWT claim set. Only the user ID (as Subject)
-// is stored in the token; username and roles live in Redis.
+// is stored in the token; username and roles live in the server's session cache.
 type Claims struct {
 	jwt.RegisteredClaims
 	TokenType string `json:"typ"`
@@ -96,8 +96,7 @@ func ValidateAccessToken(secret, tokenStr string) (*Claims, error) {
 	return claims, nil
 }
 
-// ValidateRefreshToken validates a JWT and ensures it is a refresh token.
-// It does NOT enforce expiry — pass allowExpired=true to skip exp check.
+// ValidateRefreshToken validates a JWT's signature, expiry, and refresh token type.
 func ValidateRefreshToken(secret, tokenStr string) (*Claims, error) {
 	claims, err := ValidateToken(secret, tokenStr)
 	if err != nil {
@@ -105,39 +104,6 @@ func ValidateRefreshToken(secret, tokenStr string) (*Claims, error) {
 	}
 	if claims.TokenType != TokenTypeRefresh {
 		return nil, fmt.Errorf("expected refresh token, got %q", claims.TokenType)
-	}
-	return claims, nil
-}
-
-// NewNumericDate wraps jwt.NewNumericDate for convenience (e.g. in tests).
-func NewNumericDate(t time.Time) *jwt.NumericDate {
-	return jwt.NewNumericDate(t)
-}
-
-// SignToken creates a signed token from pre-built claims. Useful in tests
-// where you need full control over the claims (e.g. expired tokens).
-func SignToken(secret string, claims Claims) string {
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	s, _ := token.SignedString([]byte(secret))
-	return s
-}
-
-// TokenTypeVisitor marks a landing-page visitor session (subject = phone number).
-const TokenTypeVisitor = "visitor"
-
-// GenerateVisitorToken creates a visitor JWT valid for ttl.
-func GenerateVisitorToken(secret, phone string, ttl time.Duration) (string, error) {
-	return generateToken(secret, phone, ttl, TokenTypeVisitor)
-}
-
-// ValidateVisitorToken validates a JWT and ensures it is a visitor token.
-func ValidateVisitorToken(secret, tokenStr string) (*Claims, error) {
-	claims, err := ValidateToken(secret, tokenStr)
-	if err != nil {
-		return nil, err
-	}
-	if claims.TokenType != TokenTypeVisitor {
-		return nil, fmt.Errorf("expected visitor token, got %q", claims.TokenType)
 	}
 	return claims, nil
 }

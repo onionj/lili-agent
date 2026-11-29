@@ -58,11 +58,6 @@ func (m *Manager) CreateReminder(ctx context.Context, sessionID string, chatID i
 	return m.Create(ctx, Job{SessionID: sessionID, ChatID: chatID, ThreadID: threadID, TaskPrompt: text, Mode: ModeReminder, RunAt: &runAt})
 }
 
-// CreateCron schedules a recurring task.
-func (m *Manager) CreateCron(ctx context.Context, sessionID string, chatID int64, threadID int, taskPrompt, cronExpr string) (*Job, error) {
-	return m.Create(ctx, Job{SessionID: sessionID, ChatID: chatID, ThreadID: threadID, TaskPrompt: taskPrompt, Mode: ModeTask, CronExpr: cronExpr})
-}
-
 // Create saves a new one-off or recurring job.
 func (m *Manager) Create(ctx context.Context, job Job) (*Job, error) {
 	now := time.Now().UTC()
@@ -118,6 +113,11 @@ func (m *Manager) ListAll(ctx context.Context) ([]Job, error) {
 	return m.listJobs(ctx, "ORDER BY created_at DESC")
 }
 
+// ListInSession returns scheduled jobs belonging to the originating conversation.
+func (m *Manager) ListInSession(ctx context.Context, sessionID string) ([]Job, error) {
+	return m.listJobs(ctx, "WHERE session_id = ? ORDER BY created_at DESC", sessionID)
+}
+
 func (m *Manager) listJobs(ctx context.Context, clause string, args ...any) ([]Job, error) {
 	query := `
 	SELECT id, session_id, chat_id, thread_id, task_prompt, mode, context_mode, COALESCE(cron_expr, ''), run_at,
@@ -151,6 +151,22 @@ func (m *Manager) Delete(ctx context.Context, id string) error {
 	query := `DELETE FROM agent_schedules WHERE id = ?`
 	_, err := m.db.ExecContext(ctx, query, id)
 	return err
+}
+
+// DeleteInSession removes a schedule belonging to the originating conversation.
+func (m *Manager) DeleteInSession(ctx context.Context, sessionID, id string) error {
+	result, err := m.db.ExecContext(ctx, `DELETE FROM agent_schedules WHERE id = ? AND session_id = ?`, id, sessionID)
+	if err != nil {
+		return err
+	}
+	matched, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if matched == 0 {
+		return fmt.Errorf("no schedule with ID %q in this conversation", id)
+	}
+	return nil
 }
 
 // TogglePause flips job status between active and paused
@@ -316,9 +332,8 @@ func (r *Runner) Stop() {
 
 func (r *Runner) checkDueJobs(runCtx context.Context) {
 	ctx, cancel := context.WithTimeout(runCtx, 60*time.Second)
-	defer cancel()
-
 	dueJobs, err := r.manager.GetDueJobs(ctx)
+	cancel()
 	if err != nil {
 		r.logger.Warn("Failed to check due jobs", map[string]any{"error": err.Error()})
 		return
@@ -328,7 +343,17 @@ func (r *Runner) checkDueJobs(runCtx context.Context) {
 		if runCtx.Err() != nil {
 			return
 		}
-		r.runJob(runCtx, job)
+		// A previous run may have taken long enough for this schedule to change.
+		ctx, cancel := context.WithTimeout(runCtx, 60*time.Second)
+		current, err := r.manager.listJobs(ctx, "WHERE id = ? AND status = 'active' AND next_run_at = ?", job.ID, job.NextRunAt)
+		cancel()
+		if err != nil {
+			r.logger.Warn("Failed to refresh due job", map[string]any{"job_id": job.ID, "error": err.Error()})
+			continue
+		}
+		if len(current) > 0 {
+			r.runJob(runCtx, current[0])
+		}
 	}
 }
 

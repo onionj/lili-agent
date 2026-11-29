@@ -61,6 +61,23 @@ func TestRenderMarkdownSetsDirectionPerTextBlock(t *testing.T) {
 	}
 }
 
+func TestRenderMarkdownListMarkers(t *testing.T) {
+	const input = "• فهرست\n\n100. One hundred\n\n3.14 is pi"
+	var out bytes.Buffer
+	if err := RenderMarkdown(input).Render(context.Background(), &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`<li dir="auto">فهرست</li>`,
+		`<li dir="auto">One hundred</li>`,
+		`<div class="markdown-line" dir="auto">3.14 is pi</div>`,
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q in %s", want, out.String())
+		}
+	}
+}
+
 func TestRenderMarkdown_RawSVG_Collapse(t *testing.T) {
 	input := "<svg viewBox=\"0 0 100 100\"><circle cx=\"50\" cy=\"50\" r=\"40\"/></svg>"
 	comp := RenderMarkdown(input)

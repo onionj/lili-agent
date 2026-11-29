@@ -48,21 +48,8 @@ func (s *UserService) CreateUser(ctx context.Context, creatorInfo *types.AuthInf
 		}
 	}
 
-	// Validate roles exist
-	for _, roleName := range roles {
-		role, err := s.roleManager.GetByName(ctx, roleName)
-		if err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				s.logger.Warn("attempt to assign non-existent role to user", map[string]any{"role": roleName})
-				return nil, types.ErrBadRequest.WithError(fmt.Errorf("role %s does not exist", roleName))
-			}
-			s.logger.Error("failed to get role by name", map[string]any{"error": err, "role": roleName})
-			return nil, types.ErrInternalError
-		}
-		if role == nil {
-			s.logger.Warn("attempt to assign non-existent role to user", map[string]any{"role": roleName})
-			return nil, types.ErrBadRequest.WithError(fmt.Errorf("role %s does not exist", roleName))
-		}
+	if apiErr := s.validateRoles(ctx, roles); apiErr != nil {
+		return nil, apiErr
 	}
 
 	// Check if user already exists
@@ -91,6 +78,20 @@ func (s *UserService) CreateUser(ctx context.Context, creatorInfo *types.AuthInf
 	}
 
 	return user, nil
+}
+
+func (s *UserService) validateRoles(ctx context.Context, roles []string) *types.APIError {
+	for _, name := range roles {
+		if _, err := s.roleManager.GetByName(ctx, name); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				s.logger.Warn("attempt to assign non-existent role to user", map[string]any{"role": name})
+				return types.ErrBadRequest.WithError(fmt.Errorf("role %s does not exist", name))
+			}
+			s.logger.Error("failed to get role by name", map[string]any{"error": err, "role": name})
+			return types.ErrInternalError
+		}
+	}
+	return nil
 }
 
 // GetUserByID retrieves a user by ID.
@@ -138,6 +139,9 @@ func (s *UserService) UpdateUser(ctx context.Context, updaterInfo *types.AuthInf
 			if !hasPermission {
 				return nil, types.ErrUnauthorized
 			}
+		}
+		if apiErr := s.validateRoles(ctx, req.Roles); apiErr != nil {
+			return nil, apiErr
 		}
 		user.Roles = req.Roles
 	}

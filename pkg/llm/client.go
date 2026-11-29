@@ -401,11 +401,12 @@ func (c *RouterClient) ChatStream(ctx context.Context, req ChatRequest, onChunk 
 			continue // comment or empty ping
 		}
 
-		if !strings.HasPrefix(line, "data: ") {
+		data, found := strings.CutPrefix(line, "data:")
+		if !found {
 			continue
 		}
 
-		data := strings.TrimPrefix(line, "data: ")
+		data = strings.TrimSpace(data)
 		if data == "[DONE]" {
 			break
 		}

@@ -1,0 +1,157 @@
+package handlers_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/onionj/lili-agent/internal/handlers"
+	"github.com/onionj/lili-agent/internal/safety"
+	"github.com/onionj/lili-agent/internal/tools"
+	"github.com/onionj/lili-agent/pkg/llm"
+	"github.com/onionj/lili-agent/pkg/logger"
+	"github.com/stretchr/testify/require"
+)
+
+type webSafetyModel struct{ mockLLMClient }
+
+func (m *webSafetyModel) Chat(ctx context.Context, req llm.ChatRequest) (*llm.ChatResponse, error) {
+	if req.Messages[len(req.Messages)-1].Role == llm.RoleTool {
+		return m.mockLLMClient.Chat(ctx, req)
+	}
+	return &llm.ChatResponse{Choices: []llm.Choice{{
+		FinishReason: "tool_calls",
+		Message: llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{{
+			ID: "safety-fixture", Type: "function", Function: llm.ToolCallFunction{
+				Name: "run_code", Arguments: `{"language":"bash","code":"printf 'reboot' >> marker.txt"}`,
+			},
+		}}},
+	}}}, nil
+}
+
+func (m *webSafetyModel) ChatStream(ctx context.Context, req llm.ChatRequest, _ func(*llm.StreamChunk) error) (*llm.ChatResponse, error) {
+	return m.Chat(ctx, req)
+}
+
+func TestWebChatSafetyDecision(t *testing.T) {
+	for _, tc := range []struct {
+		name                    string
+		reject, expires, stream bool
+	}{
+		{name: "approve after reopening", stream: true},
+		{name: "reject after reopening", reject: true},
+		{name: "expire with tab closed", expires: true, stream: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				const session = "web-safety-fixture"
+				ag, router, cleanup := setupTestAgent(t, &webSafetyModel{mockLLMClient{reply: "Fixture turn finished."}})
+				defer cleanup()
+				router.Use(func(c *gin.Context) {
+					if c.GetHeader("X-Test-Viewer") != "yes" {
+						c.Set("web_roles", []string{"admin"})
+					}
+					c.Next()
+				})
+				root := t.TempDir()
+				marker := filepath.Join(root, "marker.txt")
+				manager := safety.NewManager(true)
+				ag.GetToolsRegistry().Register(tools.NewCodeRunnerTool(root, time.Second, manager))
+				handlers.NewWebHandler(ag, nil, manager, nil, nil, logger.NewDefault()).RegisterRoutes(router)
+
+				request := func(method, path string, form url.Values, headers map[string]string) *httptest.ResponseRecorder {
+					req := httptest.NewRequest(method, path, strings.NewReader(form.Encode()))
+					req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+					for key, value := range headers {
+						req.Header.Set(key, value)
+					}
+					res := httptest.NewRecorder()
+					router.ServeHTTP(res, req)
+					return res
+				}
+				sendPath := "/chat/send"
+				if tc.stream {
+					sendPath += "?stream=1"
+				}
+				send := request(http.MethodPost, sendPath, url.Values{"session_id": {session}, "message": {"Run the fixture."}}, nil)
+				require.Equal(t, http.StatusOK, send.Code)
+				require.NoFileExists(t, marker)
+				pending := manager.ListPending()
+				require.Len(t, pending, 1)
+				id := pending[0].ID
+				pageURL := "/chat?session_id=" + session
+				form := url.Values{"session_id": {session}, "request_id": {id}, "decision": {"approve"}}
+				decide := func(headers map[string]string) *httptest.ResponseRecorder {
+					return request(http.MethodPost, "/chat/safety/decision", form, headers)
+				}
+
+				// A second request opens a fresh page with no browser-side state.
+				time.Sleep(time.Minute)
+				reopened := request(http.MethodGet, pageURL, nil, nil)
+				value := `value="` + id + `"`
+				require.True(t, strings.Contains(reopened.Body.String(), value), "approval missing after reopening")
+				require.True(t, strings.Contains(reopened.Body.String(), "Approve and run"), "approve button missing")
+				require.True(t, strings.Contains(reopened.Body.String(), "Reject"), "reject button missing")
+				require.False(t, strings.Contains(request(http.MethodGet, pageURL, nil, map[string]string{"X-Test-Viewer": "yes"}).Body.String(), value), "approval visible to a viewer")
+				require.False(t, strings.Contains(request(http.MethodGet, "/chat?session_id=other-web-session", nil, nil).Body.String(), value), "approval visible in another chat")
+				syncURL := "/chat/sync?session_id=" + session
+				syncedApprovals := func() string {
+					var payload struct {
+						HTML string `json:"safety_html"`
+					}
+					require.NoError(t, json.Unmarshal(request(http.MethodGet, syncURL, nil, nil).Body.Bytes(), &payload))
+					return payload.HTML
+				}
+				require.Contains(t, syncedApprovals(), id)
+
+				if tc.expires {
+					time.Sleep(time.Minute)
+					require.False(t, strings.Contains(request(http.MethodGet, pageURL, nil, nil).Body.String(), value), "expired approval visible after reopening")
+					require.NotContains(t, syncedApprovals(), id)
+					require.Equal(t, http.StatusConflict, decide(nil).Code)
+					require.NoFileExists(t, marker)
+					return
+				}
+
+				require.Equal(t, http.StatusForbidden, decide(map[string]string{"X-Test-Viewer": "yes"}).Code)
+				require.Equal(t, http.StatusForbidden, decide(map[string]string{"Sec-Fetch-Site": "cross-site"}).Code)
+				_, err := manager.Decide(id, session, true)
+				require.Error(t, err, "a web request requires a web decision")
+				form.Set("session_id", "other-web-session")
+				require.Equal(t, http.StatusConflict, decide(nil).Code)
+				form.Set("session_id", session)
+				if tc.reject {
+					form.Set("decision", "reject")
+				}
+				if tc.reject {
+					require.Equal(t, http.StatusOK, decide(nil).Code)
+				} else {
+					statuses := make(chan int, 2)
+					for range 2 {
+						go func() { statuses <- decide(nil).Code }()
+					}
+					require.ElementsMatch(t, []int{http.StatusOK, http.StatusConflict}, []int{<-statuses, <-statuses})
+				}
+				require.False(t, strings.Contains(request(http.MethodGet, pageURL, nil, nil).Body.String(), value), "decided approval visible after reopening")
+				form.Set("decision", "approve")
+				require.Equal(t, http.StatusConflict, decide(nil).Code)
+				if tc.reject {
+					require.NoFileExists(t, marker)
+				} else {
+					result, err := os.ReadFile(marker)
+					require.NoError(t, err)
+					require.Equal(t, "reboot", string(result))
+				}
+			})
+		})
+	}
+}

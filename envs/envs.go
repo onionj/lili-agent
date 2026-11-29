@@ -153,13 +153,9 @@ func NewEnv() *Env {
 		env.AgentCodeTimeoutSeconds = 120 // Hermes standard 2min default code runner timeout
 	}
 
-	if env.HostURL != "" && !strings.HasSuffix(env.HostURL, "/") && !strings.HasPrefix(env.SubPath, "/") {
+	env.SubPath = strings.Trim(strings.TrimSpace(env.SubPath), "/")
+	if env.SubPath != "" {
 		env.SubPath = "/" + env.SubPath
-	}
-
-	env.SubPath = strings.TrimSuffix(env.SubPath, "/")
-	if env.SubPath == "/" {
-		env.SubPath = ""
 	}
 
 	if len(env.JWTSecret) < 32 {

@@ -23,7 +23,7 @@ func (t *ScheduleTool) Name() string {
 }
 
 func (t *ScheduleTool) Description() string {
-	return "Schedules reminder messages or tool-running tasks in the current conversation. Use create_reminder to send a reminder once, create_task to run a task once, or create_cron for either on a recurring schedule. Use pause to stop future runs for a schedule in the current conversation."
+	return "Schedules reminder messages or tool-running tasks in the current conversation. Use create_reminder to send a reminder once, create_task to run a task once, or create_cron for either on a recurring schedule. Use list, pause, set_context, or delete to manage schedules in the current conversation."
 }
 
 func (t *ScheduleTool) Parameters() map[string]any {
@@ -128,7 +128,7 @@ func (t *ScheduleTool) Execute(ctx context.Context, rawArgs json.RawMessage) (an
 			mode, args.CronExpression, job.NextRunAt.UTC().Format("2006-01-02 15:04"), job.ID), nil
 
 	case "list":
-		jobs, err := t.manager.ListAll(ctx)
+		jobs, err := t.manager.ListInSession(ctx, sessionID)
 		if err != nil {
 			return "", err
 		}
@@ -168,13 +168,14 @@ func (t *ScheduleTool) Execute(ctx context.Context, rawArgs json.RawMessage) (an
 		return fmt.Sprintf("Schedule %s is paused.", id), nil
 
 	case "delete":
-		if args.ScheduleID == "" {
+		id := strings.TrimSpace(args.ScheduleID)
+		if id == "" {
 			return "", fmt.Errorf("schedule_id is required for delete")
 		}
-		if err := t.manager.Delete(ctx, args.ScheduleID); err != nil {
+		if err := t.manager.DeleteInSession(ctx, sessionID, id); err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("✅ وظیفه با شناسه %s با موفقیت حذف شد.", args.ScheduleID), nil
+		return fmt.Sprintf("✅ وظیفه با شناسه %s با موفقیت حذف شد.", id), nil
 
 	default:
 		return "", fmt.Errorf("unknown action %q", args.Action)

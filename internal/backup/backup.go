@@ -500,11 +500,14 @@ func ApplyPending(ctx context.Context, env *envs.Env, log *logger.Logger) (recov
 	}
 	if err == nil {
 		for _, query := range []string{
-			"SELECT id, name, permissions FROM roles LIMIT 0",
-			"SELECT id, username, password_hash, roles, is_active FROM users LIMIT 0",
+			"SELECT id, name, permissions, created_at, updated_at FROM roles LIMIT 0",
+			"SELECT id, username, display_name, password_hash, roles, is_active, created_at, updated_at, deleted_at, deleted_reason FROM users LIMIT 0",
 			"SELECT key, value, updated_at FROM agent_settings LIMIT 0",
+			"SELECT id, session_id, chat_id, thread_id, task_prompt, mode, context_mode, cron_expr, run_at, is_recurring, status, last_run_at, next_run_at, last_result, created_at, updated_at FROM agent_schedules LIMIT 0",
+			"SELECT id, session_id, model, prompt_tokens, completion_tokens, cached_tokens, total_tokens, duration_ms, tool_iterations, user_query, created_at FROM agent_token_logs LIMIT 0",
 			"SELECT id, session_id, role, content, tool_calls, tool_call_id, created_at FROM agent_chat_messages LIMIT 0",
 			"SELECT message_id, files FROM agent_message_attachments LIMIT 0",
+			"SELECT message_id, prefix FROM agent_message_prefixes LIMIT 0",
 			"SELECT id, title, created_at, updated_at FROM agent_sessions LIMIT 0",
 			"SELECT session_id, message_id FROM agent_telegram_reads LIMIT 0",
 			"SELECT session_id, through_id, content FROM agent_context_summaries LIMIT 0",

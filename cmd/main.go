@@ -1,13 +1,9 @@
 package main
 
-import (
-	"github.com/onionj/lili-agent/internal/cli"
-	"fmt"
-)
+import "github.com/onionj/lili-agent/internal/cli"
 
-var version string
+var version = "dev"
 
 func main() {
-	fmt.Println("build version: " + version + "\n")
-	cli.Execute()
+	cli.Execute(version)
 }

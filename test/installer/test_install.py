@@ -45,6 +45,12 @@ class InstallerTest(unittest.TestCase):
         self.mock("getent", "exit 2")
         self.mock("runuser", 'shift 3; exec "$@"')
         self.mock("ss", 'if [ -f "$STATE/listeners" ]; then cat "$STATE/listeners"; fi')
+        self.mock("findmnt", 'if [ -f "$STATE/mounts" ]; then cat "$STATE/mounts"; fi')
+        self.mock("find", '''
+directory=$2
+while [ "$1" != chown ]; do shift; done
+owner=$4
+printf '%s\\n' "${owner%:*}" > "$directory/.mock-owner"''')
         self.mock("systemctl", '''
 case "$1" in
 list-unit-files)
@@ -90,7 +96,7 @@ while (($#)); do
     esac
 done
 {install} "${{args[@]}}"
-if [[ -n $owner && $owner != root ]]; then
+if [[ -n $owner && ( $owner != root || ${{args[${{#args[@]}}-1]}} == */data ) ]]; then
     printf '%s\\n' "$owner" > "${{args[${{#args[@]}}-1]}}/.mock-owner"
 fi''', bash=True)
         for tool in ["mv", "realpath"]:
@@ -115,7 +121,7 @@ fi''', bash=True)
     def install(self, *args, **kwargs):
         return self.run_script("--binary", self.binary, *args, **kwargs)
 
-    def interactive(self, args, answers):
+    def interactive(self, args, answers, exit_code=0):
         pid, fd = pty.fork()
         if pid == 0:
             os.execvpe("bash", ["bash", str(self.installer), *map(str, args)], self.env)
@@ -141,7 +147,7 @@ fi''', bash=True)
         finally:
             os.close(fd)
             _, status = os.waitpid(pid, 0)
-        self.assertEqual(status, 0, transcript.decode())
+            self.assertEqual(os.waitstatus_to_exitcode(status), exit_code, transcript.decode())
         return transcript.decode()
 
     def test_list_instances_on_fresh_host(self):
@@ -149,15 +155,23 @@ fi''', bash=True)
         (self.state / "list-units-fails").touch()
         self.run_script("--instances", error="Could not list systemd units.")
 
+    def test_configure_cannot_be_combined_with_uninstall(self):
+        self.install()
+        output = self.interactive(["--configure", "--uninstall"], [], exit_code=1)
+        self.assertIn("--configure cannot be combined with --uninstall", output)
+        self.assertTrue((self.default / "lili-agent").is_file())
+        self.assertTrue((self.state / "lili-agent.service.active").is_file())
+
     def test_access_mode_can_change_without_replacing_unit_or_env(self):
         self.install()
         unit = self.default / "lili-agent.service"
         config = self.default / ".env"
         original_env = config.read_bytes()
         host_unit = unit.read_text()
-        self.assertIn("User=lili-agent\n", host_unit)
-        self.assertIn("NoNewPrivileges=true\n", host_unit)
+        self.assertIn("User=root\nGroup=root\n", host_unit)
+        self.assertIn("NoNewPrivileges=false\n", host_unit)
         self.assertIn("PrivateTmp=false\nProtectSystem=false\nProtectHome=false\n", host_unit)
+        self.assertEqual((self.default / "data/.mock-owner").read_text().strip(), "root")
 
         unit.write_text(host_unit.replace("RestartSec=5", "RestartSec=9"))
         customized = unit.read_bytes()
@@ -166,12 +180,35 @@ fi''', bash=True)
 
         self.install("--access", "isolated")
         isolated = unit.read_text()
+        self.assertIn("User=lili-agent\nGroup=lili-agent\n", isolated)
+        self.assertIn("NoNewPrivileges=true\n", isolated)
         self.assertIn("PrivateTmp=true\nProtectSystem=strict\nProtectHome=true\n", isolated)
         self.assertIn("RestartSec=9\n", isolated)
         self.assertEqual(config.read_bytes(), original_env)
+        self.assertEqual((self.default / "data/.mock-owner").read_text().strip(), "lili-agent")
         self.install()
         self.assertEqual(unit.read_text(), isolated)
+        self.install("--access", "host")
+        self.assertIn("User=root\nGroup=root\n", unit.read_text())
+        self.assertEqual(config.read_bytes(), original_env)
         self.install("--access", "root", error="Choose isolated or host")
+
+    def test_access_change_preserves_legacy_unit_until_explicit_selection(self):
+        self.install()
+        unit = self.default / "lili-agent.service"
+        old = unit.read_text().replace("User=root\nGroup=root", "User=lili-agent\nGroup=lili-agent")
+        unit.write_text(old)
+        (self.default / "data/.mock-owner").write_text("lili-agent\n")
+        self.install()
+        self.assertEqual(unit.read_text(), old)
+        self.install("--access", "host")
+        self.assertIn("User=root\nGroup=root\n", unit.read_text())
+        self.assertEqual((self.default / "data/.mock-owner").read_text().strip(), "root")
+
+        (self.state / "mounts").write_text(str(self.default / "data/workspace") + "\n")
+        self.install("--access", "isolated", error="before changing access mode.")
+        self.assertIn("User=root\nGroup=root\n", unit.read_text())
+        self.assertTrue((self.state / "lili-agent.service.active").is_file())
 
     def test_sole_named_instance_keeps_listen_address(self):
         self.install("--instance", "work", "--port", "9876")
@@ -216,7 +253,7 @@ fi''', bash=True)
             self.assertNotEqual(first, second)
             generated[key] = second
         unit = (custom / "lili-agent-work.service").read_text()
-        for line in ["User=lili-agent-work", f"EnvironmentFile={cfg}", f"WorkingDirectory={custom}"]:
+        for line in ["User=root", f"EnvironmentFile={cfg}", f"WorkingDirectory={custom}"]:
             self.assertIn(line, unit)
         self.assertIn(str(custom), self.run_script("--instances"))
         self.assertIn(str(cfg), self.run_script("--instance", "work", "--status"))

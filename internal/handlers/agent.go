@@ -40,24 +40,31 @@ func (h *AgentHandler) RegisterRoutes(rg *gin.RouterGroup, requirePerm func(type
 	if authMiddleware != nil {
 		agentGroup.Use(authMiddleware)
 	}
+	register := func(method, path string, permission types.Permission, handler gin.HandlerFunc) {
+		if requirePerm == nil {
+			agentGroup.Handle(method, path, handler)
+			return
+		}
+		agentGroup.Handle(method, path, requirePerm(permission), handler)
+	}
 
 	// Chat endpoints
-	agentGroup.POST("/chat", h.Chat)
-	agentGroup.GET("/chat/stream", h.ChatStream)
-	agentGroup.POST("/chat/stream", h.ChatStream)
+	register(http.MethodPost, "/chat", types.PermissionAgentChat, h.Chat)
+	register(http.MethodGet, "/chat/stream", types.PermissionAgentChat, h.ChatStream)
+	register(http.MethodPost, "/chat/stream", types.PermissionAgentChat, h.ChatStream)
 
 	// Prompt Inspector & Editor endpoints
-	agentGroup.GET("/prompt", h.GetPrompt)
-	agentGroup.PUT("/prompt", h.UpdatePrompt)
-	agentGroup.POST("/prompt/preview", h.PreviewPrompt)
+	register(http.MethodGet, "/prompt", types.PermissionAgentPromptRead, h.GetPrompt)
+	register(http.MethodPut, "/prompt", types.PermissionAgentPromptWrite, h.UpdatePrompt)
+	register(http.MethodPost, "/prompt/preview", types.PermissionAgentPromptRead, h.PreviewPrompt)
 
 	// Session history endpoints
-	agentGroup.GET("/sessions/:id", h.GetSessionHistory)
-	agentGroup.DELETE("/sessions/:id", h.ClearSessionHistory)
+	register(http.MethodGet, "/sessions/:id", types.PermissionAgentChat, h.GetSessionHistory)
+	register(http.MethodDelete, "/sessions/:id", types.PermissionAgentChat, h.ClearSessionHistory)
 
 	// Capabilities & Memories
-	agentGroup.GET("/tools", h.ListTools)
-	agentGroup.GET("/memories", h.ListMemories)
+	register(http.MethodGet, "/tools", types.PermissionAgentChat, h.ListTools)
+	register(http.MethodGet, "/memories", types.PermissionAgentPromptRead, h.ListMemories)
 }
 
 func apiTurnContext(c *gin.Context, sessionID string) context.Context {

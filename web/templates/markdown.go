@@ -14,6 +14,7 @@ var (
 	reInlineCode = regexp.MustCompile("`([^`\n]+)`")
 	reBold       = regexp.MustCompile(`\*\*([^*\n]+)\*\*`)
 	reItalic     = regexp.MustCompile(`\*([^*\n]+)\*`)
+	reOrdered    = regexp.MustCompile(`^[0-9]+\. `)
 	reRawSVGTag  = regexp.MustCompile(`(?s)&lt;svg[\s\S]*?&lt;/svg&gt;`)
 )
 
@@ -62,12 +63,12 @@ func RenderMarkdown(raw string) templ.Component {
 	for _, line := range lines {
 		trimmed := strings.TrimSpace(line)
 
-		// Check for unclosed list
-		isBullet := strings.HasPrefix(trimmed, "- ") || strings.HasPrefix(trimmed, "* ") || strings.HasPrefix(trimmed, "• ")
-		isNumbered := len(trimmed) > 2 && trimmed[0] >= '0' && trimmed[0] <= '9' && (trimmed[1] == '.' || (len(trimmed) > 3 && trimmed[2] == '.'))
+		marker, item, _ := strings.Cut(trimmed, " ")
+		isBullet := item != "" && (marker == "-" || marker == "*" || marker == "•")
+		orderedMarker := reOrdered.FindString(trimmed)
 
 		if isBullet {
-			itemContent := strings.TrimSpace(trimmed[2:])
+			itemContent := strings.TrimSpace(item)
 			if !inList || listType != "ul" {
 				if inList {
 					outLines = append(outLines, "</"+listType+">")
@@ -78,9 +79,8 @@ func RenderMarkdown(raw string) templ.Component {
 			}
 			outLines = append(outLines, fmt.Sprintf(`<li dir="auto">%s</li>`, itemContent))
 			continue
-		} else if isNumbered {
-			dotIdx := strings.Index(trimmed, ".")
-			itemContent := strings.TrimSpace(trimmed[dotIdx+1:])
+		} else if orderedMarker != "" {
+			itemContent := strings.TrimSpace(strings.TrimPrefix(trimmed, orderedMarker))
 			if !inList || listType != "ol" {
 				if inList {
 					outLines = append(outLines, "</"+listType+">")

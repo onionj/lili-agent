@@ -23,6 +23,7 @@ import (
 
 	"github.com/a-h/templ"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/onionj/lili-agent/envs"
 	"github.com/onionj/lili-agent/internal/agent"
 	"github.com/onionj/lili-agent/internal/attachments"
@@ -120,6 +121,7 @@ func (h *WebHandler) RegisterRoutes(r *gin.Engine) {
 		mainGroup.GET("/", h.ChatPage)
 		mainGroup.GET("/chat", h.ChatPage)
 		mainGroup.POST("/chat/send", h.ChatSend)
+		mainGroup.POST("/chat/safety/decision", h.ChatSafetyDecision)
 		mainGroup.DELETE("/chat/clear", h.ChatClear)
 		mainGroup.POST("/chat/new", h.ChatNewSession)
 		mainGroup.POST("/chat/session/delete", h.ChatDeleteSession)
@@ -173,6 +175,7 @@ func (h *WebHandler) RegisterRoutes(r *gin.Engine) {
 }
 
 func (h *WebHandler) ChatPage(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
 	sessionID := c.DefaultQuery("session_id", "web-default")
 	sessions, _ := h.agent.GetSessionStore().ListSessions(c.Request.Context())
 	totalCount, _ := h.agent.GetSessionStore().GetHistoryCount(c.Request.Context(), sessionID)
@@ -188,11 +191,11 @@ func (h *WebHandler) ChatPage(c *gin.Context) {
 			totalCount = -1
 		}
 	}
-	renderTempl(c, http.StatusOK, templates.ChatPage(sessionID, sessions, history, totalCount, sidebarRevision(sessions), h.webUploadMiB(), h.agent.IsSessionRunning(sessionID)))
+	renderTempl(c, http.StatusOK, templates.ChatPage(sessionID, sessions, history, totalCount, sidebarRevision(sessions), h.webUploadMiB(), h.agent.IsSessionRunning(sessionID), h.webSafetyRequests(c, sessionID)))
 }
 
 func (h *WebHandler) ChatNewSession(c *gin.Context) {
-	newID := fmt.Sprintf("chat-%s", time.Now().Format("0102-150405"))
+	newID := "chat-" + uuid.NewString()
 	c.Redirect(http.StatusSeeOther, "/chat?session_id="+newID)
 }
 
@@ -275,6 +278,10 @@ func (h *WebHandler) ChatSync(c *gin.Context) {
 	revision := sidebarRevision(sessions)
 	_, live := h.liveTurns.Load(sessionID)
 	result := gin.H{"live": live, "total_count": total, "running": running, "sidebar_revision": revision}
+	var safetyHTML bytes.Buffer
+	if err := templates.ChatSafetyRequests(sessionID, h.webSafetyRequests(c, sessionID)).Render(ctx, &safetyHTML); err == nil {
+		result["safety_html"] = safetyHTML.String()
+	}
 	if revision != c.Query("sidebar") {
 		var buf bytes.Buffer
 		if err := templates.ChatSessionRows(sessionID, sessions).Render(ctx, &buf); err != nil {
@@ -433,6 +440,7 @@ func (h *WebHandler) ChatSend(c *gin.Context) {
 	value, _ := c.Get("web_roles")
 	if roles, ok := value.([]string); ok && slices.Contains(roles, "admin") {
 		turnCtx = tools.WithAdminSessionHistory(turnCtx, sessionID)
+		turnCtx = safety.WithWebApprovalRequests(turnCtx)
 	}
 
 	if isStream {

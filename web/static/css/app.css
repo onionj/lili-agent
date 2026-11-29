@@ -1989,3 +1989,36 @@ body {
   margin-block: .35rem;
   border-radius: 8px;
 }
+
+.chat-safety-request {
+    margin-bottom: 0.55rem;
+    padding: 0.65rem 0.8rem;
+    border: 1px solid var(--border);
+    border-radius: 0.65rem;
+    background: var(--bg-secondary);
+}
+
+.chat-safety-request p,
+.chat-safety-error {
+    margin: 0.3rem 0;
+    font-size: 0.85rem;
+}
+
+.chat-safety-request pre {
+    max-height: 6rem;
+    overflow: auto;
+    text-align: left;
+}
+
+.chat-safety-request form {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+}
+
+#chat-safety-requests {
+    max-height: 35vh;
+    overflow: auto;
+}

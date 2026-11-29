@@ -14,6 +14,7 @@ import (
 	"github.com/onionj/lili-agent/internal/agent"
 	"github.com/onionj/lili-agent/internal/database"
 	"github.com/onionj/lili-agent/internal/handlers"
+	"github.com/onionj/lili-agent/internal/middleware"
 	"github.com/onionj/lili-agent/internal/prompt"
 	"github.com/onionj/lili-agent/internal/tools"
 	"github.com/onionj/lili-agent/internal/types"
@@ -118,6 +119,74 @@ func setupTestAgent(t *testing.T, clients ...llm.Client) (*agent.Agent, *gin.Eng
 	}
 
 	return ag, router, cleanup
+}
+
+func TestAgentRoutePermissionMapping(t *testing.T) {
+	ag, _, cleanup := setupTestAgent(t)
+	defer cleanup()
+	handler := handlers.NewAgentHandler(ag, logger.NewDefault())
+	router := gin.New()
+	handler.RegisterRoutes(router.Group("/api/v1"), func(permission types.Permission) gin.HandlerFunc {
+		return func(c *gin.Context) {
+			c.Header("X-Test-Permission", string(permission))
+			c.AbortWithStatus(http.StatusNoContent)
+		}
+	}, nil)
+
+	for _, route := range []struct {
+		method     string
+		path       string
+		permission types.Permission
+	}{
+		{http.MethodPost, "/chat", types.PermissionAgentChat},
+		{http.MethodGet, "/chat/stream", types.PermissionAgentChat},
+		{http.MethodPost, "/chat/stream", types.PermissionAgentChat},
+		{http.MethodGet, "/sessions/example", types.PermissionAgentChat},
+		{http.MethodDelete, "/sessions/example", types.PermissionAgentChat},
+		{http.MethodGet, "/tools", types.PermissionAgentChat},
+		{http.MethodGet, "/prompt", types.PermissionAgentPromptRead},
+		{http.MethodPost, "/prompt/preview", types.PermissionAgentPromptRead},
+		{http.MethodGet, "/memories", types.PermissionAgentPromptRead},
+		{http.MethodPut, "/prompt", types.PermissionAgentPromptWrite},
+	} {
+		t.Run(route.method+" "+route.path, func(t *testing.T) {
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, httptest.NewRequest(route.method, "/api/v1/agent"+route.path, nil))
+			require.Equal(t, string(route.permission), response.Header().Get("X-Test-Permission"))
+			require.Equal(t, http.StatusNoContent, response.Code)
+		})
+	}
+}
+
+func TestAgentAPIAllowsConfiguredPermissions(t *testing.T) {
+	ag, _, cleanup := setupTestAgent(t)
+	defer cleanup()
+	handler := handlers.NewAgentHandler(ag, logger.NewDefault())
+	router := gin.New()
+	handler.RegisterRoutes(router.Group("/api/v1"), middleware.RequirePermission, func(c *gin.Context) {
+		c.Set(string(types.ContextKeyAuthInfo), &types.AuthInfo{
+			Permissions: []types.Permission{types.PermissionAgentChat, types.PermissionAgentPromptRead, types.PermissionAgentPromptWrite},
+		})
+		c.Next()
+	})
+
+	for _, tc := range []struct {
+		method string
+		path   string
+		body   string
+		want   string
+	}{
+		{http.MethodGet, "/tools", "", "save_memory"},
+		{http.MethodGet, "/prompt", "", "Test Lili"},
+		{http.MethodPut, "/prompt", `{"content":"Test persona update"}`, "Persona updated successfully"},
+	} {
+		response := httptest.NewRecorder()
+		request := httptest.NewRequest(tc.method, "/api/v1/agent"+tc.path, bytes.NewBufferString(tc.body))
+		request.Header.Set("Content-Type", "application/json")
+		router.ServeHTTP(response, request)
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		require.Contains(t, response.Body.String(), tc.want)
+	}
 }
 
 func TestAgentChat(t *testing.T) {

@@ -27,3 +27,27 @@ func TestNewEnvUsesServiceEnvironmentWithoutDotenv(t *testing.T) {
 		t.Fatal("persistent paths were not resolved from LILI_DATA_DIR")
 	}
 }
+
+func TestNewEnvNormalizesSubPathIndependentlyOfHostURL(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("JWT_SECRET", "only-for-environment-test-at-least-32-bytes")
+	for _, tc := range []struct {
+		name string
+		host string
+		path string
+		want string
+	}{
+		{"without host", "", "panel/", "/panel/api/v1"},
+		{"with trailing host slash", "https://example.org/", "panel", "/panel/api/v1"},
+		{"already normalized", "https://example.org", "/panel", "/panel/api/v1"},
+		{"root", "https://example.org", "/", "/api/v1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("HOST_URL", tc.host)
+			t.Setenv("SUB_PATH", tc.path)
+			if got := NewEnv().GetApiV1UrlWithSubPath(); got != tc.want {
+				t.Fatalf("prefixed API path = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

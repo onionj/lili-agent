@@ -11,6 +11,7 @@ import (
 	"github.com/onionj/lili-agent/envs"
 	"github.com/onionj/lili-agent/internal/agent"
 	"github.com/onionj/lili-agent/internal/backup"
+	"github.com/onionj/lili-agent/internal/database"
 	"github.com/onionj/lili-agent/pkg/llm"
 	"github.com/onionj/lili-agent/pkg/logger"
 	"github.com/stretchr/testify/require"
@@ -139,4 +140,33 @@ func TestStageRejectsUnexpectedSQLiteSchema(t *testing.T) {
 	require.NoError(t, backup.CreateZip(ctx, incoming, &archive))
 	_, err = backup.Stage(ctx, filepath.Join(dir, "active.db"), &archive)
 	require.ErrorContains(t, err, "unsupported SQLite schema")
+}
+
+func TestIncompleteBackupPreservesActiveDatabase(t *testing.T) {
+	for _, table := range []string{"agent_schedules", "agent_token_logs"} {
+		t.Run(table, func(t *testing.T) {
+			ctx := context.Background()
+			dir := t.TempDir()
+			active := filepath.Join(dir, "active.db")
+			incoming := filepath.Join(dir, "incomplete.db")
+			activeDB := seedDatabase(t, active, "current")
+			db := seedDatabase(t, incoming, "incomplete")
+			env := &envs.Env{DBPath: active}
+			log := logger.NewDefault()
+			_, err := database.NewMigrationManager(db, log).RunMigrations(ctx, env)
+			require.NoError(t, err)
+			_, err = db.Exec("DROP TABLE " + table)
+			require.NoError(t, err)
+			var archive bytes.Buffer
+			require.NoError(t, backup.CreateZip(ctx, incoming, &archive))
+			preview, err := backup.Stage(ctx, active, &archive)
+			require.NoError(t, err)
+			require.NoError(t, backup.Confirm(ctx, active, preview.ID))
+			require.NoError(t, activeDB.Close())
+
+			_, err = backup.ApplyPending(ctx, env, log)
+			require.ErrorIs(t, err, backup.ErrRestoreRejected)
+			require.Equal(t, "current", readMessage(t, active))
+		})
+	}
 }

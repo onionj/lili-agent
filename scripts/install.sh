@@ -137,7 +137,7 @@ Options:
   --instance NAME         Select default or a named instance (lowercase letters, digits, hyphens)
   --install-dir PATH      Choose a dedicated directory on first install
   --port PORT             Select the listen port on install or explicitly change it
-  --access isolated|host  Set filesystem access for the service account
+  --access isolated|host  Run as an isolated service account or as root
   --instances             List installed and retained instances with their paths
   --non-interactive       Use defaults if no configuration exists
   --configure             Review and edit existing settings interactively
@@ -194,7 +194,9 @@ while (($#)); do
     esac
 done
 
-
+if $configure && [[ $action != install ]]; then
+    fail "--configure cannot be combined with --$action."
+fi
 registry=/opt/lili-agent-instances
 default_dir=/opt/lili
 
@@ -685,16 +687,30 @@ if $configure || { $interactive && ! $had_config && [[ -z $config_file ]]; }; th
         *) fail 'Choose yes or no for HTTPS.' ;;
     esac
 fi
+existing_root=false
+if [[ -f $unit ]] && grep -Eq '^[[:space:]]*User[[:space:]]*=[[:space:]]*root[[:space:]]*$' "$unit"; then
+    existing_root=true
+fi
 if $interactive && [[ -z $requested_access ]] && { $configure || [[ ! -f $unit ]]; }; then
     current_access=host
-    if [[ -f $unit ]] && ! grep -Fxq '# Lili access: host' "$unit"; then current_access=isolated; fi
-    printf 'Host mode allows commands to use files and devices available to the service account.\n' >&8
+    if [[ -f $unit ]] && ! $existing_root; then
+        current_access=isolated
+        if grep -Fxq '# Lili access: host' "$unit"; then current_access='host (service account)'; fi
+    fi
+    printf 'Host mode runs Lili and its commands as root. Isolated mode uses a restricted service account.\n' >&8
     printf 'Access mode [%s] (isolated/host, Enter keeps current): ' "$current_access" >&8
     IFS= read -r requested_access <&8 || fail 'Configuration canceled.'
     case "$requested_access" in
         ""|isolated|host) ;;
         *) fail 'Choose isolated or host for the access mode.' ;;
     esac
+fi
+access_mode=${requested_access:-host}
+runtime_user=$service
+if [[ -z $requested_access && -f $unit ]]; then
+    if $existing_root; then runtime_user=root; fi
+elif [[ $access_mode == host ]]; then
+    runtime_user=root
 fi
 address=$(env_value SERVER_ADDRESS "$candidate")
 address=${address:-127.0.0.1:8085}
@@ -777,15 +793,32 @@ if account=$(getent passwd "$service"); then
 else
     useradd --system --user-group --home-dir "$data_dir" --shell /sbin/nologin "$service"
 fi
+data_owner=$runtime_user
 if [[ -e $data_dir ]]; then
-    [[ -d $data_dir && $(stat -c %U -- "$data_dir") == "$service" ]] || fail "Unexpected owner or type for $data_dir."
+    [[ -d $data_dir ]] || fail "Unexpected file type for $data_dir."
+    data_owner=$(stat -c %U -- "$data_dir")
+    [[ $data_owner == root || $data_owner == "$service" ]] || fail "Unexpected owner for $data_dir."
 else
-    install -d -m 0700 -o "$service" -g "$service" "$data_dir"
+    install -d -m 0700 -o "$runtime_user" -g "$runtime_user" "$data_dir"
 fi
 staged_binary=$(mktemp "$install_dir/.lili-agent.XXXXXXXX")
 install -m 0755 "$binary" "$staged_binary"
 # Verify the executable before replacing a working installation.
 runuser -u "$service" -- "$staged_binary" --help >/dev/null || fail 'The binary could not run on this machine.'
+
+if [[ $data_owner != "$runtime_user" ]]; then
+    mounts=$(findmnt -rn -o TARGET) || fail 'Could not inspect mounts before changing data ownership.'
+    while IFS= read -r mount; do
+        if [[ $mount == "$data_dir" || $mount == "$data_dir/"* ]]; then
+            fail "Unmount $mount before changing access mode."
+        fi
+    done <<< "$mounts"
+    if [[ -n $fragment ]]; then systemctl stop "$service.service"; fi
+    # Move ownership only for files and directories managed by the previous mode.
+    # Leave shared hard links, symlinks and special files alone.
+    find -P "$data_dir" -xdev -depth -user "$data_owner" \( -type d -o -type f -links 1 \) \
+        -exec chown -h -- "$runtime_user:$runtime_user" {} + || fail 'Could not change Lili data ownership.'
+fi
 
 if ! $had_config || ! cmp -s "$config" "$candidate"; then
     if $had_config; then
@@ -800,11 +833,10 @@ fi
 
 chmod 0600 "$config"
 
-access_mode=${requested_access:-host}
 if [[ $access_mode == host ]]; then
-    access_settings='PrivateTmp=false\nProtectSystem=false\nProtectHome=false'
+    access_settings='NoNewPrivileges=false\nPrivateTmp=false\nProtectSystem=false\nProtectHome=false'
 else
-    access_settings='PrivateTmp=true\nProtectSystem=strict\nProtectHome=true'
+    access_settings='NoNewPrivileges=true\nPrivateTmp=true\nProtectSystem=strict\nProtectHome=true'
 fi
 
 cat > "$tmp_dir/lili-agent.service" <<UNIT
@@ -815,15 +847,14 @@ After=network-online.target
 
 [Service]
 Type=simple
-User=$service
-Group=$service
+User=$runtime_user
+Group=$runtime_user
 WorkingDirectory=$install_dir
 EnvironmentFile=$config
 ExecStart=$target serve
 Restart=on-failure
 RestartSec=5
 UMask=0077
-NoNewPrivileges=true
 # Lili access: $access_mode
 $(printf '%b' "$access_settings")
 ReadWritePaths=$install_dir
@@ -847,19 +878,21 @@ if [[ ! -e $unit && ! -L $unit ]]; then
     install -m 0644 "$tmp_dir/lili-agent.service" "$unit"
 elif [[ -n $requested_access ]]; then
     staged_unit=$(mktemp "$install_dir/.service.XXXXXXXX")
-    awk -v mode="$access_mode" -v settings="$access_settings" '
+    awk -v mode="$access_mode" -v account="$runtime_user" -v settings="$access_settings" '
         /^[[:space:]]*\[Service\][[:space:]]*$/ {
             in_service = 1
             if (!written) {
                 print
                 print "# Lili access: " mode
+                print "User=" account
+                print "Group=" account
                 print settings
                 written = 1
                 next
             }
         }
         /^[[:space:]]*\[/ && !/^[[:space:]]*\[Service\][[:space:]]*$/ { in_service = 0 }
-        in_service && /^[[:space:]]*(PrivateTmp|ProtectSystem|ProtectHome)[[:space:]]*=/ { next }
+        in_service && /^[[:space:]]*(User|Group|NoNewPrivileges|PrivateTmp|ProtectSystem|ProtectHome)[[:space:]]*=/ { next }
         in_service && /^# Lili access:/ { next }
         { print }
         END { if (!written) exit 1 }

@@ -56,7 +56,7 @@ func TestLiveRouter(t *testing.T) {
 	require.NoError(t, err)
 	cache := database.NewCacheManager()
 	defer cache.Close()
-	s, err := New(env, db, cache, log, nil, true)
+	s, err := New(env, db, cache, log, true)
 	require.NoError(t, err)
 	responses := map[string]*agent.AgentResponse{}
 	turn := func(t *testing.T, id, query string) (string, string) {

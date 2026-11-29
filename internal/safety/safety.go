@@ -3,6 +3,7 @@ package safety
 import (
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
 	"sync"
 	"time"
@@ -18,13 +19,25 @@ const (
 	StatusRejected ApprovalStatus = "rejected"
 )
 
+const ApprovalTimeout = 2 * time.Minute
+
 type Execution struct {
 	Session        string
 	Language       string
 	TimeoutSeconds int
+	Web            bool
 }
 
 type approvalContextKey struct{}
+type webApprovalContextKey struct{}
+
+func WithWebApprovalRequests(ctx context.Context) context.Context {
+	return context.WithValue(ctx, webApprovalContextKey{}, true)
+}
+
+func IsWebApprovalRequest(ctx context.Context) bool {
+	return ctx.Value(webApprovalContextKey{}) == true
+}
 
 // WithApproval attaches the operator decision to its single follow-up turn.
 func WithApproval(ctx context.Context, id string) context.Context {
@@ -40,6 +53,7 @@ type ApprovalRequest struct {
 	Reason    string         `json:"reason"`
 	Status    ApprovalStatus `json:"status"`
 	CreatedAt time.Time      `json:"created_at"`
+	ExpiresAt time.Time      `json:"expires_at"`
 }
 
 type Manager struct {
@@ -109,6 +123,10 @@ func (m *Manager) CreatePending(toolName, command, reason string, execution Exec
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	now := time.Now()
+	maps.DeleteFunc(m.pending, func(_ string, req ApprovalRequest) bool {
+		return !now.Before(req.ExpiresAt)
+	})
 	req := ApprovalRequest{
 		ID:        uuid.NewString(),
 		ToolName:  toolName,
@@ -116,7 +134,8 @@ func (m *Manager) CreatePending(toolName, command, reason string, execution Exec
 		Command:   command,
 		Reason:    reason,
 		Status:    StatusPending,
-		CreatedAt: time.Now().UTC(),
+		CreatedAt: now.UTC(),
+		ExpiresAt: now.Add(ApprovalTimeout),
 	}
 	m.pending[req.ID] = req
 	return &req
@@ -126,21 +145,32 @@ func (m *Manager) Get(id string) (*ApprovalRequest, bool) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	req, ok := m.pending[id]
-	if !ok {
+	if !ok || !time.Now().Before(req.ExpiresAt) {
 		return nil, false
 	}
 	return &req, true
 }
 
 func (m *Manager) Decide(id, session string, approve bool) (*ApprovalRequest, error) {
+	return m.decide(id, session, approve, false)
+}
+
+func (m *Manager) DecideWeb(id, session string, approve bool) (*ApprovalRequest, error) {
+	return m.decide(id, session, approve, true)
+}
+
+func (m *Manager) decide(id, session string, approve, web bool) (*ApprovalRequest, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	req, ok := m.pending[id]
-	if !ok || req.Execution.Session != session {
+	if !ok || req.Execution.Session != session || req.Execution.Web != web {
 		return nil, fmt.Errorf("approval request %s not found", id)
 	}
 
+	if !time.Now().Before(req.ExpiresAt) {
+		return nil, fmt.Errorf("approval request %s expired", id)
+	}
 	if req.Status != StatusPending {
 		return nil, fmt.Errorf("approval request %s already %s", id, req.Status)
 	}
@@ -157,9 +187,10 @@ func (m *Manager) ListPending() []*ApprovalRequest {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
+	now := time.Now()
 	var list []*ApprovalRequest
 	for _, req := range m.pending {
-		if req.Status == StatusPending {
+		if req.Status == StatusPending && now.Before(req.ExpiresAt) {
 			list = append(list, &req)
 		}
 	}
@@ -175,7 +206,7 @@ func (m *Manager) ConsumeApproval(ctx context.Context, toolName, command string,
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	req, ok := m.pending[id]
-	if !ok || req.Status != StatusApproved || req.consumed || req.ToolName != toolName || req.Command != command || req.Execution != execution {
+	if !ok || !time.Now().Before(req.ExpiresAt) || req.Status != StatusApproved || req.consumed || req.ToolName != toolName || req.Command != command || req.Execution != execution {
 		return false
 	}
 	req.consumed = true

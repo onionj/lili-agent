@@ -164,47 +164,6 @@ func (s *SessionStore) getHistory(ctx context.Context, sessionID string, limit i
 	return messages, rows.Err()
 }
 
-// GetHistoryAfter returns messages in session created after offset
-func (s *SessionStore) GetHistoryAfter(ctx context.Context, sessionID string, offset int) ([]llm.Message, error) {
-	if offset < 0 {
-		offset = 0
-	}
-
-	query := `
-	SELECT m.role, m.content, m.tool_calls, m.tool_call_id, COALESCE(a.files, '')
-	FROM agent_chat_messages m LEFT JOIN agent_message_attachments a ON a.message_id = m.id
-	WHERE m.session_id = ?
-	ORDER BY m.created_at ASC
-	LIMIT 100 OFFSET ?`
-
-	rows, err := s.db.QueryContext(ctx, query, sessionID, offset)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var messages []llm.Message
-	for rows.Next() {
-		var msg llm.Message
-		var toolCallsJSON, toolCallID, files string
-		if err := rows.Scan(&msg.Role, &msg.Content, &toolCallsJSON, &toolCallID, &files); err != nil {
-			continue
-		}
-		if toolCallID != "" {
-			msg.ToolCallID = toolCallID
-		}
-		if toolCallsJSON != "" {
-			_ = json.Unmarshal([]byte(toolCallsJSON), &msg.ToolCalls)
-		}
-		if files != "" {
-			_ = json.Unmarshal([]byte(files), &msg.Attachments)
-		}
-		messages = append(messages, msg)
-	}
-
-	return messages, rows.Err()
-}
-
 func (s *SessionStore) ClearSession(ctx context.Context, sessionID string) error {
 	return s.clearSession(ctx, sessionID, false)
 }

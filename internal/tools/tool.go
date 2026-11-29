@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+	"unicode/utf8"
 
 	"github.com/onionj/lili-agent/pkg/llm"
 )
@@ -83,20 +84,20 @@ func (r *Registry) Execute(ctx context.Context, name string, args json.RawMessag
 	return tool.Execute(ctx, args)
 }
 
-// SmartTruncate preserves the beginning (e.g. 1500 chars) and the end (e.g. 2500 chars)
-// of large outputs so that both headers and trailing errors/results remain visible to the agent.
-// This matches the smart middle-truncation behavior used in Muse and production agent environments.
-func SmartTruncate(text string, maxChars int) string {
-	if len(text) <= maxChars || maxChars <= 100 {
+// SmartTruncate keeps the beginning and end of large outputs within a byte budget.
+func SmartTruncate(text string, maxBytes int) string {
+	if len(text) <= maxBytes || maxBytes <= 100 {
 		return text
 	}
-	headChars := maxChars * 3 / 8
-	tailChars := maxChars - headChars - 50
-	if tailChars <= 0 {
-		headChars = maxChars / 2
-		tailChars = maxChars / 2
+	headEnd := maxBytes * 3 / 8
+	tailStart := len(text) - (maxBytes - headEnd - 50)
+	for headEnd > 0 && !utf8.RuneStart(text[headEnd]) {
+		headEnd--
 	}
-	omitted := len(text) - (headChars + tailChars)
+	for tailStart < len(text) && !utf8.RuneStart(text[tailStart]) {
+		tailStart++
+	}
+	omitted := utf8.RuneCountInString(text[headEnd:tailStart])
 	return fmt.Sprintf("%s\n\n... [Truncated %d characters] ...\n\n%s",
-		text[:headChars], omitted, text[len(text)-tailChars:])
+		text[:headEnd], omitted, text[tailStart:])
 }

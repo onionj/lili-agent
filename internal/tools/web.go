@@ -93,9 +93,16 @@ func (t *WebSearchTool) Execute(ctx context.Context, rawArgs json.RawMessage) (a
 	}
 	defer resp.Body.Close()
 
-	bodyBytes, err := io.ReadAll(progressReader{ctx, resp.Body})
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return nil, fmt.Errorf("search returned HTTP %d", resp.StatusCode)
+	}
+	const maxSearchBytes = 512 << 10
+	bodyBytes, err := io.ReadAll(io.LimitReader(progressReader{ctx, resp.Body}, maxSearchBytes+1))
 	if err != nil {
 		return nil, err
+	}
+	if len(bodyBytes) > maxSearchBytes {
+		return nil, errors.New("search response exceeds the size limit")
 	}
 
 	htmlContent := string(bodyBytes)

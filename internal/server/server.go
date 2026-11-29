@@ -28,7 +28,6 @@ import (
 	"github.com/onionj/lili-agent/internal/telegram"
 	"github.com/onionj/lili-agent/internal/tools"
 	"github.com/onionj/lili-agent/internal/types"
-	"github.com/onionj/lili-agent/pkg/httpclient"
 	"github.com/onionj/lili-agent/pkg/llm"
 	"github.com/onionj/lili-agent/pkg/logger"
 	"github.com/onionj/lili-agent/pkg/ratelimit"
@@ -51,7 +50,6 @@ type Server struct {
 	logger          *logger.Logger
 	db              *database.DB
 	cache           *database.CacheManager
-	httpClient      httpclient.ClientI
 	env             *envs.Env
 	agent           *agent.Agent
 	telegramBot     *telegram.Bot
@@ -62,7 +60,7 @@ type Server struct {
 }
 
 // New creates a new server instance
-func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *logger.Logger, httpClient httpclient.ClientI, runTests bool) (*Server, error) {
+func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *logger.Logger, runTests bool) (*Server, error) {
 	gin.SetMode(gin.ReleaseMode)
 
 	router := gin.New()
@@ -214,7 +212,6 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 		logger:          logger,
 		db:              db,
 		cache:           cache,
-		httpClient:      httpClient,
 		env:             env,
 		agent:           ag,
 		telegramBot:     bot,

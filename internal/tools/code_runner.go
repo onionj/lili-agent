@@ -133,20 +133,36 @@ func (t *CodeRunnerTool) Execute(ctx context.Context, rawArgs json.RawMessage) (
 
 	// Verify command safety if safety manager is enabled
 	if t.safetyManager != nil {
-		execution := safety.Execution{Session: scheduler.SessionFromContext(ctx), Language: lang, TimeoutSeconds: args.TimeoutSeconds}
+		execution := safety.Execution{Session: scheduler.SessionFromContext(ctx), Language: lang, TimeoutSeconds: args.TimeoutSeconds, Web: safety.IsWebApprovalRequest(ctx)}
 		if isDangerous, reason := t.safetyManager.CheckSafety(args.Code); isDangerous && !t.safetyManager.ConsumeApproval(ctx, t.Name(), args.Code, execution) {
 			req := t.safetyManager.CreatePending(t.Name(), args.Code, reason, execution)
 			return map[string]any{
 				"status":              "requires_user_approval",
 				"approval_request_id": req.ID,
+				"approval_expires_at": req.ExpiresAt.UTC(),
 				"warning":             "دستور حاوی عملیات بالقوه خطرناک یا مخرب شناسایی شد و نیاز به تأیید کاربر دارد.",
 				"danger_reason":       reason,
 				"command":             args.Code,
-				"instruction":         "اجرای این دستور متوقف شد. این هشدار را به کاربر اطلاع دهید و درخواست تأیید یا رویکرد جایگزین بخواهید.",
+				"instruction":         "اجرای این دستور متوقف شد. این هشدار را به کاربر اطلاع دهید و درخواست تأیید یا رویکرد جایگزین بخواهید. تأیید فقط تا زمان انقضای درخواست معتبر است.",
 			}, nil
 		}
 	}
 
+	return t.run(ctx, args, lang)
+}
+
+// ExecuteApproved runs the recorded web command after consuming its exact, live approval.
+func (t *CodeRunnerTool) ExecuteApproved(ctx context.Context, req *safety.ApprovalRequest) (any, error) {
+	if t.safetyManager == nil || !req.Execution.Web ||
+		!t.safetyManager.ConsumeApproval(safety.WithApproval(ctx, req.ID), t.Name(), req.Command, req.Execution) {
+		return nil, errors.New("approval is no longer valid")
+	}
+	return t.run(ctx, codeArgs{
+		Language: req.Execution.Language, Code: req.Command, TimeoutSeconds: req.Execution.TimeoutSeconds,
+	}, req.Execution.Language)
+}
+
+func (t *CodeRunnerTool) run(ctx context.Context, args codeArgs, lang string) (any, error) {
 	execTimeout := t.timeout
 	if scriptTimeout, direct := scheduler.DirectScriptTimeout(ctx); direct {
 		execTimeout = scriptTimeout

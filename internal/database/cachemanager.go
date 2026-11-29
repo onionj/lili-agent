@@ -136,18 +136,14 @@ func (m *CacheManager) Set(ctx context.Context, key string, value any, expiratio
 func (m *CacheManager) Get(ctx context.Context, key string) (string, error) {
 	m.mu.RLock()
 	item, found := m.items[key]
-	m.mu.RUnlock()
-
 	if !found || item.isExpired(time.Now()) {
-		if found {
-			m.mu.Lock()
-			delete(m.items, key)
-			m.mu.Unlock()
-		}
+		m.mu.RUnlock()
 		return "", ErrNil
 	}
+	value := item.value
+	m.mu.RUnlock()
 
-	switch v := item.value.(type) {
+	switch v := value.(type) {
 	case string:
 		return v, nil
 	case []byte:
@@ -204,18 +200,9 @@ func (m *CacheManager) Del(ctx context.Context, keys ...string) error {
 // Exists checks if a key exists and is not expired
 func (m *CacheManager) Exists(ctx context.Context, key string) (bool, error) {
 	m.mu.RLock()
+	defer m.mu.RUnlock()
 	item, found := m.items[key]
-	m.mu.RUnlock()
-
-	if !found || item.isExpired(time.Now()) {
-		if found {
-			m.mu.Lock()
-			delete(m.items, key)
-			m.mu.Unlock()
-		}
-		return false, nil
-	}
-	return true, nil
+	return found && !item.isExpired(time.Now()), nil
 }
 
 // Incr atomically increments an integer value stored at key with expiration

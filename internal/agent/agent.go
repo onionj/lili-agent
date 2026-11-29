@@ -179,11 +179,15 @@ func (a *Agent) UpdateLLMConfig(baseURL, apiKey, model string) {
 
 // GetConfig returns current agent configuration
 func (a *Agent) GetConfig() AgentConfig {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
 	return a.config
 }
 
 // UpdateConfig updates agent behavior dynamically
 func (a *Agent) UpdateConfig(cfg AgentConfig) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	if cfg.DefaultLanguage != "" {
 		a.config.DefaultLanguage = cfg.DefaultLanguage
 	}
@@ -247,6 +251,7 @@ func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, on
 	a.mu.Lock()
 	a.lastActive = time.Now().UTC()
 	a.mu.Unlock()
+	config := a.GetConfig()
 
 	var messages []llm.Message
 	var files []llm.Attachment
@@ -259,7 +264,7 @@ func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, on
 			return nil, err
 		}
 	} else {
-		history, err = a.sessionStore.GetModelHistory(runCtx, sessionID, a.config.MaxHistoryTurns)
+		history, err = a.sessionStore.GetModelHistory(runCtx, sessionID, config.MaxHistoryTurns)
 		if err != nil {
 			a.logger.Warn("failed to fetch history", map[string]any{"error": err})
 		}
@@ -325,7 +330,7 @@ func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, on
 			return nil, cause
 		}
 		isUserStop := errors.Is(cause, ErrStoppedByUser)
-		isFa := strings.ToLower(a.config.DefaultLanguage) == "fa"
+		isFa := strings.EqualFold(config.DefaultLanguage, "fa")
 		var stopMsg string
 
 		if errors.Is(cause, ErrSteered) {
@@ -365,7 +370,7 @@ func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, on
 
 	modelTimeout := scheduler.RunContextFrom(runCtx).ModelRequestTimeout
 	// 4. ReAct loop
-	for iteration := 0; iteration < a.config.MaxIterations; iteration++ {
+	for iteration := 0; iteration < config.MaxIterations; iteration++ {
 		if errors.Is(runCtx.Err(), context.Canceled) {
 			return saveStopCheckpoint()
 		}
@@ -437,7 +442,7 @@ func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, on
 					"backoff": backoff.String(),
 					"error":   streamErr.Error(),
 				})
-				isFa := strings.ToLower(a.config.DefaultLanguage) == "fa"
+				isFa := strings.EqualFold(config.DefaultLanguage, "fa")
 				var retryMsg string
 				if isFa {
 					retryMsg = fmt.Sprintf("\n⚠️ قطعی یا کندی ارتباط با مدل/شبکه (%s). تلاش مجدد (%d/%d) بعد از %v...\n", streamErr.Error(), llmAttempt+1, maxLLMAttempts, backoff)
@@ -472,7 +477,7 @@ func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, on
 
 			// If transient network/LLM error exhausted all attempts
 			if isTransientLLMError(streamErr) {
-				isFa := strings.ToLower(a.config.DefaultLanguage) == "fa"
+				isFa := strings.EqualFold(config.DefaultLanguage, "fa")
 				var errMsg string
 				if isFa {
 					errMsg = fmt.Sprintf("⚠️ **توقف به دلیل قطعی ارتباط با شبکه/مدل:** پس از %d بار تلاش مکرر ارتباط برقرار نشد (%s). کارهای انجام‌شده تا مرحله %d در سابقه ذخیره شدند. هر زمان که مایل بودید، با ارسال پیام «ادامه بده» پردازش از سر گرفته می‌شود.", maxLLMAttempts, streamErr.Error(), len(executedTools))
@@ -587,11 +592,11 @@ func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, on
 		if scheduledTask {
 			return nil, fmt.Errorf("scheduled task produced no final response after %d iterations", iterationCount)
 		}
-		isFa := strings.ToLower(a.config.DefaultLanguage) == "fa"
+		isFa := strings.EqualFold(config.DefaultLanguage, "fa")
 		if isFa {
-			finalResponseContent = fmt.Sprintf("⚠️ **سقف تعداد مراحل مجاز (%d مرحله) به پایان رسید:** کارهای انجام‌شده تا این مرحله در سابقه ذخیره شدند. برای ادامه کار کافیست بگویید «ادامه بده».", a.config.MaxIterations)
+			finalResponseContent = fmt.Sprintf("⚠️ **سقف تعداد مراحل مجاز (%d مرحله) به پایان رسید:** کارهای انجام‌شده تا این مرحله در سابقه ذخیره شدند. برای ادامه کار کافیست بگویید «ادامه بده».", config.MaxIterations)
 		} else {
-			finalResponseContent = fmt.Sprintf("⚠️ **Iteration limit reached (%d steps):** All intermediate results were saved. Say 'continue' to proceed with the next steps.", a.config.MaxIterations)
+			finalResponseContent = fmt.Sprintf("⚠️ **Iteration limit reached (%d steps):** All intermediate results were saved. Say 'continue' to proceed with the next steps.", config.MaxIterations)
 		}
 		persistTurnMessage(llm.Message{Role: llm.RoleAssistant, Content: finalResponseContent})
 	}
@@ -915,7 +920,7 @@ func (a *Agent) InspectSessionPromptWithSoul(ctx context.Context, sessionID, use
 	if err != nil {
 		return prompt.PromptInspectionResult{}, fmt.Errorf("preview session memory: %w", err)
 	}
-	history, _ := a.sessionStore.GetModelHistory(ctx, sessionID, a.config.MaxHistoryTurns)
+	history, _ := a.sessionStore.GetModelHistory(ctx, sessionID, a.GetConfig().MaxHistoryTurns)
 	toolDefs := a.toolsRegistry.Definitions()
 	if userQuery != "" {
 		userQuery = a.userMessagePrefix(len(history) == 0) + userQuery

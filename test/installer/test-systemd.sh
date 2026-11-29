@@ -12,6 +12,7 @@ suffix=${root##*-}
 suffix=${suffix,,}
 names=("qa-$suffix-a" "qa-$suffix-b")
 ports=()
+root_probe=""
 cleanup() {
     local name marker
     for name in "${names[@]}"; do
@@ -22,6 +23,7 @@ cleanup() {
         marker="/opt/lili-agent-instances/$name"
         if [[ -f $marker && $(cat "$marker") == "$root/$name" ]]; then rm -f -- "$marker"; fi
     done
+    if [[ -n $root_probe ]]; then rm -f -- "$root_probe"; fi
     rm -rf -- "$root"
 }
 for name in "${names[@]}"; do
@@ -57,9 +59,15 @@ for name in "${names[@]}"; do
 done
 first=${names[0]}
 second=${names[1]}
-if runuser -u "lili-agent-$first" -- test -r "$root/$second/data/lili.db"; then
+if runuser -u "lili-agent-$second" -- test -r "$root/$first/data/lili.db"; then
     echo "An instance can read its neighbor's database" >&2; exit 1
 fi
+root_probe=$(mktemp /root/lili-smoke-XXXXXXXX)
+printf '%s\n' 'fixture readable by root' > "$root_probe"
+pid=$(systemctl show "lili-agent-$first.service" --property=MainPID --value)
+test "$(awk '/^Uid:/ {print $3}' "/proc/$pid/status")" = 0
+cmp "$root_probe" "/proc/$pid/root$root_probe"
+test "$(systemctl show "lili-agent-$second.service" --property=User --value)" = "lili-agent-$second"
 # Exercise the instance-specific renewal hook with a local test lineage.
 lineage="$root/test-lineage"
 tls="$root/$first/tls"
@@ -76,11 +84,24 @@ bash "$installer" --instance "$first" --non-interactive --binary "$binary"
 cmp "$root/original.env" "$root/$first/.env"
 test "$(systemctl show "lili-agent-$first.service" --property=ProtectSystem --value)" = no
 test "$(systemctl show "lili-agent-$first.service" --property=ProtectHome --value)" = no
-test "$(systemctl show "lili-agent-$first.service" --property=NoNewPrivileges --value)" = yes
+test "$(systemctl show "lili-agent-$first.service" --property=NoNewPrivileges --value)" = no
 test "$(systemctl show "lili-agent-$second.service" --property=ProtectSystem --value)" = strict
-cmp "$root/original.env" "$root/$first/.env"
+workspace="$root/$first/data/workspace"
+install -m 0600 "$root_probe" "$workspace/fixture.txt"
+ln -s "$root_probe" "$workspace/probe-link"
+ln "$root_probe" "$workspace/probe-hardlink"
 bash "$installer" --instance "$first" --non-interactive --binary "$binary" --access isolated
 test "$(systemctl show "lili-agent-$first.service" --property=ProtectSystem --value)" = strict
+test "$(systemctl show "lili-agent-$first.service" --property=NoNewPrivileges --value)" = yes
+test "$(systemctl show "lili-agent-$first.service" --property=User --value)" = "lili-agent-$first"
+runuser -u "lili-agent-$first" -- cat "$workspace/fixture.txt" | cmp "$root_probe" -
+test "$(stat -c %u "$root_probe")" = 0
+test "$(stat -c %u "$workspace/probe-link")" = 0
+curl -fsS "http://127.0.0.1:${ports[0]}/login" >/dev/null
+bash "$installer" --instance "$first" --non-interactive --binary "$binary" --access host
+test "$(systemctl show "lili-agent-$first.service" --property=User --value)" = root
+test "$(stat -c %u "$workspace/fixture.txt")" = 0
+cmp "$root_probe" "$workspace/fixture.txt"
 bash "$installer" --instance "$first" --uninstall --non-interactive
 test -s "$root/$first/data/lili.db"
 cmp "$root/original.env" "$root/$first/.env"

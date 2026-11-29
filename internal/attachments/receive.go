@@ -128,7 +128,8 @@ func inspect(root *os.Root, path string, received *Received) error {
 		return err
 	}
 	defer file.Close()
-	header, err := io.ReadAll(io.LimitReader(file, 8192))
+	const previewBytes = 8192
+	header, err := io.ReadAll(io.LimitReader(file, previewBytes+1))
 	if err != nil {
 		return err
 	}
@@ -153,6 +154,13 @@ func inspect(root *os.Root, path string, received *Received) error {
 		case ".ogg", ".oga", ".opus", ".wav", ".mp3", ".flac", ".m4a", ".aac", ".webm":
 			received.Voice = true
 		case ".txt", ".md", ".csv", ".tsv", ".json", ".jsonl", ".xml", ".yaml", ".yml", ".log":
+			if len(header) > previewBytes {
+				end := previewBytes
+				for end > previewBytes-utf8.UTFMax && !utf8.RuneStart(header[end]) {
+					end--
+				}
+				header = header[:end]
+			}
 			if utf8.Valid(header) && !bytes.ContainsRune(header, 0) {
 				received.Excerpt = string(header)
 				if received.File.Size > int64(len(header)) {

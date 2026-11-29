@@ -3,8 +3,10 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -75,6 +77,14 @@ func TestSmartTruncate(t *testing.T) {
 	assert.Contains(t, truncated, "[Truncated")
 	assert.True(t, len(truncated) <= 450)
 	assert.Equal(t, long[:20], truncated[:20])
+}
+
+func TestSmartTruncateKeepsUnicodeCharactersIntact(t *testing.T) {
+	truncated := SmartTruncate(strings.Repeat("س", 500), 404)
+
+	require.True(t, utf8.ValidString(truncated))
+	assert.Contains(t, truncated, "[Truncated")
+	assert.LessOrEqual(t, len(truncated), 404)
 }
 
 func TestFileOpsPaginatesAtUTF8Boundary(t *testing.T) {

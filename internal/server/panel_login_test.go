@@ -48,7 +48,7 @@ func TestPanelLoginWithAndWithoutCaptcha(t *testing.T) {
 			require.NoError(t, err)
 			cache := database.NewCacheManager()
 			defer cache.Close()
-			s, err := New(env, db, cache, log, nil, true)
+			s, err := New(env, db, cache, log, true)
 			require.NoError(t, err)
 			ts := httptest.NewUnstartedServer(s.GetRouter())
 			if tc.tls {

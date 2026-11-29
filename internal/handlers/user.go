@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"math"
 	"net/http"
 	"strconv"
 
@@ -136,21 +137,15 @@ func (h *UserHandler) UpdateUser(c *gin.Context) {
 // @Security CookieAuth
 // @Router /users [get]
 func (h *UserHandler) ListUsers(c *gin.Context) {
-	page, _ := c.GetQuery("page")
-	perPage, _ := c.GetQuery("per_page")
+	page, pageErr := strconv.Atoi(c.DefaultQuery("page", "1"))
+	perPage, perPageErr := strconv.Atoi(c.DefaultQuery("per_page", "10"))
+	if pageErr != nil || perPageErr != nil || page < 1 || perPage < 1 || page-1 > math.MaxInt/perPage {
+		response.Error(c, types.ErrBadRequest)
+		return
+	}
 	usernameFilter, _ := c.GetQuery("username")
 
-	pageInt := 1
-	if page != "" {
-		pageInt, _ = strconv.Atoi(page)
-	}
-
-	perPageInt := 10
-	if perPage != "" {
-		perPageInt, _ = strconv.Atoi(perPage)
-	}
-
-	users, total, apiErr := h.userService.ListUsers(c.Request.Context(), pageInt, perPageInt, usernameFilter)
+	users, total, apiErr := h.userService.ListUsers(c.Request.Context(), page, perPage, usernameFilter)
 	if apiErr != nil {
 		response.Error(c, apiErr)
 		return
@@ -166,16 +161,16 @@ func (h *UserHandler) ListUsers(c *gin.Context) {
 		}
 	}
 
-	totalPages := total / int64(perPageInt)
-	if total%int64(perPageInt) != 0 {
+	totalPages := total / int64(perPage)
+	if total%int64(perPage) != 0 {
 		totalPages++
 	}
 
 	response.Success(c, http.StatusOK, &types.UserListResponse{
 		Users:      userResponses,
 		Total:      total,
-		Page:       pageInt,
-		PerPage:    perPageInt,
+		Page:       page,
+		PerPage:    perPage,
 		TotalPages: int(totalPages),
 	})
 }

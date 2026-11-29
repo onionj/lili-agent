@@ -37,6 +37,7 @@ templ SchedulesPage(jobs []scheduler.Job) {
 					hx-post="/schedules/add"
 					hx-target="#schedules-table-body"
 					hx-swap="afterbegin"
+					hx-on::config-request="const {parameters} = event.detail; if (parameters.type === 'reminder' && parameters.run_at) { const localTime = new Date(parameters.run_at); if (!Number.isNaN(localTime.getTime())) parameters.run_at = localTime.toISOString(); }"
 					hx-on::after-request="const error = this.querySelector('[role=alert]'); error.hidden = event.detail.successful; error.textContent = event.detail.successful ? '' : event.detail.xhr.responseText; if (event.detail.successful) { this.elements.task_prompt.value = ''; this.closest('details').open = false; this.closest('details').querySelector('summary').focus(); }"
 				>
 					<div class="form-group schedule-form-prompt">

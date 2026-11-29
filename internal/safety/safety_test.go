@@ -1,12 +1,40 @@
 package safety_test
 
 import (
+	"context"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/onionj/lili-agent/internal/safety"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestApprovalRequestsExpireAfterTwoMinutes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		mgr := safety.NewManager(true)
+		execution := safety.Execution{Session: "fixture", Language: "bash", TimeoutSeconds: 10}
+		const command = "printf 'example'"
+		pending := mgr.CreatePending("run_code", command, "fixture", execution)
+		approved := mgr.CreatePending("run_code", command, "fixture", execution)
+		_, err := mgr.Decide(approved.ID, execution.Session, true)
+		require.NoError(t, err)
+
+		time.Sleep(2*time.Minute - time.Nanosecond)
+		require.Len(t, mgr.ListPending(), 1)
+		_, ok := mgr.Get(pending.ID)
+		require.True(t, ok)
+
+		time.Sleep(time.Nanosecond)
+		require.Empty(t, mgr.ListPending())
+		_, ok = mgr.Get(pending.ID)
+		require.False(t, ok)
+		_, err = mgr.Decide(pending.ID, execution.Session, true)
+		require.Error(t, err)
+		require.False(t, mgr.ConsumeApproval(safety.WithApproval(context.Background(), approved.ID), "run_code", command, execution))
+	})
+}
 
 func TestSafetyManager(t *testing.T) {
 	mgr := safety.NewManager(true)

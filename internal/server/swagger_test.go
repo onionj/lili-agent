@@ -37,7 +37,7 @@ func TestSwaggerCredentials(t *testing.T) {
 			cache := database.NewCacheManager()
 			defer cache.Close()
 
-			s, err := New(env, db, cache, log, nil, true)
+			s, err := New(env, db, cache, log, true)
 			require.NoError(t, err)
 			req := httptest.NewRequest(http.MethodGet, "/docs/index.html", nil)
 			req.SetBasicAuth(tc.user, tc.requestPassword)

@@ -127,6 +127,24 @@ data: {"id":"chatcmpl-t2AEa6CqFOivnsEP-YCU-QQ","object":"chat.completion.chunk",
 	assert.Equal(t, 82, resp.Usage.CompletionTokens)
 }
 
+func TestChatStreamAcceptsDataWithoutOptionalSpace(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = fmt.Fprint(w, "data:{\"choices\":[{\"delta\":{\"content\":\"Hello\"},\"finish_reason\":\"stop\"}]}\n\ndata:[DONE]\n\n")
+	}))
+	defer server.Close()
+
+	client := NewRouterClient(server.URL, "", "test-model", server.Client())
+	var streamed string
+	response, err := client.ChatStream(context.Background(), ChatRequest{}, func(chunk *StreamChunk) error {
+		streamed += chunk.Choices[0].Delta.Content
+		return nil
+	})
+	require.NoError(t, err)
+	require.Equal(t, "Hello", streamed)
+	require.Equal(t, "Hello", response.Choices[0].Message.Content)
+}
+
 func TestStreamToolCallsKeepTheirIndexes(t *testing.T) {
 	var first, second StreamChunk
 	require.NoError(t, json.Unmarshal([]byte(`{"choices":[{"delta":{"tool_calls":[{"index":1,"id":"b","function":{"name":"second","arguments":"{\"b\":"}},{"index":0,"id":"a","function":{"name":"first","arguments":"{\"a\":"}}]}}]}`), &first))

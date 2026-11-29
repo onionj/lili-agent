@@ -113,6 +113,40 @@ func TestWebPanel_Endpoints(t *testing.T) {
 	assert.Contains(t, wCSS.Body.String(), "--bg-primary")
 }
 
+func TestWebNewChatsHaveDistinctSessionIDs(t *testing.T) {
+	ag, router, cleanup := setupTestAgent(t)
+	defer cleanup()
+	log, _ := logger.New(logger.Config{Level: "info", Format: "console"})
+	handlers.NewWebHandler(ag, nil, nil, nil, nil, log).RegisterRoutes(router)
+
+	var previous string
+	for range 3 {
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/chat/new", nil))
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		location, err := url.Parse(response.Header().Get("Location"))
+		require.NoError(t, err)
+		require.Equal(t, "/chat", location.Path)
+		sessionID := location.Query().Get("session_id")
+		require.NotEmpty(t, sessionID)
+		require.NotEqual(t, previous, sessionID)
+		previous = sessionID
+	}
+}
+
+func TestWebClearHistoryControlEncodesSessionID(t *testing.T) {
+	ag, router, cleanup := setupTestAgent(t)
+	defer cleanup()
+	log, _ := logger.New(logger.Config{Level: "info", Format: "console"})
+	handlers.NewWebHandler(ag, nil, nil, nil, nil, log).RegisterRoutes(router)
+
+	const session = "Research & Development"
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/chat?session_id="+url.QueryEscape(session), nil))
+	require.Equal(t, http.StatusOK, response.Code)
+	require.Contains(t, response.Body.String(), `hx-delete="/chat/clear?session_id=Research+%26+Development"`)
+}
+
 func TestWebCompactShowsResultAfterReload(t *testing.T) {
 	const session = "compact-web-test"
 	const summary = "خلاصهٔ گفتگو برای کاربر"

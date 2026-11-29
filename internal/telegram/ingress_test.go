@@ -71,6 +71,25 @@ func TestForeignBotCommandIsIgnored(t *testing.T) {
 	}
 }
 
+func TestTelegramClearReportsStorageFailure(t *testing.T) {
+	bot, replies, _ := testBot(t)
+	db, err := sql.Open("sqlite", ":memory:")
+	require.NoError(t, err)
+	sessions, err := agent.NewSessionStore(db)
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+	bot.agent = agent.NewAgent(nil, nil, nil, nil, sessions, bot.logger)
+	bot.SetAllowedUsers([]string{"42"})
+
+	bot.handleMessage(&Message{From: &User{ID: 42}, Chat: Chat{ID: 42, Type: "private"}, Text: "/clear"})
+	select {
+	case reply := <-replies:
+		require.Contains(t, reply.Text, "تاریخچه گفتگو پاک نشد")
+	case <-time.After(3 * time.Second):
+		t.Fatal("expected a reply when storage is unavailable")
+	}
+}
+
 func TestTelegramQuestionMarkRepliesWithoutInterrupting(t *testing.T) {
 	for _, tc := range []struct {
 		name, lang, input, want string

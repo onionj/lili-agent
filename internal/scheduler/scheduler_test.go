@@ -146,3 +146,36 @@ func TestRecurringFailureIncludesPauseInstructionsInDelivery(t *testing.T) {
 	require.Contains(t, runs[1].PreviousResult, "Execution timed out")
 	require.NotContains(t, runs[1].PreviousResult, "Pause schedule")
 }
+
+func TestRunnerSkipsDueTaskPausedWhileEarlierTaskRuns(t *testing.T) {
+	ctx := context.Background()
+	db, err := sql.Open("sqlite", ":memory:")
+	require.NoError(t, err)
+	defer db.Close()
+	for _, migration := range migrations.GetAll() {
+		require.NoError(t, migration.Up(ctx, db, &envs.Env{}))
+	}
+	manager := NewManager(db)
+	firstAt := time.Now().UTC().Add(-time.Minute)
+	secondAt := firstAt.Add(time.Second)
+	_, err = manager.Create(ctx, Job{SessionID: "web-default", Mode: ModeTask, TaskPrompt: "First task", RunAt: &firstAt})
+	require.NoError(t, err)
+	second, err := manager.Create(ctx, Job{SessionID: "web-default", Mode: ModeTask, TaskPrompt: "Second task", RunAt: &secondAt})
+	require.NoError(t, err)
+
+	var executed []string
+	runner := NewRunner(manager, logger.NewDefault(),
+		func(ctx context.Context, _, task string) (string, error) {
+			executed = append(executed, task)
+			if task == "First task" {
+				require.NoError(t, manager.PauseInSession(ctx, "web-default", second.ID))
+			}
+			return "Done", nil
+		},
+		func(context.Context, *sql.Tx, string, string) error { return nil },
+		nil,
+	)
+	runner.checkDueJobs(ctx)
+
+	require.Equal(t, []string{"First task"}, executed)
+}

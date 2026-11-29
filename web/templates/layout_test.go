@@ -21,7 +21,6 @@ func TestLayoutPreparesThemeBeforeLoadingPanelAssets(t *testing.T) {
 	require.Contains(t, earlyHead, `background-color: #f8fafc`)
 	require.Contains(t, earlyHead, `localStorage.getItem('lili_theme')`)
 	require.Contains(t, html, `<script defer src="/static/js/htmx.min.js"`)
-	require.Contains(t, html, `<script defer src="/static/js/sse.js"`)
 }
 
 func TestLayoutMarksPanelNavigationSeparatelyFromLogout(t *testing.T) {

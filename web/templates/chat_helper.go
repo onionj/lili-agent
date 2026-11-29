@@ -69,6 +69,16 @@ func ParseWhiteboardResult(raw string) (*WhiteboardDisplayData, bool) {
 	return &data, true
 }
 
+func requiresSafetyApproval(call agent.ToolExecutionRecord) bool {
+	if call.Name != "run_code" || call.Result == "" {
+		return false
+	}
+	var result struct {
+		Status string `json:"status"`
+	}
+	return json.Unmarshal([]byte(call.Result), &result) == nil && result.Status == "requires_user_approval"
+}
+
 type ChatDisplayItem struct {
 	Role        string
 	Content     string

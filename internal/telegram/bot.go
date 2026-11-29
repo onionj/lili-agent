@@ -386,7 +386,11 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 		case "/clear", "/reset":
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			_ = b.agent.GetSessionStore().ClearSession(ctx, sessionID)
+			if err := b.agent.GetSessionStore().ClearSession(ctx, sessionID); err != nil {
+				b.logger.Warn("could not clear Telegram conversation", map[string]any{"error": err.Error()})
+				b.sendReply(chatID, threadID, "تاریخچه گفتگو پاک نشد. دوباره امتحان کنید.")
+				return
+			}
 			b.sendReply(chatID, threadID, "🧹 تاریخچه گفتگوی این تاپیک با موفقیت پاک شد.")
 			return
 
@@ -1212,7 +1216,7 @@ func (b *Bot) handleCallbackQuery(cq *CallbackQuery) {
 		sessionID := telegramSessionID(cq.Message.Chat.ID, cq.Message.topicID())
 		req, err := b.safetyMgr.Decide(reqID, sessionID, approve)
 		if err != nil {
-			b.sendReply(cq.Message.Chat.ID, cq.Message.topicID(), "⚠️ درخواست نامعتبر است یا قبلاً تعیین تکلیف شده است.")
+			b.sendReply(cq.Message.Chat.ID, cq.Message.topicID(), "⚠️ مهلت درخواست گذشته، یا درخواست نامعتبر است یا قبلاً تعیین تکلیف شده است.")
 			return
 		}
 
@@ -1264,8 +1268,8 @@ func (b *Bot) sendApprovalPrompt(chatID int64, threadID int, req *safety.Approva
 		"زبان: <code>%s</code>\n"+
 		"دستور: <code>%s</code>\n"+
 		"شناسه: <code>%s</code>\n\n"+
-		"آیا اجازه اجرای این دستور را می‌دهید؟",
-		html.EscapeString(req.Reason), html.EscapeString(req.Execution.Language), html.EscapeString(req.Command), reqID)
+		"برای تأیید اجرای این دستور %d دقیقه فرصت دارید.",
+		html.EscapeString(req.Reason), html.EscapeString(req.Execution.Language), html.EscapeString(req.Command), reqID, safety.ApprovalTimeout/time.Minute)
 
 	markup := &InlineKeyboardMarkup{
 		InlineKeyboard: [][]InlineKeyboardButton{

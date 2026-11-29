@@ -75,6 +75,7 @@ func TestTelegramApprovalButtonResumesExactCommand(t *testing.T) {
 	}
 	buttons := next(func(r sendMessagePayload) bool { return r.ReplyMarkup != nil })
 	require.Contains(t, buttons.Text, "printf reboot &gt;&gt; marker")
+	require.Contains(t, buttons.Text, "2 دقیقه")
 	waitDone := func(r sendMessagePayload) bool { return r.Text == "Fixture turn finished" }
 	next(waitDone)
 	require.NoFileExists(t, filepath.Join(dir, "marker"))

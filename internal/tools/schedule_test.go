@@ -9,6 +9,8 @@ import (
 	"github.com/onionj/lili-agent/envs"
 	"github.com/onionj/lili-agent/internal/scheduler"
 	"github.com/onionj/lili-agent/migrations"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
 )
 
@@ -62,4 +64,37 @@ func TestScheduleToolPreservesTelegramTopic(t *testing.T) {
 	if err != nil || len(jobs) != 1 || jobs[0].Status != "paused" {
 		t.Fatalf("expected the original schedule to stay paused: %v, %v", jobs, err)
 	}
+	remove, err := json.Marshal(map[string]string{"action": "delete", "schedule_id": job.ID})
+	require.NoError(t, err)
+	_, err = tool.Execute(ctx, remove)
+	require.NoError(t, err)
+	jobs, err = manager.ListAll(ctx)
+	require.NoError(t, err)
+	require.Empty(t, jobs)
+}
+
+func TestScheduleToolListsRemindersForCurrentConversation(t *testing.T) {
+	ctx := context.Background()
+	db, err := sql.Open("sqlite", ":memory:")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	for _, migration := range migrations.GetAll() {
+		require.NoError(t, migration.Up(ctx, db, &envs.Env{}))
+	}
+	tool := NewScheduleTool(scheduler.NewManager(db))
+	shopping := scheduler.WithSession(ctx, "shopping")
+	gardening := scheduler.WithSession(ctx, "gardening")
+	_, err = tool.Execute(shopping, json.RawMessage(`{"action":"create_reminder","task_prompt":"Buy tea"}`))
+	require.NoError(t, err)
+	_, err = tool.Execute(gardening, json.RawMessage(`{"action":"create_reminder","task_prompt":"Water tomatoes"}`))
+	require.NoError(t, err)
+	list := json.RawMessage(`{"action":"list"}`)
+	shoppingList, err := tool.Execute(shopping, list)
+	require.NoError(t, err)
+	assert.Contains(t, shoppingList, "Buy tea")
+	assert.NotContains(t, shoppingList, "Water tomatoes")
+	gardeningList, err := tool.Execute(gardening, list)
+	require.NoError(t, err)
+	assert.Contains(t, gardeningList, "Water tomatoes")
+	assert.NotContains(t, gardeningList, "Buy tea")
 }

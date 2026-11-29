@@ -177,6 +177,36 @@ func TestAgent_DirectAnswer(t *testing.T) {
 	assert.Equal(t, 25, resp.Usage.TotalTokens)
 }
 
+func TestTurnKeepsIterationLimitWhenSettingsChange(t *testing.T) {
+	responses := []*llm.ChatResponse{
+		{Choices: []llm.Choice{{Message: llm.Message{
+			Role: llm.RoleAssistant,
+			ToolCalls: []llm.ToolCall{{
+				ID: "call-1", Type: "function",
+				Function: llm.ToolCallFunction{Name: "example_tool", Arguments: "{}"},
+			}},
+		}}}},
+		{Choices: []llm.Choice{{Message: llm.Message{Role: llm.RoleAssistant, Content: "Finished the turn."}}}},
+	}
+	ag, db := setupTestAgent(t, responses)
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	ctx := context.Background()
+	require.NoError(t, ag.sessionStore.SetSessionTitle(ctx, "chat", "Test chat"))
+	ag.UpdateConfig(AgentConfig{MaxIterations: 2})
+
+	response, err := ag.ProcessStream(ctx, "chat", "Please check", func(event AgentEvent) error {
+		if event.Type == EventToolCall {
+			ag.UpdateConfig(AgentConfig{MaxIterations: 1})
+		}
+		return nil
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, "Finished the turn.", response.Content)
+	require.Equal(t, 1, ag.GetConfig().MaxIterations)
+}
+
 func TestAgent_ToolExecutionLoop(t *testing.T) {
 	// First response calls tool, second response gives answer
 	toolCallArgs, _ := json.Marshal(map[string]any{
