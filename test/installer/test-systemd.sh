@@ -19,7 +19,7 @@ cleanup() {
             bash "$installer" --instance "$name" --uninstall --non-interactive >/dev/null || true
             userdel "lili-agent-$name" || true
         fi
-        marker="/etc/lili-agent/instances.d/$name"
+        marker="/opt/lili-agent-instances/$name"
         if [[ -f $marker && $(cat "$marker") == "$root/$name" ]]; then rm -f -- "$marker"; fi
     done
     rm -rf -- "$root"
@@ -41,12 +41,15 @@ PY
 )
 for i in 0 1; do
     name=${names[i]}
+    access=()
+    if ((i == 1)); then access=(--access isolated); fi
     bash "$installer" --instance "$name" --install-dir "$root/$name" --port "${ports[i]}" \
-        --non-interactive --binary "$binary"
+        --non-interactive --binary "$binary" "${access[@]}"
     systemctl is-active --quiet "lili-agent-$name.service"
     curl -fsS --retry 5 --retry-connrefused "http://127.0.0.1:${ports[i]}/login" >/dev/null
     test -s "$root/$name/data/lili.db"
     test "$(stat -c %a "$root/$name/.env")" = 600
+    test "$(cat "/opt/lili-agent-instances/$name")" = "$root/$name"
 done
 listing=$(bash "$installer" --instances)
 for name in "${names[@]}"; do
@@ -71,6 +74,13 @@ test ! -e "$root/$second/tls/test-lineage.pem"
 cp "$root/$first/.env" "$root/original.env"
 bash "$installer" --instance "$first" --non-interactive --binary "$binary"
 cmp "$root/original.env" "$root/$first/.env"
+test "$(systemctl show "lili-agent-$first.service" --property=ProtectSystem --value)" = no
+test "$(systemctl show "lili-agent-$first.service" --property=ProtectHome --value)" = no
+test "$(systemctl show "lili-agent-$first.service" --property=NoNewPrivileges --value)" = yes
+test "$(systemctl show "lili-agent-$second.service" --property=ProtectSystem --value)" = strict
+cmp "$root/original.env" "$root/$first/.env"
+bash "$installer" --instance "$first" --non-interactive --binary "$binary" --access isolated
+test "$(systemctl show "lili-agent-$first.service" --property=ProtectSystem --value)" = strict
 bash "$installer" --instance "$first" --uninstall --non-interactive
 test -s "$root/$first/data/lili.db"
 cmp "$root/original.env" "$root/$first/.env"

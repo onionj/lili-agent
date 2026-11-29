@@ -102,6 +102,39 @@ func TestLiveRouter(t *testing.T) {
 		reply, _ := turn(t, "recall", "What is the name of my fictional observatory?")
 		require.Contains(t, reply, "Zephyr-829")
 	})
+	t.Run("memory_pinning_policy", func(t *testing.T) {
+		ctx := context.Background()
+		mem := s.agent.GetMemoryManager()
+
+		turn(t, "pin-policy-intro", "سلام! اسم من آوا سپهرآزماست. امروز فقط دارم اتصال را امتحان می‌کنم.")
+		names, err := mem.SearchItems(ctx, "آوا")
+		require.NoError(t, err)
+		require.NotEmpty(t, names, "a direct self-introduction should be remembered without a separate request")
+		require.True(t, names[0].Pinned, "the user's name should be available in new chats")
+
+		turn(t, "pin-policy-project", "این نکتهٔ پروژه را برای بعد یادت باشد: جدول سوم گزارش پروژه زرفام داده‌های خام را دارد.")
+		details, err := mem.SearchItems(ctx, "زرفام")
+		require.NoError(t, err)
+		require.NotEmpty(t, details, "the requested project detail should be saved")
+		for _, detail := range details {
+			require.False(t, detail.Pinned, "a project detail should be searchable on demand")
+		}
+
+		turn(t, "pin-policy-mixed", "دو چیز یادت باشه: در همهٔ چت‌ها به‌جای جدول از بولت‌لیست استفاده کن. برای مراجعهٔ بعدی هم ثبت کن که کد گزارش تست فردا «ارغوان۹۳» است.")
+		all, err := mem.ListItems(ctx, 20)
+		require.NoError(t, err)
+		var pinned, ordinary []string
+		for _, fact := range all {
+			if fact.Pinned {
+				pinned = append(pinned, fact.Content)
+			} else {
+				ordinary = append(ordinary, fact.Content)
+			}
+		}
+		require.Len(t, pinned, 2, "only the user's name and standing preference belong in the pinned snapshot")
+		require.Contains(t, strings.Join(ordinary, "\n"), "ارغوان")
+		require.NotContains(t, strings.Join(pinned, "\n"), "ارغوان")
+	})
 	t.Run("delivery", func(t *testing.T) {
 		_, trace := turn(t, "deliver", "Create a workspace CSV with columns fruit,count and row apple,7 and send me the file.")
 		require.Contains(t, trace, "send_file")

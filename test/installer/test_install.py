@@ -28,7 +28,7 @@ class InstallerTest(unittest.TestCase):
         self.installer = self.root / "install.sh"
         script = SOURCE.read_text()
         # Keep the shipped script free of environment-controlled root overrides.
-        script = (script.replace("registry=/etc/lili-agent/instances.d", f"registry={self.root}/registry")
+        script = (script.replace("registry=/opt/lili-agent-instances", f"registry={self.root}/registry")
                   .replace("default_dir=/opt/lili", f"default_dir={self.default}")
                   .replace("/run/systemd/system", str(self.state))
                   .replace("$EUID == 0", f"$EUID == {os.geteuid()}")
@@ -149,6 +149,30 @@ fi''', bash=True)
         (self.state / "list-units-fails").touch()
         self.run_script("--instances", error="Could not list systemd units.")
 
+    def test_access_mode_can_change_without_replacing_unit_or_env(self):
+        self.install()
+        unit = self.default / "lili-agent.service"
+        config = self.default / ".env"
+        original_env = config.read_bytes()
+        host_unit = unit.read_text()
+        self.assertIn("User=lili-agent\n", host_unit)
+        self.assertIn("NoNewPrivileges=true\n", host_unit)
+        self.assertIn("PrivateTmp=false\nProtectSystem=false\nProtectHome=false\n", host_unit)
+
+        unit.write_text(host_unit.replace("RestartSec=5", "RestartSec=9"))
+        customized = unit.read_bytes()
+        self.install()
+        self.assertEqual(unit.read_bytes(), customized)
+
+        self.install("--access", "isolated")
+        isolated = unit.read_text()
+        self.assertIn("PrivateTmp=true\nProtectSystem=strict\nProtectHome=true\n", isolated)
+        self.assertIn("RestartSec=9\n", isolated)
+        self.assertEqual(config.read_bytes(), original_env)
+        self.install()
+        self.assertEqual(unit.read_text(), isolated)
+        self.install("--access", "root", error="Choose isolated or host")
+
     def test_sole_named_instance_keeps_listen_address(self):
         self.install("--instance", "work", "--port", "9876")
         config = self.opt / "lili-work" / ".env"
@@ -165,7 +189,7 @@ fi''', bash=True)
             ("CAPTCHA_ENABLED [true, Enter keeps it]", ""),
             ("ROUTER_BASE_URL [", ""), ("ROUTER_MODEL [", ""), ("ROUTER_API_KEY [", ""),
             ("TELEGRAM_BOT_TOKEN [", ""), ("Telegram admin user IDs", ""),
-            ("Enable HTTPS with Certbot?", ""),
+            ("Enable HTTPS with Certbot?", ""), ("Access mode [host]", ""),
         ])
         self.assertEqual(config.read_bytes(), before)
 
@@ -276,7 +300,7 @@ fi''', bash=True)
             ("ROUTER_BASE_URL [", ""), ("ROUTER_MODEL [", ""), ("ROUTER_API_KEY [", ""),
             ("TELEGRAM_BOT_TOKEN [", ""), ("Telegram admin user IDs", ""),
             ("Enable HTTPS with Certbot?", "y"), ("Public DNS hostname:", "panel.example.org"),
-            ("Certbot account email:", "owner@example.org")])
+            ("Certbot account email:", "owner@example.org"), ("Access mode [host]", "")])
         cfg = (self.default / ".env").read_text()
         self.assertEqual([line for line in cfg.splitlines() if line.startswith("SERVER_ADDRESS=")][-1],
                          "SERVER_ADDRESS=127.0.0.1:8443")
@@ -291,9 +315,11 @@ fi''', bash=True)
         settings = [("SERVER_ADDRESS [", ""), ("CAPTCHA_ENABLED [", ""),
                     ("ROUTER_BASE_URL [", "http://127.0.0.1:20128/v1"), ("ROUTER_MODEL [", "model-one"),
                     ("ROUTER_API_KEY [", "private-api"), ("TELEGRAM_BOT_TOKEN [", "123:private-bot-test-secret"),
-                    ("Telegram admin user IDs", "12,34"), ("Enable HTTPS with Certbot?", "")]
+                    ("Telegram admin user IDs", "12,34"), ("Enable HTTPS with Certbot?", ""),
+                    ("Access mode [host]", "")]
         log = self.interactive(["--binary", self.binary],
-                               [("Initial admin username [", "owner")] + settings)
+                               [("Initial admin username [", "owner")] + settings[:-1] +
+                               [("Access mode [host]", "isolated")])
         self.assertIn("No Lili instances found.", log)
         self.assertNotIn("Instance name [", log)
         cfg = self.default / ".env"
@@ -301,15 +327,18 @@ fi''', bash=True)
         self.assertIn("INITIAL_ADMIN_USER=owner", initial)
         self.assertIn("TELEGRAM_ALLOWED_USERS=12,34", initial)
         self.assertIn("ROUTER_API_KEY=private-api", initial)
+        self.assertIn("# Lili access: isolated", (self.default / "lili-agent.service").read_text())
         self.assertNotIn("private-api", log)
         self.assertNotIn("123:private-bot-test-secret", log)
-        edits = [(prompt, "model-two" if "ROUTER_MODEL" in prompt else "") for prompt, _ in settings]
+        edits = [(prompt.replace("Access mode [host]", "Access mode [isolated]"),
+                  "model-two" if "ROUTER_MODEL" in prompt else "") for prompt, _ in settings]
         log = self.interactive(["--instance", "default", "--configure"], edits)
         self.assertIn("ROUTER_MODEL=model-two", cfg.read_text())
         self.assertRegex(cfg.read_text(), r"LILI_REV_ROUTER_MODEL=[0-9a-f]{32}")
         self.assertNotIn("LILI_REV_ROUTER_API_KEY", cfg.read_text())
         self.assertNotIn("private-api", log)
         self.assertEqual(next(self.default.glob(".env.before-configure.*")).read_text(), initial)
+        self.assertIn("# Lili access: isolated", (self.default / "lili-agent.service").read_text())
         updated = cfg.read_bytes()
         log = self.interactive(["--binary", self.binary], [("Instance name [", "default")])
         self.assertIn("default  " + str(self.default), log)

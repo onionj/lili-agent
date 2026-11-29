@@ -2,6 +2,7 @@ services:
   lili:
     build: .
     env_file: .env
+    user: "${LILI_CONTAINER_USER:-0:0}"
     environment:
       SERVER_ADDRESS: "0.0.0.0:8085"
       LILI_DATA_DIR: /data

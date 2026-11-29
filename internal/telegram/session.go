@@ -54,6 +54,7 @@ func (b *Bot) handleMessage(msg *Message) {
 	if text == "" && len(files) == 0 {
 		return
 	}
+	questionMark := len(files) == 0 && (text == "?" || text == "؟")
 
 	var command string
 	if len(files) == 0 && strings.HasPrefix(text, "/") {
@@ -79,6 +80,26 @@ func (b *Bot) handleMessage(msg *Message) {
 
 	work := telegramWork{chatID: msg.Chat.ID, threadID: msg.topicID(), text: text, files: files, command: command}
 	sessionID := telegramSessionID(work.chatID, work.threadID)
+	if questionMark {
+		b.sessionMu.Lock()
+		session := b.sessions[sessionID]
+		busy := session != nil && (session.active != nil || len(session.pending) != 0)
+		b.sessionMu.Unlock()
+
+		lang := b.agent.GetConfig().DefaultLanguage
+		reply := "Send a question or use /help to see the commands."
+		if lang == "fa" {
+			reply = "سؤالت رو بفرست، یا برای دیدن دستورها /help رو بزن."
+		}
+		if busy || b.agent.IsSessionRunning(sessionID) {
+			reply = "I'm still working on your previous message."
+			if lang == "fa" {
+				reply = "هنوز دارم روی پیام قبلی کار می‌کنم."
+			}
+		}
+		go b.sendReply(work.chatID, work.threadID, reply)
+		return
+	}
 	if command == "/read" {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		err := b.agent.GetSessionStore().MarkTelegramSessionRead(ctx, sessionID)

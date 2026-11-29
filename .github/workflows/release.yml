@@ -44,6 +44,10 @@ jobs:
       - name: Test two independent Linux services
         run: |
           CGO_ENABLED=0 go build -o "$RUNNER_TEMP/lili-smoke" ./cmd
+          # The hosted runner's /opt can be group-writable.
+          opt_mode=$(stat -c '%a' /opt)
+          trap 'sudo chmod "$opt_mode" /opt' EXIT
+          sudo chmod go-w /opt
           sudo bash test/installer/test-systemd.sh "$RUNNER_TEMP/lili-smoke"
 
   build-and-release:
@@ -142,6 +146,7 @@ jobs:
             docker compose logs lili
             exit 1
           fi
+          test "$(docker compose exec -T lili id -u)" = 0
           docker compose exec -T lili test -s /data/lili.db
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3

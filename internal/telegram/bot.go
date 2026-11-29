@@ -360,22 +360,26 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 			return
 
 		case "/start", "/help":
-			reply := "👋 **سلام! من لیلی (Lili) هستم.**\n\n" +
-				"دستیار هوشمند شما مجهز به قابلیت‌های:\n" +
-				"• 🐍 اجرای کدهای پایتون و بش\n" +
-				"• 🌐 جستجوی زنده در وب و خواندن لینک‌ها\n" +
-				"• 🧠 ثبت و یادآوری فکت‌های حافظه بلندمدت\n" +
-				"• ⚡ فشرده‌سازی خودکار و هوشمند تاریخچه مکالمات\n\n" +
-				"📋 **دستورات اصلی:**\n" +
-				"• `/ask <متن>` : ارسال درخواست یا پیام تکمیلی\n" +
-				"• `/stop` : توقف پردازش جاری\n" +
-				"• `/read` : پاک‌کردن نشان پیام خوانده‌نشده در پنل\n" +
-				"• `/clear` یا `/reset` : پاکسازی کامل تاریخچه این تاپیک/چت\n" +
-				"• `/compact` یا `/compress` : فشرده‌سازی و خلاصه کردن تاریخچه چت جاری\n" +
-				"• `/prompt` : مشاهده جزئیات پرامپت، تفکیک توکن‌ها و درصد کش\n" +
-				"• `/memory` : مشاهده حقایق ثبت‌شده در حافظه پایدار\n" +
-				"• `/remember <متن>` : ثبت یک فکت در حافظه پایدار\n" +
-				"• `/status` : وضعیت سشن، تعداد پیام‌ها و مدل فعال"
+			groupAsk := "/ask"
+			if b.username != "" {
+				groupAsk += "@" + b.username
+			}
+			reply := "**Hi, I'm Lili.** Send me a message, photo, file, or voice note.\n\n" +
+				"In a group, use `" + groupAsk + " <message>` if I don't see your message.\n\n" +
+				"• `/stop` stops the current task.\n" +
+				"• `/status` shows this chat's message and token counts.\n" +
+				"• `/remember <text>` saves a fact. `/memory` shows saved facts.\n" +
+				"• `/compact` summarizes older messages. `/clear` clears this conversation.\n" +
+				"• `/read` clears the unread indicator in the web panel."
+			if b.agent.GetConfig().DefaultLanguage == "fa" {
+				reply = "**سلام، من لیلی‌ام.** می‌تونی برام پیام، عکس، فایل یا ویس بفرستی.\n\n" +
+					"اگر در گروه پیامت رو ندیدم، از `" + groupAsk + " <متن>` استفاده کن.\n\n" +
+					"• `/stop` کار جاری رو متوقف می‌کنه.\n" +
+					"• `/status` تعداد پیام‌ها و توکن‌های این گفتگو رو نشون می‌ده.\n" +
+					"• `/remember <متن>` یک نکته رو ذخیره می‌کنه. `/memory` حافظه رو نشون می‌ده.\n" +
+					"• `/compact` پیام‌های قدیمی رو خلاصه می‌کنه. `/clear` این گفتگو رو پاک می‌کنه.\n" +
+					"• `/read` نشان خوانده‌نشده رو در پنل برمی‌داره."
+			}
 			b.sendReply(chatID, threadID, reply)
 			return
 

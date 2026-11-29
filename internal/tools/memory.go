@@ -239,7 +239,7 @@ func (t *MemoryTool) Name() string {
 }
 
 func (t *MemoryTool) Description() string {
-	return "Manages persistent long-term memory: saves concise new facts (up to 180 Unicode characters), updates outdated facts, deletes a specific memory only at the user’s explicit request, pins or unpins facts by ID, fetches a fact by ID, or lists and searches stored memories. New facts have low importance. Use search or list when a stored detail is needed. Pinned facts enter new conversations at the first turn."
+	return "Manages persistent long-term memory: saves concise facts (up to 180 Unicode characters), updates outdated facts, deletes a specific memory only at the user's explicit request, pins or unpins facts by ID, and fetches, lists, or searches memories. Saving creates searchable memory. Pin separately when the fact should appear in most new chats or the user explicitly requests it."
 }
 
 func (t *MemoryTool) Parameters() map[string]any {

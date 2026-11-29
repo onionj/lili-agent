@@ -137,6 +137,7 @@ Options:
   --instance NAME         Select default or a named instance (lowercase letters, digits, hyphens)
   --install-dir PATH      Choose a dedicated directory on first install
   --port PORT             Select the listen port on install or explicitly change it
+  --access isolated|host  Set filesystem access for the service account
   --instances             List installed and retained instances with their paths
   --non-interactive       Use defaults if no configuration exists
   --configure             Review and edit existing settings interactively
@@ -160,9 +161,10 @@ configure=false
 instance=""
 requested_dir=""
 requested_port=""
+requested_access=""
 while (($#)); do
     case "$1" in
-        --version|-v|--binary|--config-file|--release-url|--instance|--install-dir|--port)
+        --version|-v|--binary|--config-file|--release-url|--instance|--install-dir|--port|--access)
             if (($# < 2)) || [[ -z $2 || $2 == --* ]]; then
                 printf 'Missing value for %s\n' "$1" >&2
                 exit 2
@@ -172,6 +174,7 @@ while (($#)); do
                 --instance) instance=$2 ;;
                 --install-dir) requested_dir=$2 ;;
                 --port) requested_port=$2 ;;
+                --access) requested_access=$2 ;;
                 --binary) binary=$2 ;;
                 --config-file) config_file=$2 ;;
                 --release-url) releases=${2%/} ;;
@@ -192,7 +195,7 @@ while (($#)); do
 done
 
 
-registry=/etc/lili-agent/instances.d
+registry=/opt/lili-agent-instances
 default_dir=/opt/lili
 
 valid_name() { [[ $1 =~ ^[a-z][a-z0-9-]{0,19}$ && $1 != *- ]]; }
@@ -299,6 +302,10 @@ fi
 [[ $action == status || $EUID == 0 ]] || fail 'Run the installer with sudo.'
 [[ -z $requested_port ]] || valid_port "$requested_port" || fail 'Invalid --port (expected 1–65535).'
 if [[ -n $requested_port && $action != install ]]; then fail '--port requires an install or configure action.'; fi
+if [[ -n $requested_access ]]; then
+    [[ $action == install ]] || fail '--access requires an install or configure action.'
+    [[ $requested_access == isolated || $requested_access == host ]] || fail 'Choose isolated or host for --access.'
+fi
 if $configure && ! $interactive; then fail '--configure requires an interactive terminal.'; fi
 
 if $interactive && [[ $action == install ]]; then
@@ -435,8 +442,9 @@ fi
 
 tmp_dir=$(mktemp -d)
 staged_binary=""
+staged_unit=""
 tty_state=""
-trap 'if [[ -n $tty_state ]]; then stty "$tty_state" <&8; fi; rm -rf -- "$tmp_dir"; if [[ -n $staged_binary ]]; then rm -f -- "$staged_binary"; fi' EXIT
+trap 'if [[ -n $tty_state ]]; then stty "$tty_state" <&8; fi; rm -rf -- "$tmp_dir"; if [[ -n $staged_binary ]]; then rm -f -- "$staged_binary"; fi; if [[ -n $staged_unit ]]; then rm -f -- "$staged_unit"; fi' EXIT
 
 if [[ -z $binary ]]; then
     for tool in curl sha256sum tar awk; do
@@ -677,6 +685,17 @@ if $configure || { $interactive && ! $had_config && [[ -z $config_file ]]; }; th
         *) fail 'Choose yes or no for HTTPS.' ;;
     esac
 fi
+if $interactive && [[ -z $requested_access ]] && { $configure || [[ ! -f $unit ]]; }; then
+    current_access=host
+    if [[ -f $unit ]] && ! grep -Fxq '# Lili access: host' "$unit"; then current_access=isolated; fi
+    printf 'Host mode allows commands to use files and devices available to the service account.\n' >&8
+    printf 'Access mode [%s] (isolated/host, Enter keeps current): ' "$current_access" >&8
+    IFS= read -r requested_access <&8 || fail 'Configuration canceled.'
+    case "$requested_access" in
+        ""|isolated|host) ;;
+        *) fail 'Choose isolated or host for the access mode.' ;;
+    esac
+fi
 address=$(env_value SERVER_ADDRESS "$candidate")
 address=${address:-127.0.0.1:8085}
 valid_listen_address "$address" || fail 'Invalid SERVER_ADDRESS.'
@@ -781,6 +800,13 @@ fi
 
 chmod 0600 "$config"
 
+access_mode=${requested_access:-host}
+if [[ $access_mode == host ]]; then
+    access_settings='PrivateTmp=false\nProtectSystem=false\nProtectHome=false'
+else
+    access_settings='PrivateTmp=true\nProtectSystem=strict\nProtectHome=true'
+fi
+
 cat > "$tmp_dir/lili-agent.service" <<UNIT
 [Unit]
 Description=Lili Agent ($instance)
@@ -798,10 +824,9 @@ Restart=on-failure
 RestartSec=5
 UMask=0077
 NoNewPrivileges=true
-PrivateTmp=true
-ProtectSystem=strict
+# Lili access: $access_mode
+$(printf '%b' "$access_settings")
 ReadWritePaths=$install_dir
-ProtectHome=true
 
 [Install]
 WantedBy=multi-user.target
@@ -820,6 +845,30 @@ fi
 staged_binary=""
 if [[ ! -e $unit && ! -L $unit ]]; then
     install -m 0644 "$tmp_dir/lili-agent.service" "$unit"
+elif [[ -n $requested_access ]]; then
+    staged_unit=$(mktemp "$install_dir/.service.XXXXXXXX")
+    awk -v mode="$access_mode" -v settings="$access_settings" '
+        /^[[:space:]]*\[Service\][[:space:]]*$/ {
+            in_service = 1
+            if (!written) {
+                print
+                print "# Lili access: " mode
+                print settings
+                written = 1
+                next
+            }
+        }
+        /^[[:space:]]*\[/ && !/^[[:space:]]*\[Service\][[:space:]]*$/ { in_service = 0 }
+        in_service && /^[[:space:]]*(PrivateTmp|ProtectSystem|ProtectHome)[[:space:]]*=/ { next }
+        in_service && /^# Lili access:/ { next }
+        { print }
+        END { if (!written) exit 1 }
+    ' "$unit" > "$staged_unit" || fail 'Could not update the service access mode.'
+    if ! cmp -s "$staged_unit" "$unit"; then
+        chmod 0644 "$staged_unit"
+        mv -fT -- "$staged_unit" "$unit"
+        staged_unit=""
+    fi
 fi
 systemctl daemon-reload
 systemctl enable "$unit"

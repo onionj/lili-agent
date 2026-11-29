@@ -47,6 +47,9 @@ bash -c '
 ```
 
 For a named instance, add `--instance NAME` to the `sudo bash` command.
+The installer tracks instance paths in `/opt/lili-agent-instances`. Each instance keeps its configuration and data in its own installation directory.
+
+New systemd installs default to **Host** access, so tools can use host resources available to the instance's service account. Setup and `--configure` also offer **Isolated** access. Pass `--access host` or `--access isolated` to choose explicitly. Updates keep the existing access mode.
 
 ## Install with Docker
 
@@ -80,6 +83,8 @@ docker compose up -d --build
 ```
 
 With Compose, set `LILI_BIND_ADDRESS` and `LILI_PORT` in `.env` to change the host bind address or port.
+
+Lili runs as root **inside the container** by default. For a new non-root installation, pass `--user 10001:10001` to `docker run` or set `LILI_CONTAINER_USER=10001:10001` in the Compose `.env`.
 
 ## Local development
 

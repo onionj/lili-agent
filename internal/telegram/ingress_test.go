@@ -71,6 +71,41 @@ func TestForeignBotCommandIsIgnored(t *testing.T) {
 	}
 }
 
+func TestTelegramQuestionMarkRepliesWithoutInterrupting(t *testing.T) {
+	for _, tc := range []struct {
+		name, lang, input, want string
+		busy                    bool
+	}{
+		{"English idle", "en", "?", "/help", false},
+		{"Persian idle", "fa", "؟", "سؤالت رو بفرست", false},
+		{"Persian busy", "fa", " ؟ ", "هنوز دارم روی پیام قبلی کار می‌کنم", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bot, replies, requests := testBot(t)
+			bot.SetAllowedUsers([]string{"42"})
+			bot.agent.UpdateConfig(agent.AgentConfig{DefaultLanguage: tc.lang})
+			active, cancel := context.WithCancelCause(context.Background())
+			defer cancel(nil)
+			if tc.busy {
+				bot.sessions = map[string]*telegramSession{"tg:-123:topic:77": {active: cancel}}
+			}
+			bot.handleMessage(&Message{
+				From: &User{ID: 42}, Chat: Chat{ID: -123, Type: "supergroup"},
+				Text: tc.input, IsTopicMessage: true, MessageThreadID: 77,
+			})
+			select {
+			case reply := <-replies:
+				require.Contains(t, reply.Text, tc.want)
+				require.Equal(t, 77, reply.MessageThreadID)
+			case <-time.After(3 * time.Second):
+				t.Fatal("expected a direct reply in the same topic")
+			}
+			require.Equal(t, "/sendMessage", <-requests)
+			require.NoError(t, active.Err(), "a status check must not interrupt the active turn")
+		})
+	}
+}
+
 type steeringModel struct {
 	started  chan struct{}
 	followup chan llm.ChatRequest
@@ -188,6 +223,9 @@ func TestAuthorizedGroupCommandRoutesReplyToForumTopic(t *testing.T) {
 			case reply := <-replies:
 				require.Equal(t, int64(-123), reply.ChatID)
 				require.Equal(t, test.want, reply.MessageThreadID)
+				require.Contains(t, reply.Text, "Send me a message, photo, file, or voice note.")
+				require.Contains(t, reply.Text, "/ask@lili_bot")
+				require.Contains(t, reply.Text, "/remember")
 			case <-time.After(3 * time.Second):
 				t.Fatal("Lili did not respond to a command from an authorized user")
 			}

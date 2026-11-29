@@ -19,7 +19,7 @@ RUN apt-get update \
 COPY --from=build /out/lili-agent /usr/local/bin/lili-agent
 ENV SERVER_ADDRESS=0.0.0.0:8085 LILI_DATA_DIR=/data HOME=/data
 WORKDIR /data
-USER lili:lili
+USER 0:0
 EXPOSE 8085
 ENTRYPOINT ["/usr/local/bin/lili-agent"]
 CMD ["serve"]
