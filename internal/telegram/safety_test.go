@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -15,7 +17,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type approvalModel struct{}
+type approvalModel struct {
+	allowFollowup <-chan struct{}
+}
 
 func (approvalModel) ListModels(context.Context) ([]string, error) { return nil, nil }
 
@@ -26,10 +30,17 @@ func (m approvalModel) Chat(ctx context.Context, req llm.ChatRequest) (*llm.Chat
 	return telegramModelResponse("Fixture title"), nil
 }
 
-func (approvalModel) ChatStream(_ context.Context, req llm.ChatRequest, _ func(*llm.StreamChunk) error) (*llm.ChatResponse, error) {
+func (m approvalModel) ChatStream(ctx context.Context, req llm.ChatRequest, _ func(*llm.StreamChunk) error) (*llm.ChatResponse, error) {
 	last := req.Messages[len(req.Messages)-1]
 	if last.Role == llm.RoleTool {
 		return telegramModelResponse("Fixture turn finished"), nil
+	}
+	if m.allowFollowup != nil && strings.Contains(last.Content, "The operator approved") {
+		select {
+		case <-m.allowFollowup:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
 	msg := llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{{
 		ID: "fixture", Type: "function", Function: llm.ToolCallFunction{
@@ -40,10 +51,13 @@ func (approvalModel) ChatStream(_ context.Context, req llm.ChatRequest, _ func(*
 }
 
 func TestTelegramApprovalButtonResumesExactCommand(t *testing.T) {
-	bot, replies, _ := testBot(t)
+	bot, replies, requests := testBot(t)
+	allowFollowup := make(chan struct{})
 	db, err := sql.Open("sqlite", ":memory:")
 	require.NoError(t, err)
 	defer db.Close()
+	releaseFollowup := sync.OnceFunc(func() { close(allowFollowup) })
+	defer releaseFollowup()
 	db.SetMaxOpenConns(1)
 	sessions, err := agent.NewSessionStore(db)
 	require.NoError(t, err)
@@ -53,11 +67,11 @@ func TestTelegramApprovalButtonResumesExactCommand(t *testing.T) {
 	dir := t.TempDir()
 	mgr := safety.NewManager(true)
 	registry.Register(tools.NewCodeRunnerTool(dir, time.Second, mgr))
-	bot.agent = agent.NewAgent(approvalModel{}, registry, prompt.NewManager(""), memories, sessions, bot.logger)
+	bot.agent = agent.NewAgent(approvalModel{allowFollowup: allowFollowup}, registry, prompt.NewManager(""), memories, sessions, bot.logger)
 	bot.SetSafetyManager(mgr)
 	bot.SetAllowedUsers([]string{"42"})
 
-	msg := &Message{From: &User{ID: 42}, Chat: Chat{ID: 42, Type: "private"}, Text: "Run fixture"}
+	msg := &Message{MessageID: 123, From: &User{ID: 42}, Chat: Chat{ID: 42, Type: "private"}, Text: "Run fixture"}
 	bot.handleMessage(msg)
 	next := func(match func(sendMessagePayload) bool) sendMessagePayload {
 		t.Helper()
@@ -83,6 +97,25 @@ func TestTelegramApprovalButtonResumesExactCommand(t *testing.T) {
 	bot.handleCallbackQuery(&CallbackQuery{ID: "fixture", From: &User{ID: 77}, Message: msg, Data: data})
 	require.Len(t, mgr.ListPending(), 1)
 	bot.handleCallbackQuery(&CallbackQuery{ID: "fixture", From: msg.From, Message: msg, Data: data})
+	timeout := time.After(2 * time.Second)
+	edited := false
+waitForTyping:
+	for {
+		select {
+		case path := <-requests:
+			if edited && path == "/sendChatAction" {
+				break waitForTyping
+			}
+			edited = edited || path == "/editMessageText"
+			// The original turn also edits its progress message before the callback.
+			if path == "/answerCallbackQuery" {
+				edited = false
+			}
+		case <-timeout:
+			t.Fatal("approval follow-up did not send Telegram typing")
+		}
+	}
+	releaseFollowup()
 	next(waitDone)
 	require.FileExists(t, filepath.Join(dir, "marker"))
 	require.Empty(t, mgr.ListPending())

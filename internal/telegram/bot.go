@@ -395,10 +395,11 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 			return
 
 		case "/compact", "/compress":
-			b.sendChatAction(chatID, threadID, "typing")
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			ctx, cancel := context.WithTimeout(turnCtx, 30*time.Second)
 			defer cancel()
+			_, stopTyping := b.startTyping(ctx, chatID, threadID)
 			summary, err := b.agent.CompressSession(ctx, sessionID)
+			stopTyping()
 			if err != nil {
 				b.sendReply(chatID, threadID, "❌ خطا در فشرده‌سازی تاریخچه: "+err.Error())
 				return
@@ -443,11 +444,12 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 
 		case "/learn":
 			topic := strings.TrimSpace(strings.TrimPrefix(text, fields[0]))
-			b.sendChatAction(chatID, threadID, "typing")
-			ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+			ctx, cancel := context.WithTimeout(turnCtx, 45*time.Second)
 			defer cancel()
 
+			_, stopTyping := b.startTyping(ctx, chatID, threadID)
 			savedItems, purgedCount, err := b.agent.LearnFromSession(ctx, sessionID, topic, b.agent.GetConfig().DefaultLanguage)
+			stopTyping()
 			if err != nil {
 				b.sendReply(chatID, threadID, "❌ خطا در اجرای حلقه یادگیری: "+err.Error())
 				return
@@ -573,20 +575,8 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 		}
 	}
 
-	typingCtx, stopTyping := context.WithCancel(turnCtx)
+	resumeTyping, stopTyping := b.startTyping(turnCtx, chatID, threadID)
 	defer stopTyping()
-	refreshTyping := make(chan struct{}, 1)
-	typingDone := make(chan struct{})
-	go func() {
-		defer close(typingDone)
-		b.keepTyping(typingCtx, chatID, threadID, refreshTyping)
-	}()
-	resumeTyping := func() {
-		select {
-		case refreshTyping <- struct{}{}:
-		default:
-		}
-	}
 
 	if len(work.files) > 0 {
 		var received []attachments.Received
@@ -645,7 +635,9 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 			} else if time.Since(lastEditTime) >= 1200*time.Millisecond {
 				// Enforce rate-limit of at least 1200ms between edits to prevent Telegram 429
 				lastEditTime = time.Now()
-				b.editMessageContext(turnCtx, chatID, statusMsgID, renderStepsMessage(steps))
+				if b.editMessageContext(turnCtx, chatID, statusMsgID, renderStepsMessage(steps)) {
+					resumeTyping()
+				}
 			}
 		} else if ev.Type == agent.EventToolResult && len(steps) > 0 {
 			lastIdx := len(steps) - 1
@@ -657,7 +649,9 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 			}
 			if json.Unmarshal([]byte(ev.ToolResult), &result) == nil && result.ID != "" {
 				if req, ok := b.safetyMgr.Get(result.ID); ok && req.Status == safety.StatusPending && req.Execution.Session == sessionID {
-					b.sendApprovalPrompt(chatID, threadID, req)
+					if b.sendApprovalPrompt(ctx, chatID, threadID, req) {
+						resumeTyping()
+					}
 				}
 			}
 		}
@@ -668,7 +662,6 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 		return nil
 	})
 	stopTyping()
-	<-typingDone
 
 	if turnCtx.Err() != nil {
 		return
@@ -1122,14 +1115,33 @@ func (b *Bot) deleteMessage(chatID int64, messageID int) {
 	}
 }
 
-// Telegram clears typing when the bot sends a message. Renew it as soon as
-// a tool status or whiteboard is delivered, as well as on the regular timer.
+func (b *Bot) startTyping(ctx context.Context, chatID int64, threadID int) (refresh, stop func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	updates := make(chan struct{}, 1)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		b.keepTyping(ctx, chatID, threadID, updates)
+	}()
+	return func() {
+			select {
+			case updates <- struct{}{}:
+			default:
+			}
+		}, func() {
+			cancel()
+			<-done
+		}
+}
+
+// Renew typing before Telegram's five-second limit, and after sending progress to the chat.
 func (b *Bot) keepTyping(ctx context.Context, chatID int64, threadID int, refresh <-chan struct{}) {
-	timer := time.NewTimer(3 * time.Second)
+	const interval = 3 * time.Second
+	timer := time.NewTimer(interval)
 	defer timer.Stop()
 	for ctx.Err() == nil {
+		timer.Reset(interval)
 		b.sendChatActionContext(ctx, chatID, threadID, "typing")
-		timer.Reset(3 * time.Second)
 		select {
 		case <-ctx.Done():
 			return
@@ -1139,15 +1151,11 @@ func (b *Bot) keepTyping(ctx context.Context, chatID int64, threadID int, refres
 	}
 }
 
-func (b *Bot) sendChatAction(chatID int64, threadID int, action string) {
-	b.sendChatActionContext(context.Background(), chatID, threadID, action)
-}
-
 func (b *Bot) sendChatActionContext(ctx context.Context, chatID int64, threadID int, action string) {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	requestCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	payload := sendActionPayload{ChatID: chatID, MessageThreadID: threadID, Action: action}
-	resp, err := b.postJSON(ctx, "sendChatAction", payload)
+	resp, err := b.postJSON(requestCtx, "sendChatAction", payload)
 	if err == nil {
 		defer resp.Body.Close()
 		var result apiResponse[bool]
@@ -1241,7 +1249,9 @@ func (b *Bot) reportSafetyDecision(chatID int64, threadID int, sessionID string,
 		args, _ := json.Marshal(map[string]any{"language": req.Execution.Language, "code": req.Command, "timeout_seconds": req.Execution.TimeoutSeconds})
 		notice = fmt.Sprintf("The operator approved run_code request %s. Retry once with these exact arguments: %s", req.ID, args)
 	}
+	_, stopTyping := b.startTyping(ctx, chatID, threadID)
 	resp, err := b.agent.Process(ctx, sessionID, notice)
+	stopTyping()
 	if err != nil {
 		b.sendReply(chatID, threadID, "پیگیری تصمیم با خطا روبه‌رو شد. برای نتیجه، تاریخچهٔ گفتگو را بررسی کنید.")
 	} else if resp != nil && strings.TrimSpace(resp.Content) != "" {
@@ -1261,7 +1271,7 @@ func (b *Bot) answerCallbackQuery(callbackQueryID string) {
 	}
 }
 
-func (b *Bot) sendApprovalPrompt(chatID int64, threadID int, req *safety.ApprovalRequest) {
+func (b *Bot) sendApprovalPrompt(ctx context.Context, chatID int64, threadID int, req *safety.ApprovalRequest) bool {
 	reqID := req.ID
 	text := fmt.Sprintf("⚠️ <b>هشدار امنیتی دستور حساس:</b>\n\n"+
 		"دلیل: <i>%s</i>\n"+
@@ -1288,10 +1298,6 @@ func (b *Bot) sendApprovalPrompt(chatID int64, threadID int, req *safety.Approva
 		ReplyMarkup:     markup,
 	}
 
-	data, _ := json.Marshal(payload)
-	url := b.apiBaseURL + "/sendMessage"
-	resp, err := b.httpClient.Post(url, "application/json", bytes.NewReader(data))
-	if err == nil {
-		defer resp.Body.Close()
-	}
+	result, err := b.sendMessageRequest(ctx, payload)
+	return err == nil && result.OK
 }
