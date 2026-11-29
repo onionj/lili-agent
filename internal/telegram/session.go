@@ -13,12 +13,13 @@ import (
 )
 
 type telegramWork struct {
-	chatID     int64
-	threadID   int
-	text       string
-	files      []incomingFile
-	command    string
-	interrupts bool
+	chatID         int64
+	threadID       int
+	typingThreadID int
+	text           string
+	files          []incomingFile
+	command        string
+	interrupts     bool
 }
 
 type telegramSession struct {
@@ -31,6 +32,15 @@ func (m *Message) topicID() int {
 		return m.MessageThreadID
 	}
 	return 0
+}
+
+func (m *Message) typingTopicID() int {
+	threadID := m.topicID()
+	// Forum General uses topic 1 for chat actions and the chat itself for replies.
+	if threadID == 0 && m.Chat.Type == "supergroup" && m.Chat.IsForum {
+		return 1
+	}
+	return threadID
 }
 
 func telegramSessionID(chatID int64, threadID int) string {
@@ -78,7 +88,10 @@ func (b *Bot) handleMessage(msg *Message) {
 		}
 	}
 
-	work := telegramWork{chatID: msg.Chat.ID, threadID: msg.topicID(), text: text, files: files, command: command}
+	work := telegramWork{
+		chatID: msg.Chat.ID, threadID: msg.topicID(), typingThreadID: msg.typingTopicID(),
+		text: text, files: files, command: command,
+	}
 	sessionID := telegramSessionID(work.chatID, work.threadID)
 	if questionMark {
 		b.sessionMu.Lock()

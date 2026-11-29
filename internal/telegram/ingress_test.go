@@ -357,7 +357,34 @@ func (m *telegramToolModel) ChatStream(ctx context.Context, req llm.ChatRequest,
 }
 
 func TestTelegramTypingContinuesWhileBrowserViewsSameSession(t *testing.T) {
+	t.Run("named topic", func(t *testing.T) {
+		testTelegramTypingWhileBrowserViewsSession(t, 77, 77, "tg:-123:topic:77")
+	})
+	t.Run("General topic", func(t *testing.T) {
+		testTelegramTypingWhileBrowserViewsSession(t, 0, 1, "tg:-123")
+	})
+}
+
+func testTelegramTypingWhileBrowserViewsSession(t *testing.T, topicID, typingTopicID int, sessionID string) {
+	t.Helper()
 	bot, replies, requests := testBot(t)
+	actions := make(chan sendActionPayload, 10)
+	transport := bot.httpClient.Transport
+	bot.httpClient.Transport = startupTransport(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Path == "/sendChatAction" {
+			body, err := req.GetBody()
+			if err != nil {
+				return nil, err
+			}
+			defer body.Close()
+			var action sendActionPayload
+			if err := json.NewDecoder(body).Decode(&action); err != nil {
+				return nil, err
+			}
+			actions <- action
+		}
+		return transport.RoundTrip(req)
+	})
 	db, err := sql.Open("sqlite", ":memory:")
 	require.NoError(t, err)
 	db.SetMaxOpenConns(1)
@@ -371,11 +398,14 @@ func TestTelegramTypingContinuesWhileBrowserViewsSameSession(t *testing.T) {
 	model := &telegramToolModel{start: make(chan struct{}), finish: make(chan struct{})}
 	bot.agent = agent.NewAgent(model, registry, prompt.NewManager(""), memories, store, bot.logger)
 	bot.SetAllowedUsers([]string{"42"})
-	t.Cleanup(func() { bot.agent.CancelSession("tg:-123:topic:77") })
+	t.Cleanup(func() { bot.agent.CancelSession(sessionID) })
 
 	router := gin.New()
 	handlers.NewWebHandler(bot.agent, nil, nil, nil, nil, bot.logger).RegisterRoutes(router)
-	bot.handleMessage(&Message{From: &User{ID: 42}, Chat: Chat{ID: -123, Type: "supergroup"}, IsTopicMessage: true, MessageThreadID: 77, Text: "Remember something"})
+	bot.handleMessage(&Message{
+		From: &User{ID: 42}, Chat: Chat{ID: -123, Type: "supergroup", IsForum: true},
+		IsTopicMessage: topicID != 0, MessageThreadID: topicID, Text: "Remember something",
+	})
 
 	expectRequest := func(want string) {
 		t.Helper()
@@ -384,6 +414,9 @@ func TestTelegramTypingContinuesWhileBrowserViewsSameSession(t *testing.T) {
 			select {
 			case path := <-requests:
 				if path == want {
+					if want == "/sendChatAction" {
+						require.Equal(t, sendActionPayload{ChatID: -123, MessageThreadID: typingTopicID, Action: "typing"}, <-actions)
+					}
 					return
 				}
 			case <-timeout:
@@ -398,7 +431,7 @@ func TestTelegramTypingContinuesWhileBrowserViewsSameSession(t *testing.T) {
 	for _, page := range []struct {
 		id     string
 		hidden bool
-	}{{"tg:-123:topic:77", false}, {"web-default", true}} {
+	}{{sessionID, false}, {"web-default", true}} {
 		refreshed := httptest.NewRecorder()
 		router.ServeHTTP(refreshed, httptest.NewRequest(http.MethodGet, "/chat?session_id="+page.id, nil))
 		require.Equal(t, http.StatusOK, refreshed.Code)
@@ -408,13 +441,13 @@ func TestTelegramTypingContinuesWhileBrowserViewsSameSession(t *testing.T) {
 		require.Equal(t, page.hidden, strings.Contains(tag, "hidden"))
 	}
 	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/chat/sync?session_id=tg:-123:topic:77", nil))
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/chat/sync?session_id="+sessionID, nil))
 	require.Equal(t, http.StatusOK, response.Code)
 	require.Contains(t, response.Body.String(), `"running":true`)
 	expectRequest("/sendChatAction")
 	close(model.finish)
 	expectRequest("/editMessageText")
-	<-replies // Progress message
+	require.Equal(t, topicID, (<-replies).MessageThreadID) // The final edit keeps this message's topic.
 	select {
 	case reply := <-replies:
 		require.Equal(t, "The answer is ready.", reply.Text)

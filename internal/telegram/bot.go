@@ -38,9 +38,10 @@ type User struct {
 }
 
 type Chat struct {
-	ID    int64  `json:"id"`
-	Type  string `json:"type"`
-	Title string `json:"title,omitempty"`
+	ID      int64  `json:"id"`
+	Type    string `json:"type"`
+	Title   string `json:"title,omitempty"`
+	IsForum bool   `json:"is_forum,omitempty"`
 }
 
 type Message struct {
@@ -397,7 +398,7 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 		case "/compact", "/compress":
 			ctx, cancel := context.WithTimeout(turnCtx, 30*time.Second)
 			defer cancel()
-			_, stopTyping := b.startTyping(ctx, chatID, threadID)
+			_, stopTyping := b.startTyping(ctx, chatID, work.typingThreadID)
 			summary, err := b.agent.CompressSession(ctx, sessionID)
 			stopTyping()
 			if err != nil {
@@ -447,7 +448,7 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 			ctx, cancel := context.WithTimeout(turnCtx, 45*time.Second)
 			defer cancel()
 
-			_, stopTyping := b.startTyping(ctx, chatID, threadID)
+			_, stopTyping := b.startTyping(ctx, chatID, work.typingThreadID)
 			savedItems, purgedCount, err := b.agent.LearnFromSession(ctx, sessionID, topic, b.agent.GetConfig().DefaultLanguage)
 			stopTyping()
 			if err != nil {
@@ -533,7 +534,7 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 				return
 			}
 			b.sendReply(chatID, threadID, fmt.Sprintf("✅ دستور با شناسه `%s` تایید شد و به مدل گزارش شد.", req.ID))
-			go b.reportSafetyDecision(chatID, threadID, sessionID, req)
+			go b.reportSafetyDecision(chatID, threadID, work.typingThreadID, sessionID, req)
 			return
 
 		case "/reject":
@@ -548,7 +549,7 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 				return
 			}
 			b.sendReply(chatID, threadID, fmt.Sprintf("❌ دستور با شناسه `%s` رد شد و به مدل گزارش شد.", req.ID))
-			go b.reportSafetyDecision(chatID, threadID, sessionID, req)
+			go b.reportSafetyDecision(chatID, threadID, work.typingThreadID, sessionID, req)
 			return
 
 		case "/prompt":
@@ -575,7 +576,7 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 		}
 	}
 
-	resumeTyping, stopTyping := b.startTyping(turnCtx, chatID, threadID)
+	resumeTyping, stopTyping := b.startTyping(turnCtx, chatID, work.typingThreadID)
 	defer stopTyping()
 
 	if len(work.files) > 0 {
@@ -1236,11 +1237,11 @@ func (b *Bot) handleCallbackQuery(cq *CallbackQuery) {
 		}
 
 		b.editMessage(cq.Message.Chat.ID, cq.Message.MessageID, decisionText)
-		go b.reportSafetyDecision(cq.Message.Chat.ID, cq.Message.topicID(), sessionID, req)
+		go b.reportSafetyDecision(cq.Message.Chat.ID, cq.Message.topicID(), cq.Message.typingTopicID(), sessionID, req)
 	}
 }
 
-func (b *Bot) reportSafetyDecision(chatID int64, threadID int, sessionID string, req *safety.ApprovalRequest) {
+func (b *Bot) reportSafetyDecision(chatID int64, threadID, typingThreadID int, sessionID string, req *safety.ApprovalRequest) {
 	ctx, cancel := context.WithTimeout(scheduler.WithTelegramDestination(context.Background(), chatID, threadID), 60*time.Second)
 	defer cancel()
 	notice := fmt.Sprintf("The operator rejected run_code request %s. Leave it stopped.", req.ID)
@@ -1249,7 +1250,7 @@ func (b *Bot) reportSafetyDecision(chatID int64, threadID int, sessionID string,
 		args, _ := json.Marshal(map[string]any{"language": req.Execution.Language, "code": req.Command, "timeout_seconds": req.Execution.TimeoutSeconds})
 		notice = fmt.Sprintf("The operator approved run_code request %s. Retry once with these exact arguments: %s", req.ID, args)
 	}
-	_, stopTyping := b.startTyping(ctx, chatID, threadID)
+	_, stopTyping := b.startTyping(ctx, chatID, typingThreadID)
 	resp, err := b.agent.Process(ctx, sessionID, notice)
 	stopTyping()
 	if err != nil {
