@@ -80,9 +80,26 @@ func TestLiveRouter(t *testing.T) {
 		require.NoError(t, s.settingsStore.Update(context.Background(), st))
 		reply, _ := turn(t, "diagnose", "لیلی چرا توی تلگرام جوابم رو نمیده؟")
 		calls := responses["diagnose"].ToolCalls
-		require.Len(t, calls, 1)
-		require.Equal(t, "manage_settings", calls[0].Name)
-		require.Contains(t, calls[0].Result, "contains a username")
+		var settingsReads int
+		for _, call := range calls {
+			var args struct {
+				Action string `json:"action"`
+				Path   string `json:"path"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(call.Arguments), &args))
+			switch call.Name {
+			case "manage_settings":
+				settingsReads++
+				require.Equal(t, "get", args.Action)
+				require.Contains(t, call.Result, "contains a username")
+			case "file_ops":
+				require.Equal(t, "read", args.Action)
+				require.Equal(t, "skills/lili-agent/SKILL.md", args.Path)
+			default:
+				t.Fatalf("unexpected tool for Telegram diagnosis: %s", call.Name)
+			}
+		}
+		require.Equal(t, 1, settingsReads)
 		require.Contains(t, reply, "عددی")
 	})
 	t.Run("skills", func(t *testing.T) {
@@ -105,6 +122,12 @@ func TestLiveRouter(t *testing.T) {
 	t.Run("memory_pinning_policy", func(t *testing.T) {
 		ctx := context.Background()
 		mem := s.agent.GetMemoryManager()
+		before, err := mem.ListItems(ctx, 20)
+		require.NoError(t, err)
+		existing := make(map[string]bool, len(before))
+		for _, fact := range before {
+			existing[fact.ID] = fact.Pinned
+		}
 
 		turn(t, "pin-policy-intro", "سلام! اسم من آوا سپهرآزماست. امروز فقط دارم اتصال را امتحان می‌کنم.")
 		names, err := mem.SearchItems(ctx, "آوا")
@@ -125,13 +148,20 @@ func TestLiveRouter(t *testing.T) {
 		require.NoError(t, err)
 		var pinned, ordinary []string
 		for _, fact := range all {
+			if priorPin, ok := existing[fact.ID]; ok {
+				require.Equal(t, priorPin, fact.Pinned, "saving new facts should preserve existing pin states")
+				delete(existing, fact.ID)
+				continue
+			}
 			if fact.Pinned {
 				pinned = append(pinned, fact.Content)
 			} else {
 				ordinary = append(ordinary, fact.Content)
 			}
 		}
+		require.Empty(t, existing, "saving new facts should preserve existing memories")
 		require.Len(t, pinned, 2, "only the user's name and standing preference belong in the pinned snapshot")
+		require.Contains(t, strings.Join(pinned, "\n"), "جدول")
 		require.Contains(t, strings.Join(ordinary, "\n"), "ارغوان")
 		require.NotContains(t, strings.Join(pinned, "\n"), "ارغوان")
 	})

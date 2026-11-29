@@ -2,6 +2,15 @@
 
 Lili is a self-hosted AI assistant for Telegram and the web. Send it a file or voice note, ask it to research a question, or set a reminder. Lili is under active development. [MIT License](LICENSE)
 
+![Lili web chat with a whiteboard diagram of how rain becomes electricity](docs/screenshots/chat-whiteboard.webp)
+
+<details>
+<summary>Scheduled tasks and reminders</summary>
+
+![Lili's schedules panel with a reminder and two recurring tasks](docs/screenshots/scheduled-tasks.webp)
+
+</details>
+
 ## Install on a Linux server
 
 On a server with systemd, run:
