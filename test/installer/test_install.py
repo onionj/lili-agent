@@ -233,6 +233,18 @@ fi''', bash=True)
         ])
         self.assertEqual(config.read_bytes(), before)
 
+    def test_named_access_switch_preserves_env_order(self):
+        self.install("--instance", "work", "--port", "9876")
+        config = self.opt / "lili-work" / ".env"
+        with config.open("ab") as output:
+            output.write(b"# Keep this final comment in place.\n")
+        before = config.read_bytes()
+        self.install("--instance", "work", "--access", "isolated")
+        self.assertEqual(config.read_bytes(), before.replace(
+            b"LILI_ACCESS_MODE=host\n", b"LILI_ACCESS_MODE=isolated\n"))
+        self.install("--instance", "work", "--access", "host")
+        self.assertEqual(config.read_bytes(), before)
+
     def test_independent_lifecycle(self):
         self.install()
         original = (self.default / ".env").read_bytes()

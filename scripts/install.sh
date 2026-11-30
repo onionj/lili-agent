@@ -605,8 +605,17 @@ fi
 # builtin into this private file, never through an external command argument.
 set_value() {
     local key=$1 value=$2
-    awk -v key="$key" '$0 !~ ("^[[:space:]]*" key "[[:space:]]*=")' "$candidate" > "$tmp_dir/edited.env"
-    printf '%s=%s\n' "$key" "$value" >> "$tmp_dir/edited.env"
+    printf '%s=%s\n' "$key" "$value" > "$tmp_dir/env-assignment"
+    awk -v key="$key" '
+        NR == FNR { assignment = $0; next }
+        $0 ~ ("^[[:space:]]*" key "[[:space:]]*=") {
+            if (!found++) print assignment
+            next
+        }
+        { print }
+        END { if (!found) print assignment }
+    ' "$tmp_dir/env-assignment" "$candidate" > "$tmp_dir/edited.env"
+    rm -f -- "$tmp_dir/env-assignment"
     mv -- "$tmp_dir/edited.env" "$candidate"
 }
 
