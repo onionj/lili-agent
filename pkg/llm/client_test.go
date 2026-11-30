@@ -96,6 +96,30 @@ func TestRouterClient_ChatStream(t *testing.T) {
 	assert.Equal(t, "Hello!", resp.Choices[0].Message.Content)
 }
 
+func TestRouterClientSnapshotKeepsForegroundRoute(t *testing.T) {
+	requests := make(chan struct{ Path, Key, Model string }, 2)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Model string }
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, "invalid test request", http.StatusBadRequest)
+			return
+		}
+		requests <- struct{ Path, Key, Model string }{r.URL.Path, r.Header.Get("Authorization"), body.Model}
+		_, _ = fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"OK"}}]}`)
+	}))
+	t.Cleanup(server.Close)
+	client := NewRouterClient(server.URL+"/original", "original-fixture", "original-model", server.Client())
+	snapshot := client.Snapshot()
+	client.UpdateConfig(server.URL+"/new", "new-fixture", "new-model")
+	req := ChatRequest{Messages: []Message{{Role: RoleUser, Content: "Synthetic input"}}}
+	_, err := snapshot.Chat(t.Context(), req)
+	require.NoError(t, err)
+	_, err = client.Chat(t.Context(), req)
+	require.NoError(t, err)
+	require.Equal(t, struct{ Path, Key, Model string }{"/original/chat/completions", "Bearer original-fixture", "original-model"}, <-requests)
+	require.Equal(t, struct{ Path, Key, Model string }{"/new/chat/completions", "Bearer new-fixture", "new-model"}, <-requests)
+}
+
 func TestRouterClient_Chat_With9RouterSSE(t *testing.T) {
 	// 9router returns SSE stream format and single-object choices even when stream=false
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

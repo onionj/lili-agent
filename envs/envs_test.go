@@ -56,3 +56,32 @@ func TestNewEnvNormalizesSubPathIndependentlyOfHostURL(t *testing.T) {
 		})
 	}
 }
+
+func TestNewEnvBackgroundReviewCadence(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("JWT_SECRET", "only-for-environment-test-at-least-32-bytes")
+	for _, tc := range []struct {
+		name, enabled, memory, skill string
+		wantEnabled                  bool
+		wantMemory, wantSkill        int
+	}{
+		{"default", "", "", "", true, 10, 10},
+		{"memory disabled", "", "0", "12", true, 0, 12},
+		{"skill disabled", "", "15", "0", true, 15, 0},
+		{"automatic reviews disabled", "false", "", "", false, 10, 10},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("AGENT_BACKGROUND_REVIEW_ENABLED", tc.enabled)
+			t.Setenv("AGENT_BACKGROUND_MEMORY_REVIEW_EVERY", tc.memory)
+			t.Setenv("AGENT_BACKGROUND_SKILL_REVIEW_EVERY", tc.skill)
+			env := NewEnv()
+			if env.AgentBackgroundReviewEnabled != tc.wantEnabled ||
+				env.AgentBackgroundMemoryReviewEvery != tc.wantMemory ||
+				env.AgentBackgroundSkillReviewEvery != tc.wantSkill {
+				t.Fatalf("background review enabled/memory/skill = %t/%d/%d, want %t/%d/%d",
+					env.AgentBackgroundReviewEnabled, env.AgentBackgroundMemoryReviewEvery, env.AgentBackgroundSkillReviewEvery,
+					tc.wantEnabled, tc.wantMemory, tc.wantSkill)
+			}
+		})
+	}
+}

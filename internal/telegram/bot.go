@@ -391,7 +391,7 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 		case "/clear", "/reset":
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			if err := b.agent.GetSessionStore().ClearSession(ctx, sessionID); err != nil {
+			if err := b.agent.ClearSession(ctx, sessionID); err != nil {
 				b.logger.Warn("could not clear Telegram conversation", map[string]any{"error": err.Error()})
 				b.sendReply(chatID, threadID, "تاریخچه گفتگو پاک نشد. دوباره امتحان کنید.")
 				return
@@ -634,7 +634,7 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 	ctx, cancel := context.WithTimeout(turnCtx, 120*time.Second)
 	defer cancel()
 
-	resp, err := b.agent.ProcessStream(ctx, sessionID, text, func(ev agent.AgentEvent) error {
+	resp, err := b.agent.ProcessStream(agent.WithBackgroundReview(ctx), sessionID, text, func(ev agent.AgentEvent) error {
 		if turnCtx.Err() != nil {
 			return turnCtx.Err()
 		}
@@ -768,6 +768,7 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 			}
 		}
 	}
+	b.agent.CompleteBackgroundReview(turnCtx, resp)
 }
 
 func (b *Bot) deliverWhiteboard(ctx context.Context, chatID int64, threadID int, result string) {
@@ -1193,7 +1194,12 @@ func (b *Bot) sendChatActionContext(ctx context.Context, chatID int64, threadID 
 
 // SendMessage sends an arbitrary message to a Telegram chat or thread.
 func (b *Bot) SendMessage(chatID int64, threadID int, text string) error {
-	return b.sendReplyContext(context.Background(), chatID, threadID, text)
+	return b.SendMessageContext(context.Background(), chatID, threadID, text)
+}
+
+// SendMessageContext sends a message using the caller's cancellation and deadline.
+func (b *Bot) SendMessageContext(ctx context.Context, chatID int64, threadID int, text string) error {
+	return b.sendReplyContext(ctx, chatID, threadID, text)
 }
 
 func (b *Bot) sendReply(chatID int64, threadID int, text string) {

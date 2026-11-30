@@ -23,6 +23,13 @@ type RouterClient struct {
 	httpClient   *http.Client
 }
 
+// Snapshot pins the route for a fork of a request that has already run.
+func (c *RouterClient) Snapshot() *RouterClient {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return NewRouterClient(c.baseURL, c.apiKey, c.defaultModel, c.httpClient)
+}
+
 // UpdateConfig updates the router endpoint, credentials, and model dynamically
 func (c *RouterClient) UpdateConfig(baseURL, apiKey, defaultModel string) {
 	c.mu.Lock()

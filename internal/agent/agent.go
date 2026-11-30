@@ -55,6 +55,7 @@ type AgentResponse struct {
 	Usage       llm.Usage             `json:"usage"`
 	ToolCalls   []ToolExecutionRecord `json:"tool_calls,omitempty"`
 	Interrupted bool                  `json:"-"`
+	review      *reviewCandidate
 }
 
 type AgentStatus struct {
@@ -86,18 +87,19 @@ func DefaultAgentConfig() AgentConfig {
 }
 
 type Agent struct {
-	llmClient      llm.Client
-	toolsRegistry  *tools.Registry
-	promptManager  *prompt.Manager
-	memoryManager  *tools.MemoryManager
-	sessionStore   *SessionStore
-	tokenTracker   *TokenTracker
-	logger         *logger.Logger
-	config         AgentConfig
-	activeRequests int64
-	lastActive     time.Time
-	sessionCancels sync.Map // keyed by conversation ID or scheduledTurnKey
-	mu             sync.RWMutex
+	llmClient        llm.Client
+	toolsRegistry    *tools.Registry
+	promptManager    *prompt.Manager
+	memoryManager    *tools.MemoryManager
+	sessionStore     *SessionStore
+	tokenTracker     *TokenTracker
+	logger           *logger.Logger
+	config           AgentConfig
+	activeRequests   int64
+	lastActive       time.Time
+	sessionCancels   sync.Map // keyed by conversation ID or scheduledTurnKey
+	backgroundReview *backgroundReviewer
+	mu               sync.RWMutex
 }
 
 func NewAgent(
@@ -264,6 +266,13 @@ func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, on
 	defer release()
 	runCtx = scheduler.WithSession(runCtx, sessionID)
 	turnStarted := time.Now()
+	var reviewTurn uint64
+	if !scheduledTask && sessionID != "" && a.backgroundReview != nil {
+		reviewTurn = a.backgroundReview.beginTurn(sessionID)
+	}
+	eligibleReview, _ := ctx.Value(backgroundReviewKey{}).(bool)
+	eligibleReview = eligibleReview && reviewTurn != 0
+	var review *reviewCandidate
 
 	atomic.AddInt64(&a.activeRequests, 1)
 	defer atomic.AddInt64(&a.activeRequests, -1)
@@ -429,6 +438,8 @@ func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, on
 
 		var chatResp *llm.ChatResponse
 		var streamErr error
+		var completionClient llm.Client
+		stream := onEvent != nil || scheduledTask
 
 		const maxLLMAttempts = 5
 		for llmAttempt := 1; llmAttempt <= maxLLMAttempts; llmAttempt++ {
@@ -441,8 +452,14 @@ func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, on
 			if modelTimeout > 0 {
 				requestCtx, cancelRequest = llm.WithRequestTimeout(runCtx, modelTimeout)
 			}
-			if onEvent != nil || scheduledTask {
-				chatResp, streamErr = a.llmClient.ChatStream(requestCtx, req, func(chunk *llm.StreamChunk) error {
+			completionClient = a.llmClient
+			if eligibleReview {
+				if router, ok := completionClient.(*llm.RouterClient); ok {
+					completionClient = router.Snapshot()
+				}
+			}
+			if stream {
+				chatResp, streamErr = completionClient.ChatStream(requestCtx, req, func(chunk *llm.StreamChunk) error {
 					for _, choice := range chunk.Choices {
 						delta := choice.Delta
 						if delta.Content != "" || delta.Reasoning != "" || delta.ReasoningContent != "" || len(delta.ToolCalls) != 0 {
@@ -457,7 +474,7 @@ func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, on
 					return nil
 				})
 			} else {
-				chatResp, streamErr = a.llmClient.Chat(requestCtx, req)
+				chatResp, streamErr = completionClient.Chat(requestCtx, req)
 			}
 			requestTimedOut := errors.Is(requestCtx.Err(), context.DeadlineExceeded)
 			cancelRequest()
@@ -621,10 +638,20 @@ func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, on
 		// Final text answer received
 		finalResponseContent = assistantMsg.Content
 		persistTurnMessage(assistantMsg)
+		if eligibleReview && finalResponseContent != "" && runCtx.Err() == nil {
+			memoryWritten, skillWritten := foregroundReviewWrites(executedTools)
+			review = &reviewCandidate{
+				turn: reviewTurn, user: userQuery, answer: finalResponseContent,
+				history: history, tools: executedTools, toolIterations: iterationCount - 1,
+				request: req, client: completionClient, stream: stream, final: assistantMsg,
+				memoryWritten: memoryWritten, skillWritten: skillWritten,
+			}
+		}
 		break
 	}
 
-	if finalResponseContent == "" {
+	successfulTurn := finalResponseContent != ""
+	if !successfulTurn {
 		if scheduledTask {
 			return nil, fmt.Errorf("scheduled task produced no final response after %d iterations", iterationCount)
 		}
@@ -660,6 +687,7 @@ func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, on
 		Content:   finalResponseContent,
 		Usage:     totalUsage,
 		ToolCalls: executedTools,
+		review:    review,
 	}, nil
 }
 

@@ -204,7 +204,7 @@ func BuildChatDisplayItems(history []llm.Message) []ChatDisplayItem {
 				pendingText = nil
 				toolIndexMap = make(map[string]int)
 			}
-		} else if msg.Role == agent.RoleCompactionNotice {
+		} else if msg.Role == agent.RoleCompactionNotice || msg.Role == agent.RoleReviewNotice {
 			items = append(items, ChatDisplayItem{Role: msg.Role, Content: msg.Content})
 		} else if msg.Role == "tool" {
 			if idx, ok := toolIndexMap[msg.ToolCallID]; ok && idx < len(pendingTools) {

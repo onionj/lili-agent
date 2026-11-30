@@ -84,13 +84,17 @@ func (m *MemoryManager) Update(ctx context.Context, id, content string) error {
 			return err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM agent_memory_terms WHERE memory_id=?", id); err != nil {
-		return err
-	}
-	if err := memoryindex.InsertTerms(ctx, tx, id, content); err != nil {
+	if err := replaceMemoryTerms(ctx, tx, id, content); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+func replaceMemoryTerms(ctx context.Context, tx *sql.Tx, id, content string) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM agent_memory_terms WHERE memory_id=?", id); err != nil {
+		return err
+	}
+	return memoryindex.InsertTerms(ctx, tx, id, content)
 }
 
 func (m *MemoryManager) Delete(ctx context.Context, id string) error {
@@ -153,6 +157,10 @@ func (m *MemoryManager) Save(ctx context.Context, content string) error {
 
 // SaveNew returns the inserted fact, or nil when the same fact already exists.
 func (m *MemoryManager) SaveNew(ctx context.Context, content string) (*MemoryItem, error) {
+	return m.insertFact(ctx, content, false, false)
+}
+
+func (m *MemoryManager) insertFact(ctx context.Context, content string, pinned, review bool) (*MemoryItem, error) {
 	content = strings.TrimSpace(content)
 	if err := ValidateMemoryFact(content); err != nil {
 		return nil, err
@@ -160,26 +168,38 @@ func (m *MemoryManager) SaveNew(ctx context.Context, content string) (*MemoryIte
 
 	now := time.Now().UTC()
 	item := &MemoryItem{
+		Pinned:        pinned,
 		ID:            uuid.New().String(),
 		SourceSession: scheduler.SessionFromContext(ctx),
 		Content:       content,
 		CreatedAt:     now,
 	}
-	query := `INSERT INTO agent_memories (id, content, created_at, source_session)
-		SELECT ?, ?, ?, ?
+	query := `INSERT INTO agent_memories (id, content, created_at, source_session, pinned)
+		SELECT ?, ?, ?, ?, ?
 		WHERE NOT EXISTS (SELECT 1 FROM agent_memories WHERE content = ?)`
 	tx, err := m.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
-	result, err := tx.ExecContext(ctx, query, item.ID, item.Content, now, item.SourceSession, content)
+	result, err := tx.ExecContext(ctx, query, item.ID, item.Content, now, item.SourceSession, pinned, content)
 	if err != nil {
 		return nil, err
 	}
 	count, err := result.RowsAffected()
 	if err != nil || count == 0 {
 		return nil, err
+	}
+	if review {
+		duplicate, err := normalizedMemoryExists(ctx, tx, item.ID, content)
+		if err != nil || duplicate {
+			return nil, err
+		}
+	}
+	if pinned {
+		if err := checkPinnedBudget(ctx, tx); err != nil {
+			return nil, err
+		}
 	}
 	if err := memoryindex.InsertTerms(ctx, tx, item.ID, item.Content); err != nil {
 		return nil, err

@@ -351,6 +351,30 @@ func TestWebChatSyncRendersOneCompletedToolTurn(t *testing.T) {
 	require.Equal(t, 1, strings.Count(snapshot.HTML, "Here is the final result"))
 }
 
+func TestWebChatSyncRendersBackgroundReviewNotice(t *testing.T) {
+	ag, router, cleanup := setupTestAgent(t)
+	defer cleanup()
+	handlers.NewWebHandler(ag, nil, nil, nil, nil, logger.NewDefault()).RegisterRoutes(router)
+	ctx := context.Background()
+	store := ag.GetSessionStore()
+	require.NoError(t, store.AddMessage(ctx, "review", llm.Message{Role: llm.RoleAssistant, Content: "Finished the task."}))
+	require.NoError(t, store.SaveReviewNotice(ctx, "review", "**Background review**\n\nUpdated a skill."))
+
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/chat/sync?session_id=review&after_count=1", nil))
+	require.Equal(t, http.StatusOK, response.Code)
+	var snapshot struct {
+		HTML    string `json:"html"`
+		Sidebar string `json:"sidebar_html"`
+		Count   int    `json:"total_count"`
+	}
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &snapshot))
+	require.Equal(t, 2, snapshot.Count)
+	require.Contains(t, snapshot.HTML, `class="chat-compact-notice" dir="auto" role="status"`)
+	require.Regexp(t, `<strong[^>]*>Background review</strong>`, snapshot.HTML)
+	require.Contains(t, snapshot.Sidebar, "Updated a skill.")
+}
+
 func TestWebDownloadOpensWorkspaceFilesSafely(t *testing.T) {
 	ag, router, cleanup := setupTestAgent(t)
 	defer cleanup()

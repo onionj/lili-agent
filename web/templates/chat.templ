@@ -1491,7 +1491,7 @@ templ ChatUserMessage(content string, files []llm.Attachment) {
 templ ChatMessageItem(role string, content string, toolCalls []agent.ToolExecutionRecord) {
 	if role == "user" {
 		@ChatUserMessage(content, nil)
-	} else if role == agent.RoleCompactionNotice {
+	} else if role == agent.RoleCompactionNotice || role == agent.RoleReviewNotice {
 		<div class="chat-compact-notice" dir="auto" role="status">
 			@RenderMarkdown(content)
 		</div>

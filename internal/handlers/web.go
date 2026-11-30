@@ -202,7 +202,7 @@ func (h *WebHandler) ChatNewSession(c *gin.Context) {
 func (h *WebHandler) ChatDeleteSession(c *gin.Context) {
 	sessionID := c.PostForm("session_id")
 	if sessionID != "" && sessionID != "web-default" && !strings.HasPrefix(sessionID, "tg:") {
-		_ = h.agent.GetSessionStore().DeleteSession(c.Request.Context(), sessionID)
+		_ = h.agent.DeleteSession(c.Request.Context(), sessionID)
 	}
 	c.Redirect(http.StatusSeeOther, "/chat?session_id=web-default")
 }
@@ -438,9 +438,11 @@ func (h *WebHandler) ChatSend(c *gin.Context) {
 		turnCtx = attachments.WithTurn(turnCtx, attachments.TurnInput{Files: received, Workspace: workspace, Transcriber: transcriber})
 	}
 	value, _ := c.Get("web_roles")
-	if roles, ok := value.([]string); ok && slices.Contains(roles, "admin") {
+	roles, _ := value.([]string)
+	if slices.Contains(roles, "admin") {
 		turnCtx = tools.WithAdminSessionHistory(turnCtx, sessionID)
 		turnCtx = safety.WithWebApprovalRequests(turnCtx)
+		turnCtx = agent.WithBackgroundReview(turnCtx)
 	}
 
 	if isStream {
@@ -507,6 +509,7 @@ func (h *WebHandler) ChatSend(c *gin.Context) {
 		_ = templates.ChatMessageItem("assistant", resp.Content, resp.ToolCalls).Render(viewCtx, &buf)
 		totalCount, _ := h.agent.GetSessionStore().GetHistoryCount(context.Background(), sessionID)
 		sendSSE("done", gin.H{"html": buf.String(), "total_count": totalCount})
+		h.agent.CompleteBackgroundReview(turnCtx, resp)
 		return
 	}
 
@@ -523,6 +526,7 @@ func (h *WebHandler) ChatSend(c *gin.Context) {
 	c.Header("Content-Type", "text/html; charset=utf-8")
 	c.Writer.WriteString(`<div id="pending-thinking-bubble" hx-swap-oob="delete"></div>`)
 	renderMultiple(c, http.StatusOK, templates.ChatMessageItem("assistant", resp.Content, resp.ToolCalls))
+	h.agent.CompleteBackgroundReview(turnCtx, resp)
 }
 
 func (h *WebHandler) handleWebSlashCommand(ctx context.Context, sessionID, message string) (string, string) {
@@ -566,7 +570,7 @@ func (h *WebHandler) handleWebSlashCommand(ctx context.Context, sessionID, messa
 		return llm.RoleAssistant, reply
 
 	case "/clear", "/reset":
-		_ = h.agent.GetSessionStore().ClearSession(ctx, sessionID)
+		_ = h.agent.ClearSession(ctx, sessionID)
 		return llm.RoleAssistant, "🧹 " + templates.T(ctx, "Conversation history successfully cleared for this session.", "تاریخچه گفتگوی این سشن با موفقیت پاکسازی شد.")
 
 	case "/compact", "/compress":
@@ -747,7 +751,7 @@ func (h *WebHandler) LangMiddleware() gin.HandlerFunc {
 
 func (h *WebHandler) ChatClear(c *gin.Context) {
 	sessionID := c.DefaultQuery("session_id", "web-default")
-	_ = h.agent.GetSessionStore().ClearSession(c.Request.Context(), sessionID)
+	_ = h.agent.ClearSession(c.Request.Context(), sessionID)
 	msg := templates.T(c.Request.Context(), "🧹 Conversation history successfully cleared.", "🧹 تاریخچه گفتگو با موفقیت پاک شد.")
 	c.String(http.StatusOK, fmt.Sprintf(`<div class="bubble-assistant" style="text-align: center; margin: 2rem auto; max-width: 400px;">%s</div><div id="new-messages"></div>`, msg))
 }

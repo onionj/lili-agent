@@ -2772,7 +2772,7 @@ func ChatMessageItem(role string, content string, toolCalls []agent.ToolExecutio
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-		} else if role == agent.RoleCompactionNotice {
+		} else if role == agent.RoleCompactionNotice || role == agent.RoleReviewNotice {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 239, "<div class=\"chat-compact-notice\" dir=\"auto\" role=\"status\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err

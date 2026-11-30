@@ -21,6 +21,11 @@ type SessionStore struct {
 // RoleCompactionNotice is displayed in the transcript and excluded from model input.
 const RoleCompactionNotice = "compaction_notice"
 
+// RoleReviewNotice records a background review update in the transcript.
+const RoleReviewNotice = "review_notice"
+
+const modelHistoryRole = `role NOT IN ('` + RoleCompactionNotice + `', '` + RoleReviewNotice + `')`
+
 func NewSessionStore(db *sql.DB) (*SessionStore, error) {
 	query := memoryindex.SnapshotSchema + `
 	CREATE TABLE IF NOT EXISTS agent_chat_messages (
@@ -81,6 +86,19 @@ func (s *SessionStore) AddMessage(ctx context.Context, sessionID string, msg llm
 	return tx.Commit()
 }
 
+// SaveReviewNotice appends a background review update to an existing transcript.
+// It returns sql.ErrNoRows if the transcript no longer contains conversation messages.
+func (s *SessionStore) SaveReviewNotice(ctx context.Context, sessionID, text string) error {
+	const query = `
+		INSERT INTO agent_chat_messages (id, session_id, role, content, created_at)
+		SELECT @id, @session, @role, @content, @created_at
+		WHERE EXISTS (SELECT 1 FROM agent_chat_messages WHERE session_id = @session AND role IN ('user', 'assistant'))
+		RETURNING id`
+	var id string
+	return s.db.QueryRowContext(ctx, query, sql.Named("id", uuid.NewString()), sql.Named("session", sessionID),
+		sql.Named("role", RoleReviewNotice), sql.Named("content", text), sql.Named("created_at", time.Now().UTC())).Scan(&id)
+}
+
 // AddMessageTx appends a conversation message inside a transaction owned by the caller.
 func (s *SessionStore) AddMessageTx(ctx context.Context, tx *sql.Tx, sessionID string, msg llm.Message) error {
 	return addMessage(ctx, tx, sessionID, msg)
@@ -129,14 +147,14 @@ func (s *SessionStore) getHistory(ctx context.Context, sessionID string, limit i
 	FROM (
 		SELECT id, role, content, tool_calls, tool_call_id, created_at
 		FROM agent_chat_messages
-		WHERE session_id = @session AND (@include_notices OR role <> @notice)
+		WHERE session_id = @session AND (@include_notices OR ` + modelHistoryRole + `)
 		ORDER BY created_at DESC
 		LIMIT @limit
 	) sub LEFT JOIN agent_message_attachments a ON a.message_id = sub.id
 	ORDER BY created_at ASC`
 
 	rows, err := s.db.QueryContext(ctx, query, sql.Named("session", sessionID), sql.Named("limit", limit),
-		sql.Named("include_notices", includeNotices), sql.Named("notice", RoleCompactionNotice))
+		sql.Named("include_notices", includeNotices))
 	if err != nil {
 		return nil, err
 	}
@@ -227,9 +245,9 @@ func (s *SessionStore) GetSessionEstimatedTokens(ctx context.Context, sessionID 
 	query := activeContext + `
 		SELECT COALESCE(SUM(LENGTH(content)), 0) + COALESCE((SELECT LENGTH(content) FROM snapshot), 0)
 		FROM agent_chat_messages
-		WHERE session_id = @session AND role <> @notice AND rowid > COALESCE((SELECT boundary FROM snapshot), 0)`
+		WHERE session_id = @session AND ` + modelHistoryRole + ` AND rowid > COALESCE((SELECT boundary FROM snapshot), 0)`
 	var charCount int
-	err := s.db.QueryRowContext(ctx, query, sql.Named("session", sessionID), sql.Named("notice", RoleCompactionNotice)).Scan(&charCount)
+	err := s.db.QueryRowContext(ctx, query, sql.Named("session", sessionID)).Scan(&charCount)
 	return charCount * 10 / 35, err
 }
 
@@ -240,7 +258,7 @@ func (s *SessionStore) GetModelHistory(ctx context.Context, sessionID string, li
 	query := activeContext + `, tail AS (
 		SELECT rowid
 		FROM agent_chat_messages
-		WHERE session_id = @session AND role <> @notice AND rowid > COALESCE((SELECT boundary FROM snapshot), 0)
+		WHERE session_id = @session AND ` + modelHistoryRole + ` AND rowid > COALESCE((SELECT boundary FROM snapshot), 0)
 		ORDER BY rowid DESC LIMIT @limit
 	), first_turn AS (
 		SELECT MAX(rowid) AS start
@@ -256,10 +274,10 @@ func (s *SessionStore) GetModelHistory(ctx context.Context, sessionID string, li
 	SELECT m.rowid, role, COALESCE(p.prefix, '') || content, tool_calls, tool_call_id, COALESCE(a.files, '')
 	FROM agent_chat_messages m LEFT JOIN agent_message_attachments a ON a.message_id = m.id
 	LEFT JOIN agent_message_prefixes p ON p.message_id = m.id
-	WHERE session_id = @session AND role <> @notice AND m.rowid >= COALESCE((SELECT start FROM first_turn), (SELECT MIN(rowid) FROM tail))
+	WHERE session_id = @session AND ` + modelHistoryRole + ` AND m.rowid >= COALESCE((SELECT start FROM first_turn), (SELECT MIN(rowid) FROM tail))
 	  AND NOT (role = 'system' AND content LIKE '[Conversation Context Summary]: %')
 	ORDER BY 1`
-	rows, err := s.db.QueryContext(ctx, query, sql.Named("session", sessionID), sql.Named("limit", limit), sql.Named("notice", RoleCompactionNotice))
+	rows, err := s.db.QueryContext(ctx, query, sql.Named("session", sessionID), sql.Named("limit", limit))
 	if err != nil {
 		return nil, err
 	}
@@ -342,7 +360,7 @@ func (s *SessionStore) snapshotForCompaction(ctx context.Context, sessionID stri
 			COALESCE((SELECT content FROM snapshot), (SELECT content FROM legacy_summary), '')
 		FROM agent_chat_messages m LEFT JOIN agent_message_attachments a ON a.message_id = m.id
 		WHERE session_id = @session
-			AND role <> @notice
+			AND ` + modelHistoryRole + `
 			AND NOT (role = 'system' AND content LIKE '[Conversation Context Summary]: %')
 			AND m.rowid > COALESCE((SELECT boundary FROM snapshot), 0)
 			AND m.rowid < (
@@ -350,7 +368,7 @@ func (s *SessionStore) snapshotForCompaction(ctx context.Context, sessionID stri
 				ORDER BY rowid DESC LIMIT 1 OFFSET 1
 			)
 		ORDER BY m.rowid`
-	rows, err := s.db.QueryContext(ctx, query, sql.Named("session", sessionID), sql.Named("notice", RoleCompactionNotice))
+	rows, err := s.db.QueryContext(ctx, query, sql.Named("session", sessionID))
 	if err != nil {
 		return compactionSnapshot{}, err
 	}
@@ -499,7 +517,7 @@ func (s *SessionStore) ListSessions(ctx context.Context) ([]SessionSummary, erro
 	       COALESCE(MAX(m1.created_at), s.updated_at) as last_active,
 	       COALESCE((SELECT substr(m2.content, 1, 91) FROM agent_chat_messages m2
 	                 WHERE m2.session_id = ids.session_id AND
-	                       (m2.role = 'user' OR (` + completedReply + `))
+	                       (m2.role IN ('user', '` + RoleReviewNotice + `') OR (` + completedReply + `))
 	                 ORDER BY m2.created_at DESC, m2.rowid DESC LIMIT 1), ''),
 	       COALESCE((SELECT id FROM agent_chat_messages
 	                 WHERE session_id = ids.session_id AND ` + completedReply + `

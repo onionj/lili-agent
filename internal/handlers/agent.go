@@ -355,7 +355,7 @@ func (h *AgentHandler) ClearSessionHistory(c *gin.Context) {
 		return
 	}
 
-	if err := h.agent.GetSessionStore().ClearSession(c.Request.Context(), sessionID); err != nil {
+	if err := h.agent.ClearSession(c.Request.Context(), sessionID); err != nil {
 		response.Error(c, types.ErrInternalError)
 		return
 	}

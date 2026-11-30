@@ -66,14 +66,17 @@ type Env struct {
 	WorkspaceDir string `mapstructure:"WORKSPACE_DIR"`
 
 	// Agent behavioral & memory tuning
-	AgentDefaultLanguage         string        `mapstructure:"AGENT_DEFAULT_LANGUAGE"`
-	AgentContextWindow           int           `mapstructure:"AGENT_CONTEXT_WINDOW"`
-	AgentCompactRatio            float64       `mapstructure:"AGENT_COMPACT_RATIO"`
-	AgentMaxHistoryTurns         int           `mapstructure:"AGENT_MAX_HISTORY_TURNS"`
-	AgentAutoCompressTokens      int           `mapstructure:"AGENT_AUTO_COMPRESS_TOKENS"`
-	AgentMaxToolIterations       int           `mapstructure:"AGENT_MAX_TOOL_ITERATIONS"`
-	AgentCodeTimeoutSeconds      int           `mapstructure:"AGENT_CODE_TIMEOUT_SECONDS"`
-	AgentPinnedMemoryRefreshIdle time.Duration `mapstructure:"AGENT_PINNED_MEMORY_REFRESH_IDLE"`
+	AgentDefaultLanguage             string        `mapstructure:"AGENT_DEFAULT_LANGUAGE"`
+	AgentContextWindow               int           `mapstructure:"AGENT_CONTEXT_WINDOW"`
+	AgentCompactRatio                float64       `mapstructure:"AGENT_COMPACT_RATIO"`
+	AgentMaxHistoryTurns             int           `mapstructure:"AGENT_MAX_HISTORY_TURNS"`
+	AgentAutoCompressTokens          int           `mapstructure:"AGENT_AUTO_COMPRESS_TOKENS"`
+	AgentMaxToolIterations           int           `mapstructure:"AGENT_MAX_TOOL_ITERATIONS"`
+	AgentCodeTimeoutSeconds          int           `mapstructure:"AGENT_CODE_TIMEOUT_SECONDS"`
+	AgentBackgroundReviewEnabled     bool          `mapstructure:"AGENT_BACKGROUND_REVIEW_ENABLED"`
+	AgentBackgroundMemoryReviewEvery int           `mapstructure:"AGENT_BACKGROUND_MEMORY_REVIEW_EVERY"`
+	AgentBackgroundSkillReviewEvery  int           `mapstructure:"AGENT_BACKGROUND_SKILL_REVIEW_EVERY"`
+	AgentPinnedMemoryRefreshIdle     time.Duration `mapstructure:"AGENT_PINNED_MEMORY_REFRESH_IDLE"`
 }
 
 func NewEnv() *Env {
@@ -85,6 +88,9 @@ func NewEnv() *Env {
 	config.AddConfigPath("..")
 	config.AddConfigPath("../..")
 	config.AddConfigPath("../../..")
+	config.SetDefault("AGENT_BACKGROUND_REVIEW_ENABLED", true)
+	config.SetDefault("AGENT_BACKGROUND_MEMORY_REVIEW_EVERY", 10)
+	config.SetDefault("AGENT_BACKGROUND_SKILL_REVIEW_EVERY", 10)
 
 	// Allow environment variables to override .env
 	config.AutomaticEnv()

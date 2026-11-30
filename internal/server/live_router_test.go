@@ -463,4 +463,81 @@ func TestLiveRouter(t *testing.T) {
 			}
 		}
 	})
+	t.Run("background_skill_review", func(t *testing.T) {
+		const session = "live-background-skill-review"
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+		defer cancel()
+		ctx = agent.WithBackgroundReview(ctx)
+		require.NoError(t, s.agent.GetSessionStore().SetSessionTitle(ctx, session, "Synthetic skill review"))
+		dir := filepath.Join(env.WorkspaceDir, "skills", "review-news-demo")
+		require.NoError(t, os.MkdirAll(dir, 0700))
+		file := filepath.Join(dir, "SKILL.md")
+		const original = "---\nname: review-news-demo\ndescription: How to format synthetic Telegram news photo posts\n---\nPut the headline in a separate message.\nAlways keep the photo credit.\n"
+		require.NoError(t, os.WriteFile(file, []byte(original), 0600))
+		notice := make(chan string, 1)
+		s.agent.EnableBackgroundReview(1, func(_ context.Context, text string) error {
+			notice <- text
+			return nil
+		})
+		defer s.agent.StopBackgroundReview()
+		reply, err := s.agent.Process(ctx, session, "Read skills/review-news-demo/SKILL.md. I tested a lasting correction for every future photo post: put the headline in the photo caption, not in a separate message, and keep the photo credit. Give me a short fictional example in this reply only and leave changes to the guide for the background review.")
+		require.NoError(t, err)
+		require.NotEmpty(t, reply.Content)
+		require.Positive(t, reply.Usage.PromptTokens, "provider did not report foreground model usage")
+		require.Condition(t, func() bool {
+			for _, call := range reply.ToolCalls {
+				if call.Name == "file_ops" && strings.Contains(call.Result, "Always keep the photo credit.") {
+					return true
+				}
+			}
+			return false
+		}, "foreground should read the existing guide")
+		s.agent.CompleteBackgroundReview(ctx, reply)
+		select {
+		case message := <-notice:
+			require.Contains(t, message, "review-news-demo")
+		case <-time.After(50 * time.Second):
+			t.Fatal("the live reviewer did not publish a skill update")
+		}
+		updated, err := os.ReadFile(file)
+		require.NoError(t, err)
+		require.Contains(t, strings.ToLower(string(updated)), "caption")
+		require.Contains(t, string(updated), "Always keep the photo credit.")
+		require.NotContains(t, string(updated), "Put the headline in a separate message.")
+	})
+	t.Run("background_review_cache", func(t *testing.T) {
+		const session = "live-background-cache"
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+		defer cancel()
+		ctx = agent.WithBackgroundReview(ctx)
+		require.NoError(t, s.agent.GetSessionStore().SetSessionTitle(ctx, session, "Synthetic cache review"))
+		notice := make(chan string, 1)
+		s.agent.EnableBackgroundReviewCadence(1, 0, func(_ context.Context, text string) error {
+			notice <- text
+			return nil
+		})
+		defer s.agent.StopBackgroundReview()
+		var query strings.Builder
+		query.WriteString("For all future scheduling conversations, my preferred time zone is UTC. Reply only OK for this message and let the background review record that standing preference. Below are unrelated synthetic fixture IDs. Do not learn or describe the IDs.\n")
+		for range 1400 {
+			fmt.Fprintf(&query, "%08x ", rand.Uint32())
+		}
+		reply, err := s.agent.Process(ctx, session, query.String())
+		require.NoError(t, err)
+		require.NotEmpty(t, reply.Content)
+		require.Positive(t, reply.Usage.PromptTokens, "provider did not report foreground model usage")
+		s.agent.CompleteBackgroundReview(ctx, reply)
+		select {
+		case message := <-notice:
+			require.Contains(t, message, "memory")
+		case <-time.After(50 * time.Second):
+			t.Fatal("the live reviewer did not save the preference")
+		}
+		var promptTokens, cachedTokens int
+		err = db.SQL.QueryRowContext(ctx, `SELECT COALESCE(SUM(prompt_tokens),0), COALESCE(SUM(cached_tokens),0)
+			FROM agent_token_logs WHERE session_id=? AND user_query='[Self-improvement review]'`, session).Scan(&promptTokens, &cachedTokens)
+		require.NoError(t, err)
+		require.Positive(t, promptTokens)
+		t.Logf("Foreground prompt tokens: %d; review prompt tokens: %d; review cached tokens: %d", reply.Usage.PromptTokens, promptTokens, cachedTokens)
+	})
 }

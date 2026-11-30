@@ -244,6 +244,16 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 		return nil, fmt.Errorf("failed to setup routes: %w", err)
 	}
 
+	if env.AgentBackgroundReviewEnabled {
+		ag.EnableBackgroundReviewCadence(env.AgentBackgroundMemoryReviewEvery, env.AgentBackgroundSkillReviewEvery, func(ctx context.Context, message string) error {
+			_, chatID, threadID := scheduler.DestinationFromContext(ctx)
+			if bot == nil || chatID == 0 {
+				return nil
+			}
+			return bot.SendMessageContext(ctx, chatID, threadID, message)
+		})
+	}
+
 	return server, nil
 }
 
@@ -475,6 +485,10 @@ func (s *Server) Start() error {
 func (s *Server) Shutdown() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+
+	if s.agent != nil {
+		s.agent.StopBackgroundReview()
+	}
 
 	if s.telegramBot != nil {
 		s.logger.Info("stopping telegram bot", nil)
