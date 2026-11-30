@@ -115,7 +115,7 @@ type Bot struct {
 	httpClient   *http.Client
 	safetyMgr    *safety.Manager
 	workspaceDir string
-	transcriber  attachments.Transcriber
+	transcriber  func() attachments.Transcriber
 	allowedMu    sync.RWMutex
 	allowedUsers map[int64]bool
 	sessionMu    sync.Mutex
@@ -616,8 +616,12 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 			}
 			received = append(received, item)
 		}
+		var transcriber attachments.Transcriber
+		if b.transcriber != nil {
+			transcriber = b.transcriber()
+		}
 		turnCtx = attachments.WithTurn(turnCtx, attachments.TurnInput{
-			Files: received, Workspace: b.workspaceDir, Transcriber: b.transcriber,
+			Files: received, Workspace: b.workspaceDir, Transcriber: transcriber,
 		})
 	}
 

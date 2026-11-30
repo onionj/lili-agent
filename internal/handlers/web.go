@@ -434,8 +434,7 @@ func (h *WebHandler) ChatSend(c *gin.Context) {
 	// Web turns survive disconnect and a new submission interrupts an active turn.
 	turnCtx := agent.WithInterruptingTurn(context.Background())
 	if len(received) > 0 {
-		workspace, transcriber := h.attachmentConfig()
-		turnCtx = attachments.WithTurn(turnCtx, attachments.TurnInput{Files: received, Workspace: workspace, Transcriber: transcriber})
+		turnCtx = attachments.WithTurn(turnCtx, attachments.TurnInput{Files: received, Workspace: h.attachmentWorkspace(), Transcriber: h.transcriber()})
 	}
 	value, _ := c.Get("web_roles")
 	roles, _ := value.([]string)
@@ -1225,6 +1224,9 @@ func (h *WebHandler) SettingsPage(c *gin.Context) {
 	if h.settingsStore != nil {
 		st = h.settingsStore.Get()
 	} else if h.env != nil {
+		voice := settings.TranscriptionDefaults(h.env)
+		st.STTEnabled, st.STTModel = voice.STTEnabled, voice.STTModel
+		st.STTBaseURL, st.STTAPIKey = voice.STTBaseURL, voice.STTAPIKey
 		if h.env.AgentDefaultLanguage != "" {
 			st.DefaultLanguage = h.env.AgentDefaultLanguage
 		}
@@ -1305,6 +1307,27 @@ func (h *WebHandler) SettingsSave(c *gin.Context) {
 		st.RouterModel = selectedModel
 	} else if customModel != "" {
 		st.RouterModel = customModel
+	}
+
+	if value, provided := c.GetPostForm("stt_enabled"); provided {
+		st.STTEnabled = value == "true"
+		st.STTModel = strings.TrimSpace(c.PostForm("stt_model"))
+		oldURL := strings.TrimRight(strings.TrimSpace(st.STTBaseURL), "/")
+		st.STTBaseURL = strings.TrimRight(strings.TrimSpace(c.PostForm("stt_base_url")), "/")
+		if st.STTBaseURL == "" || st.STTBaseURL != oldURL || c.PostForm("clear_stt_api_key") == "true" {
+			st.STTAPIKey = ""
+		}
+		if key := strings.TrimSpace(c.PostForm("stt_api_key")); st.STTBaseURL != "" && key != "" {
+			st.STTAPIKey = key
+		}
+		if err := st.ValidateTranscription(); err != nil {
+			message := templates.T(c.Request.Context(), "Enter a valid speech-to-text API base URL.", "آدرس پایهٔ معتبر برای API تبدیل گفتار به متن وارد کنید.")
+			if errors.Is(err, settings.ErrTranscriptionModel) {
+				message = templates.T(c.Request.Context(), "Enter the speech-to-text model ID for this provider.", "شناسهٔ مدل تبدیل گفتار به متن این ارائه‌دهنده را وارد کنید.")
+			}
+			c.String(http.StatusBadRequest, message)
+			return
+		}
 	}
 
 	st.TelegramAllowedUsers = strings.TrimSpace(c.PostForm("telegram_allowed_users"))

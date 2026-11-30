@@ -97,6 +97,37 @@ templ SettingsPage(st settings.Settings, successMsg string) {
 						<small id="model-catalog-loading" class="htmx-indicator" role="status">{ T(ctx, "Loading models…", "در حال دریافت مدل‌ها…") }</small>
 						<div id="model-catalog" aria-live="polite"></div>
 					</div>
+
+					<div class="form-group">
+						<label for="stt-enabled" class="form-label">{ T(ctx, "Voice transcription", "تبدیل ویس به متن") }</label>
+						<select id="stt-enabled" name="stt_enabled" class="form-input">
+							<option value="false" selected?={ !st.STTEnabled }>{ T(ctx, "Off", "خاموش") }</option>
+							<option value="true" selected?={ st.STTEnabled }>{ T(ctx, "On", "روشن") }</option>
+						</select>
+					</div>
+					<div class="form-group">
+						<label for="stt-model" class="form-label">{ T(ctx, "Transcription model", "مدل تبدیل گفتار به متن") }</label>
+						<input id="stt-model" type="text" name="stt_model" class="form-input" value={ st.STTModel } dir="ltr" spellcheck="false"/>
+						<small>{ T(ctx, "Leave blank to use gpt-transcribe with the official OpenAI API. For another provider, enter its transcription model ID.", "برای API رسمی اوپن‌ای‌آی این فیلد را خالی بگذارید تا از gpt-transcribe استفاده شود. برای بقیهٔ ارائه‌دهنده‌ها، شناسهٔ مدل تبدیل گفتار به متن را وارد کنید.") }</small>
+					</div>
+					<details open?={ st.STTBaseURL != "" }>
+						<summary>{ T(ctx, "Use a separate transcription connection", "اتصال جداگانه برای تبدیل ویس") }</summary>
+						<div class="form-group">
+							<label for="stt-base-url" class="form-label">{ T(ctx, "Transcription API base URL", "آدرس پایهٔ API تبدیل ویس") }</label>
+							<input id="stt-base-url" type="url" name="stt_base_url" class="form-input" value={ st.STTBaseURL } dir="ltr" spellcheck="false"/>
+							<small>{ T(ctx, "Leave blank to use the chat API URL and key.", "این فیلد را خالی بگذارید تا آدرس و کلید اتصال چت استفاده شود.") }</small>
+						</div>
+						<div class="form-group">
+							<label for="stt-api-key" class="form-label">{ T(ctx, "Transcription API key", "کلید API تبدیل ویس") }</label>
+							<input id="stt-api-key" type="text" name="stt_api_key" class="form-input api-secret" autocomplete="off" dir="ltr" spellcheck="false"/>
+							if st.STTAPIKey != "" {
+								<label>
+									<input type="checkbox" name="clear_stt_api_key" value="true"/>
+									{ T(ctx, "Remove stored transcription key", "حذف کلید ذخیره‌شدهٔ تبدیل ویس") }
+								</label>
+							}
+						</div>
+					</details>
 				</div>
 
 				<!-- Section 2: General & Localization -->

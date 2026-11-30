@@ -41,8 +41,8 @@ func (m *Message) incomingFiles() []incomingFile {
 	return nil
 }
 
-func (b *Bot) SetTranscriber(transcriber attachments.Transcriber) {
-	b.transcriber = transcriber
+func (b *Bot) SetTranscriber(get func() attachments.Transcriber) {
+	b.transcriber = get
 }
 
 func (b *Bot) receiveAttachment(ctx context.Context, file incomingFile) (attachments.Received, error) {

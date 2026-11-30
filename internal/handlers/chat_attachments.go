@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/onionj/lili-agent/internal/attachments"
+	"github.com/onionj/lili-agent/internal/settings"
 	"github.com/onionj/lili-agent/web/templates"
 )
 
@@ -20,13 +21,18 @@ type chatSubmission struct {
 	files     []attachments.Received
 }
 
-func (h *WebHandler) attachmentConfig() (string, attachments.Transcriber) {
+func (h *WebHandler) attachmentWorkspace() string {
 	if h.env == nil {
-		return "", attachments.Transcriber{}
+		return ""
 	}
-	return h.env.WorkspaceDir, attachments.Transcriber{
-		BaseURL: h.env.STTBaseURL, APIKey: h.env.STTAPIKey, Model: h.env.STTModel,
+	return h.env.WorkspaceDir
+}
+
+func (h *WebHandler) transcriber() attachments.Transcriber {
+	if h.settingsStore != nil {
+		return h.settingsStore.Get().Transcriber()
 	}
+	return settings.TranscriptionDefaults(h.env).Transcriber()
 }
 
 func (h *WebHandler) webUploadMiB() int {
@@ -56,7 +62,7 @@ func (h *WebHandler) receiveChatSubmission(c *gin.Context) (chatSubmission, erro
 		return chatSubmission{}, err
 	}
 
-	workspace, _ := h.attachmentConfig()
+	workspace := h.attachmentWorkspace()
 	submission := chatSubmission{}
 	fields := make(map[string]string, 3)
 	var total int64

@@ -3,6 +3,7 @@ package handlers_test
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"io"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/onionj/lili-agent/envs"
 	"github.com/onionj/lili-agent/internal/handlers"
+	"github.com/onionj/lili-agent/internal/settings"
 	"github.com/onionj/lili-agent/pkg/llm"
 	"github.com/onionj/lili-agent/pkg/logger"
 	"github.com/stretchr/testify/require"
@@ -166,4 +168,85 @@ func TestChatUploadUsesConfiguredAggregateLimitAndCleansUpPartialBatch(t *testin
 		}
 		return err
 	}))
+}
+
+func TestChatVoiceUsesSettingsAndNeverForwardsKeyToAnotherConnection(t *testing.T) {
+	type transcriptionRequest struct{ path, key, model string }
+	requests := make(chan transcriptionRequest, 2)
+	recognize := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		requests <- transcriptionRequest{req.URL.Path, req.Header.Get("Authorization"), req.FormValue("model")}
+		_, _ = io.WriteString(w, `{"text":"متن ویس"}`)
+	})
+	chatProvider := httptest.NewServer(recognize)
+	defer chatProvider.Close()
+	voiceProvider := httptest.NewServer(recognize)
+	defer voiceProvider.Close()
+
+	model := &attachmentModel{mockLLMClient: mockLLMClient{reply: "Received."}, requests: make(chan llm.ChatRequest, 3)}
+	ag, router, cleanup := setupTestAgent(t, model)
+	defer cleanup()
+	env := &envs.Env{WorkspaceDir: t.TempDir(), RouterBaseURL: chatProvider.URL + "/v1", RouterAPIKey: "chat-key"}
+	db, err := sql.Open("sqlite", ":memory:")
+	require.NoError(t, err)
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	store, err := settings.NewStore(db, env)
+	require.NoError(t, err)
+	handlers.NewWebHandler(ag, nil, nil, store, env, logger.NewDefault()).RegisterRoutes(router)
+
+	save := func(endpoint, sttModel, enabled string) *httptest.ResponseRecorder {
+		values := url.Values{
+			"router_base_url": {env.RouterBaseURL}, "stt_enabled": {enabled},
+			"stt_base_url": {endpoint}, "stt_model": {sttModel},
+		}
+		req := httptest.NewRequest(http.MethodPost, "/settings/save", strings.NewReader(values.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		out := httptest.NewRecorder()
+		router.ServeHTTP(out, req)
+		return out
+	}
+	send := func() string {
+		var body bytes.Buffer
+		form := multipart.NewWriter(&body)
+		require.NoError(t, form.WriteField("session_id", "voice-settings"))
+		voice, err := form.CreateFormFile("attachments", "voice.ogg")
+		require.NoError(t, err)
+		_, err = io.WriteString(voice, "OggS voice fixture")
+		require.NoError(t, err)
+		require.NoError(t, form.Close())
+		req := httptest.NewRequest(http.MethodPost, "/chat/send?stream=1", &body)
+		req.Header.Set("Content-Type", form.FormDataContentType())
+		out := httptest.NewRecorder()
+		router.ServeHTTP(out, req)
+		require.Equal(t, http.StatusOK, out.Code, out.Body.String())
+		select {
+		case result := <-model.requests:
+			return result.Messages[len(result.Messages)-1].Content
+		default:
+			t.Fatal("chat model did not receive the voice message")
+			return ""
+		}
+	}
+	verifyWire := func(want transcriptionRequest) {
+		t.Helper()
+		select {
+		case request := <-requests:
+			require.Equal(t, want, request)
+		default:
+			t.Fatal("transcriber did not receive the voice")
+		}
+	}
+	require.Equal(t, http.StatusBadRequest, save("", "", "true").Code)
+	require.False(t, store.Get().STTEnabled)
+	require.Equal(t, http.StatusOK, save("", "speech-model", "true").Code)
+	require.Contains(t, send(), "متن ویس")
+	verifyWire(transcriptionRequest{"/v1/audio/transcriptions", "Bearer chat-key", "speech-model"})
+
+	require.Equal(t, http.StatusOK, save(voiceProvider.URL+"/isolated/v1", "other-model", "true").Code)
+	require.Contains(t, send(), "متن ویس")
+	verifyWire(transcriptionRequest{"/isolated/v1/audio/transcriptions", "", "other-model"})
+
+	require.Equal(t, http.StatusOK, save("", "", "false").Code)
+	require.Contains(t, send(), "Speech-to-text unavailable")
+	require.Empty(t, requests)
 }

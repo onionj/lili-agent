@@ -143,7 +143,7 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 		} else {
 			bot.SetSafetyManager(safetyMgr)
 			bot.SetWorkspaceDir(env.WorkspaceDir)
-			bot.SetTranscriber(attachments.Transcriber{BaseURL: env.STTBaseURL, APIKey: env.STTAPIKey, Model: env.STTModel})
+			bot.SetTranscriber(func() attachments.Transcriber { return settingsStore.Get().Transcriber() })
 			bot.SetAllowedUsers(strings.Split(st.TelegramAllowedUsers, ","))
 		}
 	}

@@ -13,7 +13,9 @@ import (
 	"time"
 
 	"github.com/onionj/lili-agent/internal/agent"
+	"github.com/onionj/lili-agent/internal/attachments"
 	"github.com/onionj/lili-agent/internal/prompt"
+	"github.com/onionj/lili-agent/internal/settings"
 	"github.com/onionj/lili-agent/internal/tools"
 	"github.com/onionj/lili-agent/pkg/llm"
 	"github.com/onionj/lili-agent/pkg/logger"
@@ -32,6 +34,14 @@ func TestTelegramIncomingVoiceReachesConversationWithOriginal(t *testing.T) {
 			_, _ = io.WriteString(w, `{"ok":true,"result":{"file_path":"voice/note.ogg"}}`)
 		case "/file/bot101:fixture/voice/note.ogg":
 			_, _ = io.WriteString(w, voice)
+		case "/v1/audio/transcriptions":
+			if req.FormValue("model") != "speech-model" || req.Header.Get("Authorization") != "Bearer current-key" {
+				t.Error("unexpected live speech-to-text settings")
+			}
+			if req.MultipartForm != nil {
+				defer req.MultipartForm.RemoveAll()
+			}
+			_, _ = io.WriteString(w, `{"text":"Telegram voice transcript"}`)
 		case "/bot101:fixture/sendMessage":
 			_, _ = io.WriteString(w, `{"ok":true,"result":{"message_id":1}}`)
 			replied <- struct{}{}
@@ -53,6 +63,9 @@ func TestTelegramIncomingVoiceReachesConversationWithOriginal(t *testing.T) {
 	require.NoError(t, err)
 	defer db.Close()
 	db.SetMaxOpenConns(1)
+	store, err := settings.NewStore(db, nil)
+	require.NoError(t, err)
+	bot.SetTranscriber(func() attachments.Transcriber { return store.Get().Transcriber() })
 	sessions, err := agent.NewSessionStore(db)
 	require.NoError(t, err)
 	memories, err := tools.NewMemoryManager(db)
@@ -87,4 +100,22 @@ func TestTelegramIncomingVoiceReachesConversationWithOriginal(t *testing.T) {
 	saved, err := os.ReadFile(filepath.Join(bot.workspaceDir, history[0].Attachments[0].Path))
 	require.NoError(t, err)
 	require.Equal(t, voice, string(saved))
+	st := store.Get()
+	st.RouterBaseURL = server.URL + "/v1"
+	st.RouterAPIKey = "current-key"
+	st.STTEnabled = true
+	st.STTModel = "speech-model"
+	require.NoError(t, store.Update(t.Context(), st))
+	bot.handleMessage(msg(42))
+	select {
+	case request := <-model.followup:
+		require.Contains(t, request.Messages[len(request.Messages)-1].Content, "Telegram voice transcript")
+	case <-time.After(3 * time.Second):
+		t.Fatal("transcribed voice did not reach the model")
+	}
+	select {
+	case <-replied:
+	case <-time.After(3 * time.Second):
+		t.Fatal("transcribed voice reply was not delivered")
+	}
 }

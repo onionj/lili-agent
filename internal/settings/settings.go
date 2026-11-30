@@ -24,6 +24,10 @@ type Settings struct {
 	RouterBaseURL        string  `json:"router_base_url"`
 	RouterAPIKey         string  `json:"router_api_key"`
 	RouterModel          string  `json:"router_model"`
+	STTEnabled           bool    `json:"stt_enabled"`
+	STTBaseURL           string  `json:"stt_base_url"`
+	STTAPIKey            string  `json:"-"`
+	STTModel             string  `json:"stt_model"`
 	ContextWindow        int     `json:"context_window"`
 	CompactRatio         float64 `json:"compact_ratio"`
 	MaxHistoryTurns      int     `json:"max_history_turns"`
@@ -136,6 +140,7 @@ func (s *Store) reload(ctx context.Context) error {
 	}
 
 	if s.env != nil {
+		st.applyTranscriptionEnv(s.env)
 		if s.env.AgentDefaultLanguage != "" {
 			st.DefaultLanguage = s.env.AgentDefaultLanguage
 		}
@@ -199,6 +204,14 @@ func (s *Store) reload(ctx context.Context) error {
 			if v != "" {
 				st.RouterModel = v
 			}
+		case "stt_enabled":
+			st.STTEnabled = v == "true"
+		case "stt_base_url":
+			st.STTBaseURL = v
+		case "stt_api_key":
+			st.STTAPIKey = v
+		case "stt_model":
+			st.STTModel = v
 		case "context_window":
 			if n, err := strconv.Atoi(v); err == nil && n > 0 {
 				st.ContextWindow = n
@@ -266,6 +279,10 @@ func (s *Store) update(ctx context.Context, updated Settings, operatorUpdate boo
 		updated.TelegramAllowedUsers = current.TelegramAllowedUsers
 		updated.RouterAPIKey = current.RouterAPIKey
 		updated.RouterBaseURL = current.RouterBaseURL
+		updated.STTEnabled = current.STTEnabled
+		updated.STTBaseURL = current.STTBaseURL
+		updated.STTAPIKey = current.STTAPIKey
+		updated.STTModel = current.STTModel
 		updated.ContextWindow = current.ContextWindow
 		updated.CompactRatio = current.CompactRatio
 		updated.AutoCompressTokens = current.AutoCompressTokens
@@ -294,6 +311,10 @@ func (s *Store) update(ctx context.Context, updated Settings, operatorUpdate boo
 		"router_base_url":         updated.RouterBaseURL,
 		"router_api_key":          updated.RouterAPIKey,
 		"router_model":            updated.RouterModel,
+		"stt_enabled":             strconv.FormatBool(updated.STTEnabled),
+		"stt_base_url":            updated.STTBaseURL,
+		"stt_api_key":             updated.STTAPIKey,
+		"stt_model":               updated.STTModel,
 		"context_window":          strconv.Itoa(updated.ContextWindow),
 		"compact_ratio":           fmt.Sprintf("%.2f", updated.CompactRatio),
 		"max_history_turns":       strconv.Itoa(updated.MaxHistoryTurns),
