@@ -27,7 +27,11 @@ templ MemoriesPage(items []tools.MemoryItem, pinnedMemoryChars int) {
 				<span style="font-size: 1.3rem;">🧠</span>
 				<div>
 					<strong style="font-size: 0.95rem; display: block; color: var(--text-primary);">{ T(ctx, "Agent Memory & Knowledge Store", "مدیریت داده‌های یادگرفته‌شده (Agent Memory & Knowledge)") }</strong>
-					<span style="font-size: 0.8rem; color: var(--text-muted);">{ T(ctx, fmt.Sprintf("New chats start with a copy of your pinned facts. Total limit: %d characters.", pinnedMemoryChars), "گفتگوهای تازه با یک نسخه از نکته‌های سنجاق‌شده شروع می‌شوند. سقف مجموع: " + jalali.ToPersianDigits(fmt.Sprint(pinnedMemoryChars)) + " نویسه.") }</span>
+					<span style="font-size: 0.8rem; color: var(--text-muted);">
+						{ T(ctx, "Each chat picks up changes to pins when you return after a break. To refresh a chat now, use", "هر گفتگو پس از مدتی بی‌فعالیتی، هنگام بازگشت شما تغییرات را دریافت می‌کند. برای به‌روزرسانی فوری در همان گفتگو بنویسید") }
+						<code dir="ltr">/refresh_memory</code>.
+						{ T(ctx, fmt.Sprintf("Total limit is %d characters.", pinnedMemoryChars), "سقف مجموع " + jalali.ToPersianDigits(fmt.Sprint(pinnedMemoryChars)) + " نویسه است.") }
+					</span>
 				</div>
 			</div>
 			<div style="display: flex; align-items: center; gap: 0.75rem;">

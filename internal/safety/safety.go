@@ -26,6 +26,7 @@ type Execution struct {
 	Language       string
 	TimeoutSeconds int
 	Web            bool
+	FileIdentity   string
 }
 
 type approvalContextKey struct{}

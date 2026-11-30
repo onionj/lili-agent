@@ -11,8 +11,51 @@ import (
 )
 
 const SnapshotSchema = `CREATE TABLE IF NOT EXISTS agent_session_memory_snapshots (
-	session_id TEXT PRIMARY KEY, facts TEXT NOT NULL
+	session_id TEXT PRIMARY KEY, facts TEXT NOT NULL,
+	last_user_activity_ms INTEGER NOT NULL DEFAULT 0
 );`
+
+// EnsureSnapshotSchema upgrades snapshots from earlier installations and backups in place.
+func EnsureSnapshotSchema(ctx context.Context, db *sql.DB) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := ensureSnapshotSchema(ctx, tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func ensureSnapshotSchema(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, SnapshotSchema); err != nil {
+		return err
+	}
+	var hasActivity bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pragma_table_info('agent_session_memory_snapshots')
+		WHERE name = 'last_user_activity_ms')`).Scan(&hasActivity); err != nil || hasActivity {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `ALTER TABLE agent_session_memory_snapshots ADD COLUMN last_user_activity_ms INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return err
+	}
+	var hasMessages bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sqlite_schema
+		WHERE type = 'table' AND name = 'agent_chat_messages')`).Scan(&hasMessages); err != nil || !hasMessages {
+		return err
+	}
+	// Earlier releases stored UTC timestamps using Go's time format. The first
+	// 19 characters are also valid SQLite date text and cover legacy date formats.
+	_, err := tx.ExecContext(ctx, `UPDATE agent_session_memory_snapshots AS snapshot
+		SET last_user_activity_ms = COALESCE((
+			SELECT unixepoch(substr(created_at, 1, 19)) * 1000
+			FROM agent_chat_messages
+			WHERE session_id = snapshot.session_id AND role = 'user'
+			ORDER BY created_at DESC LIMIT 1
+		), 0)`)
+	return err
+}
 
 // A plain SQLite index keeps backups portable and works without extensions or external models.
 func Ensure(ctx context.Context, db *sql.DB) error {
@@ -21,7 +64,10 @@ func Ensure(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	defer tx.Rollback()
-	query := SnapshotSchema + `
+	if err := ensureSnapshotSchema(ctx, tx); err != nil {
+		return err
+	}
+	query := `
 	CREATE TABLE IF NOT EXISTS agent_memories (
 		id TEXT PRIMARY KEY,
 		content TEXT NOT NULL,

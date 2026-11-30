@@ -61,6 +61,9 @@ type Server struct {
 
 // New creates a new server instance
 func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *logger.Logger, runTests bool) (*Server, error) {
+	if env.AccessMode != "" && env.AccessMode != "isolated" && env.AccessMode != "host" {
+		return nil, fmt.Errorf("LILI_ACCESS_MODE must be isolated or host")
+	}
 	gin.SetMode(gin.ReleaseMode)
 
 	router := gin.New()
@@ -100,7 +103,12 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 	toolsReg.Register(tools.NewWebFetchTool())
 	toolsReg.Register(tools.NewMemoryTool(memMgr))
 	toolsReg.Register(tools.NewSessionHistoryTool(sessionStore))
-	files := tools.NewFileOpsTool(env.WorkspaceDir)
+	var files *tools.FileOpsTool
+	if env.AccessMode == "host" {
+		files = tools.NewHostFileOpsTool(env.WorkspaceDir, safetyMgr)
+	} else {
+		files = tools.NewFileOpsTool(env.WorkspaceDir)
+	}
 	if err := files.InstallLiliGuide(); err != nil {
 		return nil, fmt.Errorf("install Lili guide: %w", err)
 	}
@@ -116,10 +124,11 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 	}
 	llmClient := llm.NewRouterClient(st.RouterBaseURL, st.RouterAPIKey, st.RouterModel, nil)
 	agCfg := agent.AgentConfig{
-		DefaultLanguage:    st.DefaultLanguage,
-		MaxHistoryTurns:    st.MaxHistoryTurns,
-		AutoCompressTokens: st.AutoCompressTokens,
-		MaxIterations:      st.MaxToolIterations,
+		DefaultLanguage:         st.DefaultLanguage,
+		MaxHistoryTurns:         st.MaxHistoryTurns,
+		AutoCompressTokens:      st.AutoCompressTokens,
+		MaxIterations:           st.MaxToolIterations,
+		PinnedMemoryRefreshIdle: env.AgentPinnedMemoryRefreshIdle,
 	}
 	ag := agent.NewAgent(llmClient, toolsReg, promptMgr, memMgr, sessionStore, logger, agCfg)
 	tokenTracker := agent.NewTokenTracker(db.SQL)

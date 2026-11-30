@@ -58,7 +58,7 @@ bash -c '
 For a named instance, add `--instance NAME` to the `sudo bash` command.
 The installer tracks instance paths in `/opt/lili-agent-instances`. Each instance keeps its configuration and data in its own installation directory.
 
-New systemd installs default to **Host** access. Lili and its tools run as root and can read and modify the entire server. Use this mode only for a trusted operator on a server intended for that access. **Isolated** runs as a dedicated service account with systemd filesystem restrictions.
+New systemd installs default to **Host** access. Lili runs as root, and its file tool accepts absolute paths. Deleting a path outside the workspace requires Safety approval. **Isolated** uses a dedicated service account with systemd filesystem restrictions and keeps the file tool inside the workspace.
 
 Choose an access mode in setup or `--configure`, or pass `--access host` or `--access isolated`. Updates keep the existing service identity. If your current Host installation still runs under a service account, explicitly choose `host` to switch it to root.
 
@@ -95,7 +95,7 @@ docker compose up -d --build
 
 With Compose, set `LILI_BIND_ADDRESS` and `LILI_PORT` in `.env` to change the host bind address or port.
 
-Lili runs as root **inside the container** by default. For a new non-root installation, pass `--user 10001:10001` to `docker run` or set `LILI_CONTAINER_USER=10001:10001` in the Compose `.env`.
+Lili runs as root **inside the container** by default. Absolute paths refer to the container filesystem and any volumes you mount. For a new non-root installation, pass `--user 10001:10001` to `docker run` or set `LILI_CONTAINER_USER=10001:10001` in the Compose `.env`. Set `LILI_ACCESS_MODE=isolated` to confine the file tool to the workspace.
 
 ## Local development
 

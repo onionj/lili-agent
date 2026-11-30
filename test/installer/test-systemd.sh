@@ -51,6 +51,9 @@ for i in 0 1; do
     curl -fsS --retry 5 --retry-connrefused "http://127.0.0.1:${ports[i]}/login" >/dev/null
     test -s "$root/$name/data/lili.db"
     test "$(stat -c %a "$root/$name/.env")" = 600
+    mode=host
+    if ((i == 1)); then mode=isolated; fi
+    grep -Fxq "LILI_ACCESS_MODE=$mode" "$root/$name/.env"
     test "$(cat "/opt/lili-agent-instances/$name")" = "$root/$name"
 done
 listing=$(bash "$installer" --instances)
@@ -80,17 +83,24 @@ RENEWED_LINEAGE="$lineage" bash "$installer" --tls-only --instance "$first" --de
 test "$(stat -c '%a %G' "$tls/test-lineage.pem")" = "640 lili-agent-$first"
 test ! -e "$root/$second/tls/test-lineage.pem"
 cp "$root/$first/.env" "$root/original.env"
+workspace="$root/$first/data/workspace"
+guide="$workspace/skills/lili-agent/SKILL.md"
+install -m 0600 "$(dirname "$0")/../../internal/tools/testdata/lili-guide-v0.0.12.md" "$guide"
 bash "$installer" --instance "$first" --non-interactive --binary "$binary"
 cmp "$root/original.env" "$root/$first/.env"
+grep -Fq '/refresh_memory' "$guide"
+printf '\nLocal customization fixture.\n' >> "$guide"
+cp "$guide" "$root/custom-guide.md"
 test "$(systemctl show "lili-agent-$first.service" --property=ProtectSystem --value)" = no
 test "$(systemctl show "lili-agent-$first.service" --property=ProtectHome --value)" = no
 test "$(systemctl show "lili-agent-$first.service" --property=NoNewPrivileges --value)" = no
 test "$(systemctl show "lili-agent-$second.service" --property=ProtectSystem --value)" = strict
-workspace="$root/$first/data/workspace"
 install -m 0600 "$root_probe" "$workspace/fixture.txt"
 ln -s "$root_probe" "$workspace/probe-link"
 ln "$root_probe" "$workspace/probe-hardlink"
 bash "$installer" --instance "$first" --non-interactive --binary "$binary" --access isolated
+grep -Fxq 'LILI_ACCESS_MODE=isolated' "$root/$first/.env"
+cmp "$root/custom-guide.md" "$guide"
 test "$(systemctl show "lili-agent-$first.service" --property=ProtectSystem --value)" = strict
 test "$(systemctl show "lili-agent-$first.service" --property=NoNewPrivileges --value)" = yes
 test "$(systemctl show "lili-agent-$first.service" --property=User --value)" = "lili-agent-$first"

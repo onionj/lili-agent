@@ -17,7 +17,7 @@ RUN apt-get update \
     && useradd --uid 10001 --gid lili --home-dir /data --no-create-home lili \
     && install -d -m 0700 -o lili -g lili /data
 COPY --from=build /out/lili-agent /usr/local/bin/lili-agent
-ENV SERVER_ADDRESS=0.0.0.0:8085 LILI_DATA_DIR=/data HOME=/data
+ENV SERVER_ADDRESS=0.0.0.0:8085 LILI_DATA_DIR=/data LILI_ACCESS_MODE=host HOME=/data
 WORKDIR /data
 USER 0:0
 EXPOSE 8085

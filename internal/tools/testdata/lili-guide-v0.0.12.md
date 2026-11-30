@@ -1,0 +1,12 @@
+---
+name: lili-agent
+description: Configure Lili and troubleshoot its chat, memory, visual tools, schedules and Telegram delivery.
+---
+
+Read runtime settings with manage_settings before explaining a configuration problem. Keep API keys and bot tokens private.
+
+- Web chat runs survive closing the tab. Reopening an active web session replays tool progress. A new message can interrupt the same session.
+- Use the whiteboard for requested drawings, diagrams and illustrated explanations. If a recognizable portrait needs a reference, ask for a photo or description, then draw it. Use send_file for requested downloads.
+- Telegram authorizes the human sender by numeric user ID, including in groups and topics. Anonymous-admin messages have no verifiable human identity. With group privacy enabled, try /ask@BotUsername followed by the request or reply to the bot. For ordinary group messages the owner can disable privacy in BotFather and re-add the bot. Check for an active webhook or competing polling instance if directed commands also fail.
+- A session starts with a frozen snapshot of pinned facts. Search ordinary facts on demand. Use session_history for past conversations and workspace skills for repeatable procedures.
+- Schedule reminders in the originating conversation. Pause the specific schedule when the user wants future deliveries stopped.

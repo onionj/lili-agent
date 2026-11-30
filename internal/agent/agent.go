@@ -68,18 +68,20 @@ type AgentStatus struct {
 }
 
 type AgentConfig struct {
-	DefaultLanguage    string
-	MaxHistoryTurns    int
-	AutoCompressTokens int
-	MaxIterations      int
+	DefaultLanguage         string
+	MaxHistoryTurns         int
+	AutoCompressTokens      int
+	MaxIterations           int
+	PinnedMemoryRefreshIdle time.Duration
 }
 
 func DefaultAgentConfig() AgentConfig {
 	return AgentConfig{
-		DefaultLanguage:    "en",
-		MaxHistoryTurns:    200,
-		AutoCompressTokens: 64000,
-		MaxIterations:      25,
+		DefaultLanguage:         "en",
+		MaxHistoryTurns:         200,
+		AutoCompressTokens:      64000,
+		MaxIterations:           25,
+		PinnedMemoryRefreshIdle: time.Hour,
 	}
 }
 
@@ -121,6 +123,9 @@ func NewAgent(
 		}
 		if c.MaxIterations > 0 {
 			config.MaxIterations = c.MaxIterations
+		}
+		if c.PinnedMemoryRefreshIdle > 0 {
+			config.PinnedMemoryRefreshIdle = c.PinnedMemoryRefreshIdle
 		}
 	}
 
@@ -200,6 +205,9 @@ func (a *Agent) UpdateConfig(cfg AgentConfig) {
 	if cfg.MaxIterations > 0 {
 		a.config.MaxIterations = cfg.MaxIterations
 	}
+	if cfg.PinnedMemoryRefreshIdle > 0 {
+		a.config.PinnedMemoryRefreshIdle = cfg.PinnedMemoryRefreshIdle
+	}
 }
 
 // Process handles a chat turn synchronously
@@ -229,6 +237,17 @@ func (a *Agent) ProcessScheduledTask(ctx context.Context, sessionID, taskPrompt 
 	return a.processTurn(ctx, sessionID, taskPrompt, nil, true)
 }
 
+// RefreshSessionPinnedMemory replaces a session's saved pins between model turns.
+func (a *Agent) RefreshSessionPinnedMemory(ctx context.Context, sessionID string) error {
+	ctx = context.WithValue(ctx, replaceTurnKey{}, false)
+	runCtx, release, _, err := a.acquireSessionTurn(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return a.memoryManager.RefreshSessionFacts(runCtx, sessionID)
+}
+
 func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, onEvent func(event AgentEvent) error, scheduledTask bool) (*AgentResponse, error) {
 	var turnID any = sessionID
 	if scheduledTask {
@@ -244,12 +263,13 @@ func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, on
 	}
 	defer release()
 	runCtx = scheduler.WithSession(runCtx, sessionID)
+	turnStarted := time.Now()
 
 	atomic.AddInt64(&a.activeRequests, 1)
 	defer atomic.AddInt64(&a.activeRequests, -1)
 
 	a.mu.Lock()
-	a.lastActive = time.Now().UTC()
+	a.lastActive = turnStarted.UTC()
 	a.mu.Unlock()
 	config := a.GetConfig()
 
@@ -258,6 +278,8 @@ func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, on
 	var history []llm.Message
 	var modelQuery, userPrefix string
 	var images []string
+	midTurn, _ := ctx.Value(midTurnFollowupKey{}).(bool)
+	followup := interrupted || midTurn
 	if scheduledTask {
 		messages, err = a.scheduledMessages(runCtx, sessionID, userQuery)
 		if err != nil {
@@ -273,7 +295,7 @@ func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, on
 			userQuery = attachments.Prepare(runCtx, media.Workspace, media.Transcriber, userQuery, media.Files)
 		}
 		userPrefix = a.userMessagePrefix(len(history) == 0)
-		if midTurn, _ := ctx.Value(midTurnFollowupKey{}).(bool); interrupted || midTurn {
+		if followup {
 			userPrefix += "[This new user message arrived during the previous turn. The turn was interrupted by this follow-up. Continue from completed work above, adapting to the new instructions.]\n"
 		}
 		modelQuery = userPrefix + userQuery
@@ -376,10 +398,24 @@ func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, on
 		}
 
 		if iteration == 0 && !scheduledTask {
-			memories, err := a.memoryManager.FreezeSessionFacts(runCtx, sessionID)
+			var refreshBefore time.Time
+			if !followup {
+				refreshBefore = turnStarted.Add(-config.PinnedMemoryRefreshIdle)
+			}
+			memories, err := a.memoryManager.SessionFactsForTurn(runCtx, sessionID, refreshBefore)
 			if err != nil {
+				if errors.Is(runCtx.Err(), context.Canceled) {
+					return saveStopCheckpoint()
+				}
 				return nil, fmt.Errorf("load session memory snapshot: %w", err)
 			}
+			defer func() {
+				finishCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				if err := a.memoryManager.FinishSessionFacts(finishCtx, sessionID); err != nil {
+					a.logger.Warn("failed to record pinned memory activity", map[string]any{"session_id": sessionID, "error": err})
+				}
+			}()
 			messages = a.promptManager.AssembleMessages(modelQuery, memories, history)
 			if len(images) > 0 {
 				messages[len(messages)-1].ImageURLs = images

@@ -24,7 +24,7 @@ func TestFileOpsDelete(t *testing.T) {
 		_, err = tool.Execute(t.Context(), args)
 		return err
 	}
-	for _, path := range []string{"dir", "../outside.txt", outside, "link/outside.txt", "missing", "nonexistent/../dir/file"} {
+	for _, path := range []string{"dir", "../outside.txt", outside, "link/outside.txt", "link/.", "missing", "nonexistent/../dir/file"} {
 		require.Errorf(t, remove(path), "delete %q", path)
 	}
 	for _, path := range []string{"dir/file", "dir", "link"} {

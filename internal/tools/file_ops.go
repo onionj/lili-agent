@@ -5,18 +5,29 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/onionj/lili-agent/prompts"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 	"unicode/utf8"
+
+	"github.com/onionj/lili-agent/internal/safety"
 )
 
 type FileOpsTool struct {
 	workspaceDir string
+	hostAccess   bool
+	safety       *safety.Manager
+}
+
+func NewHostFileOpsTool(workspaceDir string, manager *safety.Manager) *FileOpsTool {
+	tool := NewFileOpsTool(workspaceDir)
+	tool.hostAccess = true
+	tool.safety = manager
+	return tool
 }
 
 func NewFileOpsTool(workspaceDir string) *FileOpsTool {
@@ -25,27 +36,6 @@ func NewFileOpsTool(workspaceDir string) *FileOpsTool {
 	}
 	_ = os.MkdirAll(workspaceDir, 0755)
 	return &FileOpsTool{workspaceDir: workspaceDir}
-}
-
-func (t *FileOpsTool) InstallLiliGuide() error {
-	root, err := os.OpenRoot(t.workspaceDir)
-	if err != nil {
-		return err
-	}
-	defer root.Close()
-	const dir = "skills/lili-agent"
-	if err = root.MkdirAll(dir, 0755); err != nil {
-		return err
-	}
-	file, err := root.OpenFile(dir+"/SKILL.md", os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
-	if errors.Is(err, fs.ErrExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	_, err = file.Write(prompts.LiliSkill)
-	return errors.Join(err, file.Close())
 }
 
 func (t *FileOpsTool) Name() string {
@@ -83,10 +73,17 @@ func (t *FileOpsTool) SkillPaths() []string {
 var skillSlug = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{N}\p{M}_-]{0,63}$`)
 
 func (t *FileOpsTool) Description() string {
+	if t.hostAccess {
+		return "Read, write, or list files. Relative paths are confined to the workspace. Absolute paths can access the filesystem available to Lili. Delete a single file, symbolic link, or empty directory only at the user's explicit request. Deleting an external path requires Safety approval."
+	}
 	return "Read, write, or list workspace files. Delete a file, symbolic link, or empty directory only when the user explicitly requests its removal."
 }
 
 func (t *FileOpsTool) Parameters() map[string]any {
+	pathDescription := "Relative file or directory path in workspace"
+	if t.hostAccess {
+		pathDescription = "Relative workspace path or absolute filesystem path"
+	}
 	return map[string]any{
 		"type": "object",
 		"properties": map[string]any{
@@ -97,7 +94,7 @@ func (t *FileOpsTool) Parameters() map[string]any {
 			},
 			"path": map[string]any{
 				"type":        "string",
-				"description": "Relative file or directory path in workspace",
+				"description": pathDescription,
 			},
 			"offset_bytes": map[string]any{
 				"type":        "integer",
@@ -133,30 +130,52 @@ func (t *FileOpsTool) Execute(ctx context.Context, rawArgs json.RawMessage) (any
 		return nil, fmt.Errorf("invalid arguments: %w", err)
 	}
 
-	relative := filepath.Clean(args.Path)
-	if !filepath.IsLocal(relative) {
+	path := filepath.Clean(args.Path)
+	stat, open, mkdir, remove, readDir := os.Stat, os.OpenFile, os.MkdirAll, os.Remove, os.ReadDir
+	if t.hostAccess && args.Action == "delete" && filepath.IsAbs(path) {
+		workspace, err := filepath.Abs(t.workspaceDir)
+		if err != nil {
+			return nil, fmt.Errorf("resolve workspace: %w", err)
+		}
+		if relative, err := filepath.Rel(workspace, path); err == nil && filepath.IsLocal(relative) {
+			path = relative
+		}
+	}
+	if filepath.IsLocal(path) {
+		root, err := os.OpenRoot(t.workspaceDir)
+		if err != nil {
+			return nil, fmt.Errorf("failed to open workspace: %w", err)
+		}
+		defer root.Close()
+		stat, open, mkdir, remove = root.Stat, root.OpenFile, root.MkdirAll, root.Remove
+		readDir = func(path string) ([]os.DirEntry, error) {
+			return fs.ReadDir(root.FS(), filepath.ToSlash(path))
+		}
+	} else if !t.hostAccess || !filepath.IsAbs(path) {
 		return nil, errors.New("access denied: path outside workspace")
 	}
-	root, err := os.OpenRoot(t.workspaceDir)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open workspace: %w", err)
-	}
-	defer root.Close()
 
 	switch args.Action {
 	case "read":
-		info, err := root.Stat(relative)
+		info, err := stat(path)
 		if err != nil {
 			return nil, fmt.Errorf("failed to stat file: %w", err)
 		}
 		if !info.Mode().IsRegular() {
 			return nil, errors.New("only regular files can be read")
 		}
-		file, err := root.Open(relative)
+		file, err := open(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 		if err != nil {
 			return nil, fmt.Errorf("failed to open file: %w", err)
 		}
 		defer file.Close()
+		info, err = file.Stat()
+		if err != nil {
+			return nil, fmt.Errorf("failed to stat opened file: %w", err)
+		}
+		if !info.Mode().IsRegular() {
+			return nil, errors.New("only regular files can be read")
+		}
 		const fullReadLimit = 1 << 20
 		if args.OffsetBytes < 0 || args.OffsetBytes > info.Size() ||
 			(args.LimitBytes != 0 && (args.LimitBytes < 4 || args.LimitBytes > 65536)) {
@@ -190,11 +209,22 @@ func (t *FileOpsTool) Execute(ctx context.Context, rawArgs json.RawMessage) (any
 		return result, nil
 
 	case "write":
-		dir := filepath.Dir(relative)
-		if err := root.MkdirAll(dir, 0755); err != nil {
+		dir := filepath.Dir(path)
+		if err := mkdir(dir, 0755); err != nil {
 			return nil, fmt.Errorf("failed to create parent directories: %w", err)
 		}
-		if err := root.WriteFile(relative, []byte(args.Content), 0644); err != nil {
+		info, err := stat(path)
+		if err == nil && !info.Mode().IsRegular() {
+			return nil, errors.New("only regular files can be written")
+		}
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, fmt.Errorf("failed to stat file: %w", err)
+		}
+		file, err := open(path, os.O_WRONLY|os.O_CREATE|syscall.O_NONBLOCK, 0644)
+		if err != nil {
+			return nil, fmt.Errorf("failed to open file: %w", err)
+		}
+		if err := writeRegularFile(file, args.Content); err != nil {
 			return nil, fmt.Errorf("failed to write file: %w", err)
 		}
 		return map[string]any{
@@ -204,19 +234,25 @@ func (t *FileOpsTool) Execute(ctx context.Context, rawArgs json.RawMessage) (any
 		}, nil
 
 	case "delete":
-		if relative == "." {
+		if path == "." {
 			return nil, errors.New("cannot delete the workspace root")
 		}
 		if strings.Contains("/"+filepath.ToSlash(args.Path)+"/", "/../") {
-			return nil, errors.New("delete requires a workspace path without parent components")
+			return nil, errors.New("delete requires a path without parent components")
 		}
-		if err := root.Remove(args.Path); err != nil {
+		if filepath.IsAbs(path) {
+			return t.requestHostDelete(ctx, path)
+		}
+		if !filepath.IsAbs(args.Path) {
+			path = args.Path
+		}
+		if err := remove(path); err != nil {
 			return nil, fmt.Errorf("failed to delete workspace entry: %w", err)
 		}
 		return map[string]any{"path": args.Path, "success": true}, nil
 
 	case "list":
-		entries, err := fs.ReadDir(root.FS(), filepath.ToSlash(relative))
+		entries, err := readDir(path)
 		if err != nil {
 			return nil, fmt.Errorf("failed to list directory: %w", err)
 		}
@@ -236,4 +272,20 @@ func (t *FileOpsTool) Execute(ctx context.Context, rawArgs json.RawMessage) (any
 	default:
 		return nil, fmt.Errorf("unknown action '%s', choose read, write, list, or delete", args.Action)
 	}
+}
+
+func writeRegularFile(file *os.File, content string) (err error) {
+	defer func() { err = errors.Join(err, file.Close()) }()
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return errors.New("only regular files can be written")
+	}
+	if err := file.Truncate(0); err != nil {
+		return err
+	}
+	_, err = file.WriteString(content)
+	return err
 }

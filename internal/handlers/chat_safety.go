@@ -9,12 +9,17 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/onionj/lili-agent/internal/safety"
+	"github.com/onionj/lili-agent/internal/scheduler"
 	"github.com/onionj/lili-agent/internal/tools"
 	"github.com/onionj/lili-agent/pkg/llm"
 	"github.com/onionj/lili-agent/web/templates"
 )
 
 var safetyDecisionOrigin http.CrossOriginProtection
+
+type approvedOperation interface {
+	ExecuteApproved(context.Context, *safety.ApprovalRequest) (any, error)
+}
 
 func webSafetyAdmin(c *gin.Context) bool {
 	value, _ := c.Get("web_roles")
@@ -64,8 +69,8 @@ func (h *WebHandler) ChatSafetyDecision(c *gin.Context) {
 		return
 	}
 	tool, _ := h.agent.GetToolsRegistry().Get(req.ToolName)
-	runner, _ := tool.(*tools.CodeRunnerTool)
-	if decision == "approve" && runner == nil {
+	operation, _ := tool.(approvedOperation)
+	if decision == "approve" && operation == nil {
 		c.Status(http.StatusServiceUnavailable)
 		return
 	}
@@ -76,13 +81,24 @@ func (h *WebHandler) ChatSafetyDecision(c *gin.Context) {
 	}
 
 	// A decision already accepted by the server survives a browser disconnect.
-	ctx = context.WithoutCancel(ctx)
+	ctx = safety.WithWebApprovalRequests(scheduler.WithSession(context.WithoutCancel(ctx), sessionID))
 	message := templates.T(ctx, "Command rejected.", "دستور رد شد.")
+	if req.ToolName == "file_ops" {
+		message = templates.T(ctx, "File deletion rejected.", "حذف فایل رد شد.")
+	}
 	if req.Status == safety.StatusApproved {
-		output, runErr := runner.ExecuteApproved(ctx, req)
-		if runErr != nil {
+		output, runErr := operation.ExecuteApproved(ctx, req)
+		result, codeResult := output.(tools.CodeExecutionResult)
+		switch {
+		case req.ToolName == "file_ops":
+			message = templates.T(ctx, "The approved path was deleted.", "مسیر تأییدشده حذف شد.")
+			if runErr != nil {
+				message = templates.T(ctx, "The approved path could not be deleted.", "حذف مسیر تأییدشده ممکن نشد.")
+				h.logger.Warn("approved file deletion failed", map[string]any{"error": runErr.Error()})
+			}
+		case runErr != nil:
 			message = templates.T(ctx, "The approved command could not run.", "اجرای دستور تأییدشده ممکن نشد.")
-		} else if result, ok := output.(tools.CodeExecutionResult); ok {
+		case codeResult:
 			message = templates.T(ctx, "The approved command finished.", "اجرای دستور تأییدشده تمام شد.")
 			if !result.Success {
 				message = templates.T(ctx, "The approved command failed.", "اجرای دستور تأییدشده با خطا روبه‌رو شد.")

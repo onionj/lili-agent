@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -69,6 +70,62 @@ func TestForeignBotCommandIsIgnored(t *testing.T) {
 		t.Fatalf("unexpected response to command addressed to another bot: %s", path)
 	default:
 	}
+}
+
+func TestTelegramRefreshMemoryTargetsTheOriginatingTopic(t *testing.T) {
+	bot, err := NewBot("101:fixture", nil, logger.NewDefault())
+	require.NoError(t, err)
+	defer bot.Stop()
+	replies := make(chan sendMessagePayload, 1)
+	bot.httpClient = &http.Client{Transport: startupTransport(func(req *http.Request) (*http.Response, error) {
+		if !strings.HasSuffix(req.URL.Path, "/sendMessage") {
+			return nil, fmt.Errorf("unexpected request path: %s", req.URL.Path)
+		}
+		var payload sendMessagePayload
+		if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
+			return nil, err
+		}
+		replies <- payload
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"ok":true,"result":{"message_id":123}}`))}, nil
+	})}
+	db, err := sql.Open("sqlite", ":memory:")
+	require.NoError(t, err)
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	sessions, err := agent.NewSessionStore(db)
+	require.NoError(t, err)
+	mem, err := tools.NewMemoryManager(db)
+	require.NoError(t, err)
+	bot.agent = agent.NewAgent(nil, nil, nil, mem, sessions, bot.logger)
+	bot.SetAllowedUsers([]string{"42"})
+	bot.username = "lili_bot"
+	ctx := context.Background()
+	pin, err := mem.SaveNew(ctx, "Old fixture preference")
+	require.NoError(t, err)
+	require.NoError(t, mem.SetPinned(ctx, pin.ID, true))
+	for _, topic := range []int{7, 8} {
+		_, err := mem.FreezeSessionFacts(ctx, telegramSessionID(-123, topic))
+		require.NoError(t, err)
+	}
+	require.NoError(t, mem.Update(ctx, pin.ID, "Updated fixture preference"))
+
+	bot.handleMessage(&Message{
+		From: &User{ID: 42}, Chat: Chat{ID: -123, Type: "supergroup"}, Text: "/refresh_memory@lili_bot",
+		IsTopicMessage: true, MessageThreadID: 7,
+	})
+	select {
+	case reply := <-replies:
+		require.Equal(t, 7, reply.MessageThreadID)
+		require.Contains(t, reply.Text, "Pinned memory refreshed for this chat")
+	case <-time.After(3 * time.Second):
+		t.Fatal("expected a reply in the originating Telegram topic")
+	}
+	selected, err := mem.FrozenSessionFacts(ctx, telegramSessionID(-123, 7))
+	require.NoError(t, err)
+	require.Equal(t, []string{"Updated fixture preference"}, selected)
+	other, err := mem.FrozenSessionFacts(ctx, telegramSessionID(-123, 8))
+	require.NoError(t, err)
+	require.Equal(t, []string{"Old fixture preference"}, other)
 }
 
 func TestTelegramClearReportsStorageFailure(t *testing.T) {

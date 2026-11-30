@@ -512,7 +512,7 @@ func ApplyPending(ctx context.Context, env *envs.Env, log *logger.Logger) (recov
 			"SELECT session_id, message_id FROM agent_telegram_reads LIMIT 0",
 			"SELECT session_id, through_id, content FROM agent_context_summaries LIMIT 0",
 			"SELECT memory_id, term FROM agent_memory_terms LIMIT 0",
-			"SELECT session_id, facts FROM agent_session_memory_snapshots LIMIT 0",
+			"SELECT session_id, facts, last_user_activity_ms FROM agent_session_memory_snapshots LIMIT 0",
 			"SELECT id, content, created_at, pinned, source_session FROM agent_memories LIMIT 0",
 		} {
 			rows, queryErr := candidate.QueryContext(ctx, query)

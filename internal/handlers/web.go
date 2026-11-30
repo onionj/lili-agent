@@ -546,6 +546,7 @@ func (h *WebHandler) handleWebSlashCommand(ctx context.Context, sessionID, messa
 				"• `/compact` : فشرده‌سازی و خلاصه‌سازی هوشمند تاریخچه این چت\n" +
 				"• `/learn [موضوع]` : یادگیری فعال و استخراج خودکار ترجیحات جدید در حافظه\n" +
 				"• `/memory` : مشاهده فکت‌های ذخیره‌شده در حافظه بلندمدت\n" +
+				"• `/refresh_memory` : به‌روزرسانی حافظه سنجاق‌شده برای این گفتگو\n" +
 				"• `/remember <متن>` : ثبت دستی یک فکت پایدار جدید در حافظه\n" +
 				"• `/status` : وضعیت سشن، تعداد پیام‌ها و توکن‌های تخمینی\n" +
 				"• `/prompt` : بررسی تفکیک پرامپت، کش سیستم و لینک به پنل شفافیت پرامپت"
@@ -558,6 +559,7 @@ func (h *WebHandler) handleWebSlashCommand(ctx context.Context, sessionID, messa
 			"• `/compact` : Intelligently summarize and compress chat history\n" +
 			"• `/learn [topic]` : Active self-learning to extract preferences into memory\n" +
 			"• `/memory` : View facts stored in persistent long-term memory\n" +
+			"• `/refresh_memory` : Refresh pinned memory for this chat\n" +
 			"• `/remember <fact>` : Save a new fact to persistent memory\n" +
 			"• `/status` : Session stats, message count, and estimated tokens\n" +
 			"• `/prompt` : Inspect prompt breakdown and cache efficiency"
@@ -589,6 +591,13 @@ func (h *WebHandler) handleWebSlashCommand(ctx context.Context, sessionID, messa
 			sb.WriteString(fmt.Sprintf("%d. %s\n", i+1, mem))
 		}
 		return llm.RoleAssistant, sb.String()
+
+	case "/refresh_memory":
+		if err := h.agent.RefreshSessionPinnedMemory(ctx, sessionID); err != nil {
+			h.logger.Warn("could not refresh pinned memory", map[string]any{"session_id": sessionID, "error": err.Error()})
+			return llm.RoleAssistant, templates.T(ctx, "Could not refresh pinned memory. Try again.", "حافظهٔ سنجاق‌شده به‌روز نشد. دوباره امتحان کنید.")
+		}
+		return llm.RoleAssistant, templates.T(ctx, "Pinned memory refreshed for this chat.", "حافظهٔ سنجاق‌شده برای این گفتگو به‌روز شد.")
 
 	case "/remember":
 		if len(fields) < 2 {

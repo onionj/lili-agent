@@ -147,6 +147,41 @@ func TestWebClearHistoryControlEncodesSessionID(t *testing.T) {
 	require.Contains(t, response.Body.String(), `hx-delete="/chat/clear?session_id=Research+%26+Development"`)
 }
 
+func TestWebRefreshMemoryUpdatesOnlyTheSelectedChat(t *testing.T) {
+	ag, router, cleanup := setupTestAgent(t)
+	defer cleanup()
+	log, _ := logger.New(logger.Config{Level: "info", Format: "console"})
+	handlers.NewWebHandler(ag, nil, nil, nil, nil, log).RegisterRoutes(router)
+	ctx := context.Background()
+	mem := ag.GetMemoryManager()
+	pin, err := mem.SaveNew(ctx, "Old fixture preference")
+	require.NoError(t, err)
+	require.NoError(t, mem.SetPinned(ctx, pin.ID, true))
+	for _, id := range []string{"selected", "other"} {
+		_, err := mem.FreezeSessionFacts(ctx, id)
+		require.NoError(t, err)
+	}
+	require.NoError(t, mem.Update(ctx, pin.ID, "Updated fixture preference"))
+
+	form := url.Values{"session_id": {"selected"}, "message": {"/refresh_memory"}}
+	req := httptest.NewRequest(http.MethodPost, "/chat/send?stream=1", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	stream := httptest.NewRecorder()
+	router.ServeHTTP(stream, req)
+	require.Equal(t, http.StatusOK, stream.Code)
+	require.Contains(t, stream.Body.String(), "event: done")
+	require.Contains(t, stream.Body.String(), "Pinned memory refreshed for this chat")
+	selected, err := mem.FrozenSessionFacts(ctx, "selected")
+	require.NoError(t, err)
+	require.Equal(t, []string{"Updated fixture preference"}, selected)
+	other, err := mem.FrozenSessionFacts(ctx, "other")
+	require.NoError(t, err)
+	require.Equal(t, []string{"Old fixture preference"}, other)
+	history, err := ag.GetSessionStore().GetModelHistory(ctx, "selected", 10)
+	require.NoError(t, err)
+	require.Empty(t, history)
+}
+
 func TestWebCompactShowsResultAfterReload(t *testing.T) {
 	const session = "compact-web-test"
 	const summary = "خلاصهٔ گفتگو برای کاربر"

@@ -3,6 +3,7 @@ package envs
 import (
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestNewEnvUsesServiceEnvironmentWithoutDotenv(t *testing.T) {
@@ -16,6 +17,7 @@ func TestNewEnvUsesServiceEnvironmentWithoutDotenv(t *testing.T) {
 	t.Setenv("INITIAL_ADMIN_PASS", "only-for-environment-test")
 	t.Setenv("JWT_SECRET", "only-for-environment-test-at-least-32-bytes")
 	t.Setenv("CAPTCHA_ENABLED", "true")
+	t.Setenv("AGENT_PINNED_MEMORY_REFRESH_IDLE", "45m")
 
 	env := NewEnv()
 	if env.ServerAddress != "0.0.0.0:8085" || env.InitialAdminUser != "fixture-admin" ||
@@ -25,6 +27,9 @@ func TestNewEnvUsesServiceEnvironmentWithoutDotenv(t *testing.T) {
 	}
 	if env.DBPath != filepath.Join(data, "lili.db") || env.WorkspaceDir != filepath.Join(data, "workspace") {
 		t.Fatal("persistent paths were not resolved from LILI_DATA_DIR")
+	}
+	if env.AgentPinnedMemoryRefreshIdle != 45*time.Minute {
+		t.Fatalf("pinned memory idle interval = %s, want 45m", env.AgentPinnedMemoryRefreshIdle)
 	}
 }
 

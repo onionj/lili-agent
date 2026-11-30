@@ -82,7 +82,7 @@ func (b *Bot) handleMessage(msg *Message) {
 				command = name
 			}
 		case "/start", "/help", "/clear", "/reset", "/compact", "/compress",
-			"/memory", "/facts", "/remember", "/learn", "/status", "/safety",
+			"/memory", "/facts", "/remember", "/refresh_memory", "/learn", "/status", "/safety",
 			"/approve", "/reject", "/prompt", "/read", "/stop", "/cancel":
 			command = name
 		}

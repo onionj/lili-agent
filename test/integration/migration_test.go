@@ -23,7 +23,7 @@ func TestInitialMigration(t *testing.T) {
 	env := &envs.Env{}
 	applied, err := manager.RunMigrations(ctx, env)
 	require.NoError(t, err)
-	require.Equal(t, []string{"001"}, applied)
+	require.Equal(t, []string{"001", "002"}, applied)
 
 	admin, err := db.Roles.GetByName(ctx, "admin")
 	require.NoError(t, err)
@@ -33,7 +33,21 @@ func TestInitialMigration(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, applied)
 
+	_, err = db.SQL.ExecContext(ctx, `INSERT INTO agent_session_memory_snapshots(session_id, facts, last_user_activity_ms)
+		VALUES ('fixture', '["Pinned fixture"]', 123)`)
+	require.NoError(t, err)
 	rolledBack, err := manager.Rollback(ctx, env)
+	require.NoError(t, err)
+	require.Equal(t, "002", rolledBack)
+	var facts string
+	require.NoError(t, db.SQL.QueryRowContext(ctx, `SELECT facts FROM agent_session_memory_snapshots WHERE session_id='fixture'`).Scan(&facts))
+	require.Equal(t, `["Pinned fixture"]`, facts)
+	var hasActivityColumn bool
+	require.NoError(t, db.SQL.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pragma_table_info('agent_session_memory_snapshots')
+		WHERE name = 'last_user_activity_ms')`).Scan(&hasActivityColumn))
+	require.False(t, hasActivityColumn)
+
+	rolledBack, err = manager.Rollback(ctx, env)
 	require.NoError(t, err)
 	require.Equal(t, "001", rolledBack)
 	var remaining int
@@ -43,5 +57,5 @@ func TestInitialMigration(t *testing.T) {
 
 	applied, err = manager.RunMigrations(ctx, env)
 	require.NoError(t, err)
-	require.Equal(t, []string{"001"}, applied)
+	require.Equal(t, []string{"001", "002"}, applied)
 }

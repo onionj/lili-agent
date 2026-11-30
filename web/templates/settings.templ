@@ -163,7 +163,7 @@ templ SettingsPage(st settings.Settings, successMsg string) {
 					<div class="form-group">
 						<label for="pinned-memory-chars" class="form-label">{ T(ctx, "Pinned memory character limit", "سقف نویسه‌های حافظهٔ سنجاق‌شده") }</label>
 						<input id="pinned-memory-chars" type="number" min="1" required name="pinned_memory_chars" class="form-input" value={ fmt.Sprint(st.PinnedMemoryChars) } aria-describedby="pinned-memory-help"/>
-						<small id="pinned-memory-help">{ T(ctx, "Total text across all pinned facts for new chats.", "مجموع طول متن همهٔ فکت‌های سنجاق‌شده برای گفتگوهای تازه.") }</small>
+						<small id="pinned-memory-help">{ T(ctx, "Total text across all pinned facts.", "مجموع طول متن همهٔ نکته‌های سنجاق‌شده.") }</small>
 					</div>
 
 				</div>

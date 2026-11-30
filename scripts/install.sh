@@ -708,9 +708,12 @@ fi
 access_mode=${requested_access:-host}
 runtime_user=$service
 if [[ -z $requested_access && -f $unit ]]; then
-    if $existing_root; then runtime_user=root; fi
+    if $existing_root; then runtime_user=root; else access_mode=isolated; fi
 elif [[ $access_mode == host ]]; then
     runtime_user=root
+fi
+if [[ $(env_value LILI_ACCESS_MODE "$candidate") != "$access_mode" ]]; then
+    set_value LILI_ACCESS_MODE "$access_mode" "$candidate"
 fi
 address=$(env_value SERVER_ADDRESS "$candidate")
 address=${address:-127.0.0.1:8085}

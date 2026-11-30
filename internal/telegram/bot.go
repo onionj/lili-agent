@@ -25,6 +25,7 @@ import (
 	"github.com/onionj/lili-agent/internal/safety"
 	"github.com/onionj/lili-agent/internal/scheduler"
 	"github.com/onionj/lili-agent/internal/tools"
+	"github.com/onionj/lili-agent/pkg/llm"
 	"github.com/onionj/lili-agent/pkg/logger"
 )
 
@@ -191,6 +192,7 @@ func (b *Bot) setMyCommands(ctx context.Context) error {
 		{Command: "safety", Description: "وضعیت و مدیریت سیستم تایید دستورات خطرناک"},
 		{Command: "prompt", Description: "مشاهده وضعیت پرامپت و کشینگ"},
 		{Command: "memory", Description: "مشاهده حافظه‌های ذخیره‌شده"},
+		{Command: "refresh_memory", Description: "به‌روزرسانی حافظهٔ سنجاق‌شده برای این گفتگو"},
 		{Command: "remember", Description: "ثبت مستقیم یک فکت در حافظه"},
 		{Command: "status", Description: "وضعیت سیستم و سشن"},
 		{Command: "help", Description: "راهنمای کامل دستورات"},
@@ -370,6 +372,7 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 				"• `/stop` stops the current task.\n" +
 				"• `/status` shows this chat's message and token counts.\n" +
 				"• `/remember <text>` saves a fact. `/memory` shows saved facts.\n" +
+				"• `/refresh_memory` refreshes pinned memory for this chat.\n" +
 				"• `/compact` summarizes older messages. `/clear` clears this conversation.\n" +
 				"• `/read` clears the unread indicator in the web panel."
 			if b.agent.GetConfig().DefaultLanguage == "fa" {
@@ -378,6 +381,7 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 					"• `/stop` کار جاری رو متوقف می‌کنه.\n" +
 					"• `/status` تعداد پیام‌ها و توکن‌های این گفتگو رو نشون می‌ده.\n" +
 					"• `/remember <متن>` یک نکته رو ذخیره می‌کنه. `/memory` حافظه رو نشون می‌ده.\n" +
+					"• `/refresh_memory` حافظهٔ سنجاق‌شده رو برای این گفتگو به‌روز می‌کنه.\n" +
 					"• `/compact` پیام‌های قدیمی رو خلاصه می‌کنه. `/clear` این گفتگو رو پاک می‌کنه.\n" +
 					"• `/read` نشان خوانده‌نشده رو در پنل برمی‌داره."
 			}
@@ -426,6 +430,22 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 				sb.WriteString(fmt.Sprintf("%d. %s\n", i+1, mem))
 			}
 			b.sendReply(chatID, threadID, sb.String())
+			return
+
+		case "/refresh_memory":
+			isFa := b.agent.GetConfig().DefaultLanguage == "fa"
+			reply := "Pinned memory refreshed for this chat."
+			if isFa {
+				reply = "حافظهٔ سنجاق‌شده برای این گفتگو به‌روز شد."
+			}
+			if err := b.agent.RefreshSessionPinnedMemory(turnCtx, sessionID); err != nil {
+				b.logger.Warn("could not refresh pinned memory", map[string]any{"session_id": sessionID, "error": err.Error()})
+				reply = "Could not refresh pinned memory. Try again."
+				if isFa {
+					reply = "حافظهٔ سنجاق‌شده به‌روز نشد. دوباره امتحان کنید."
+				}
+			}
+			b.sendReply(chatID, threadID, reply)
 			return
 
 		case "/remember":
@@ -644,12 +664,13 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 			lastIdx := len(steps) - 1
 			steps[lastIdx] = strings.Replace(steps[lastIdx], "⏳", "✓", 1)
 		}
-		if ev.Type == agent.EventToolResult && ev.ToolName == "run_code" && b.safetyMgr != nil {
+		if ev.Type == agent.EventToolResult && (ev.ToolName == "run_code" || ev.ToolName == "file_ops") && b.safetyMgr != nil {
 			var result struct {
 				ID string `json:"approval_request_id"`
 			}
 			if json.Unmarshal([]byte(ev.ToolResult), &result) == nil && result.ID != "" {
-				if req, ok := b.safetyMgr.Get(result.ID); ok && req.Status == safety.StatusPending && req.Execution.Session == sessionID {
+				if req, ok := b.safetyMgr.Get(result.ID); ok && req.Status == safety.StatusPending &&
+					req.Execution.Session == sessionID && !req.Execution.Web && req.ToolName == ev.ToolName {
 					if b.sendApprovalPrompt(ctx, chatID, threadID, req) {
 						resumeTyping()
 					}
@@ -1244,6 +1265,14 @@ func (b *Bot) handleCallbackQuery(cq *CallbackQuery) {
 func (b *Bot) reportSafetyDecision(chatID int64, threadID, typingThreadID int, sessionID string, req *safety.ApprovalRequest) {
 	ctx, cancel := context.WithTimeout(scheduler.WithTelegramDestination(context.Background(), chatID, threadID), 60*time.Second)
 	defer cancel()
+	if req.ToolName == "file_ops" {
+		message := b.decideFileDeletion(scheduler.WithSession(ctx, sessionID), req)
+		if err := b.agent.GetSessionStore().AddMessage(ctx, sessionID, llm.Message{Role: llm.RoleAssistant, Content: message}); err != nil {
+			b.logger.Warn("could not store Telegram Safety decision", map[string]any{"error": err.Error()})
+		}
+		b.sendReply(chatID, threadID, message)
+		return
+	}
 	notice := fmt.Sprintf("The operator rejected run_code request %s. Leave it stopped.", req.ID)
 	if req.Status == safety.StatusApproved {
 		ctx = safety.WithApproval(ctx, req.ID)
@@ -1258,6 +1287,31 @@ func (b *Bot) reportSafetyDecision(chatID int64, threadID, typingThreadID int, s
 	} else if resp != nil && strings.TrimSpace(resp.Content) != "" {
 		b.sendReply(chatID, threadID, resp.Content)
 	}
+}
+
+func (b *Bot) decideFileDeletion(ctx context.Context, req *safety.ApprovalRequest) string {
+	fa := b.agent.GetConfig().DefaultLanguage == "fa"
+	if req.Status != safety.StatusApproved {
+		if fa {
+			return "حذف فایل رد شد."
+		}
+		return "File deletion rejected."
+	}
+	tool, _ := b.agent.GetToolsRegistry().Get(req.ToolName)
+	if files, ok := tool.(*tools.FileOpsTool); ok {
+		if _, err := files.ExecuteApproved(ctx, req); err == nil {
+			if fa {
+				return "مسیر تأییدشده حذف شد."
+			}
+			return "The approved path was deleted."
+		} else {
+			b.logger.Warn("approved file deletion failed", map[string]any{"error": err.Error()})
+		}
+	}
+	if fa {
+		return "حذف مسیر تأییدشده ممکن نشد."
+	}
+	return "The approved path could not be deleted."
 }
 
 func (b *Bot) answerCallbackQuery(callbackQueryID string) {
@@ -1281,6 +1335,13 @@ func (b *Bot) sendApprovalPrompt(ctx context.Context, chatID int64, threadID int
 		"شناسه: <code>%s</code>\n\n"+
 		"برای تأیید اجرای این دستور %d دقیقه فرصت دارید.",
 		html.EscapeString(req.Reason), html.EscapeString(req.Execution.Language), html.EscapeString(req.Command), reqID, safety.ApprovalTimeout/time.Minute)
+	if req.ToolName == "file_ops" {
+		format := "<b>Approve external file deletion?</b>\n\n<code>%s</code>\n\nYou have %d minutes to decide."
+		if b.agent.GetConfig().DefaultLanguage == "fa" {
+			format = "<b>حذف این مسیر خارج از ورک‌اسپیس تأیید شود؟</b>\n\n<code>%s</code>\n\nبرای تصمیم‌گیری %d دقیقه فرصت دارید."
+		}
+		text = fmt.Sprintf(format, html.EscapeString(req.Command), safety.ApprovalTimeout/time.Minute)
+	}
 
 	markup := &InlineKeyboardMarkup{
 		InlineKeyboard: [][]InlineKeyboardButton{

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/onionj/lili-agent/internal/scheduler"
 	"github.com/onionj/lili-agent/internal/settings"
@@ -78,6 +79,38 @@ func TestSessionFactSnapshots(t *testing.T) {
 	empty, err := m.FreezeSessionFacts(ctx, "empty")
 	require.NoError(t, err)
 	require.Empty(t, empty)
+}
+
+func TestLegacySnapshotKeepsRecentUserActivity(t *testing.T) {
+	ctx := context.Background()
+	db, err := sql.Open("sqlite", ":memory:")
+	require.NoError(t, err)
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	_, err = db.Exec(`CREATE TABLE agent_session_memory_snapshots(session_id TEXT PRIMARY KEY, facts TEXT NOT NULL);
+		CREATE TABLE agent_chat_messages(session_id TEXT NOT NULL, role TEXT NOT NULL, created_at DATETIME NOT NULL);
+		INSERT INTO agent_session_memory_snapshots VALUES('recent', '["Legacy pinned preference"]'), ('inactive', '["Legacy pinned preference"]')`)
+	require.NoError(t, err)
+	now := time.Now().UTC().Truncate(time.Second)
+	_, err = db.Exec(`INSERT INTO agent_chat_messages VALUES ('recent','user',?), ('inactive','user',?), ('inactive','assistant',?)`,
+		now.Add(-5*time.Minute), now.Add(-2*time.Hour), now)
+	require.NoError(t, err)
+	m, err := NewMemoryManager(db)
+	require.NoError(t, err)
+	for _, session := range []string{"recent", "inactive"} {
+		facts, err := m.FrozenSessionFacts(ctx, session)
+		require.NoError(t, err)
+		require.Equal(t, []string{"Legacy pinned preference"}, facts)
+	}
+	pin, err := m.SaveNew(ctx, "New pinned preference")
+	require.NoError(t, err)
+	require.NoError(t, m.SetPinned(ctx, pin.ID, true))
+	facts, err := m.SessionFactsForTurn(ctx, "recent", now.Add(-time.Hour))
+	require.NoError(t, err)
+	require.Equal(t, []string{"Legacy pinned preference"}, facts)
+	facts, err = m.SessionFactsForTurn(ctx, "inactive", now.Add(-time.Hour))
+	require.NoError(t, err)
+	require.Equal(t, []string{"New pinned preference"}, facts)
 }
 
 func TestLegacyFactsRemainSearchable(t *testing.T) {

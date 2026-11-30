@@ -234,7 +234,7 @@ func (m *Manager) BuildSystemPromptWithSoul(soulContent string, memories []strin
 
 	// 3. Persistent Memory / Facts
 	if len(memories) > 0 {
-		sb.WriteString("## Pinned Facts at Session Start\n")
+		sb.WriteString("## Pinned Memory Snapshot\n")
 		for _, mem := range memories {
 			sb.WriteString(fmt.Sprintf("- %s\n", strings.TrimSpace(mem)))
 		}
@@ -335,7 +335,7 @@ func (m *Manager) InspectPromptWithCustomSoul(soulContent string, userQuery stri
 	if memoryContent != "" {
 		memTokens := EstimateTokens(memoryContent)
 		sections = append(sections, PromptSection{
-			Name:        "Pinned facts at session start",
+			Name:        "Pinned memory snapshot",
 			Role:        llm.RoleSystem,
 			Content:     memoryContent,
 			TokenCount:  memTokens,

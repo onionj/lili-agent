@@ -1234,14 +1234,22 @@ templ ChatTranscript(history []llm.Message, running ...bool) {
 templ ChatSafetyRequests(sessionID string, requests []*safety.ApprovalRequest) {
 	for _, req := range requests {
 		<section class="chat-safety-request">
-			<strong>{ T(ctx, "Safety paused this command", "سیفتی این دستور را متوقف کرد") }</strong>
+			if req.ToolName == "file_ops" {
+				<strong>{ T(ctx, "Approve external file deletion?", "حذف این مسیر خارج از ورک‌اسپیس تأیید شود؟") }</strong>
+			} else {
+				<strong>{ T(ctx, "Safety paused this command", "سیفتی این دستور را متوقف کرد") }</strong>
+			}
 			<p>{ T(ctx, "Approval is available for two minutes from the time of the request.", "از زمان ثبت درخواست، دو دقیقه برای تأیید فرصت دارید.") }</p>
 			<pre class="tool-code-pre" dir="ltr">{ req.Command }</pre>
 			<form action="/chat/safety/decision" method="post" onsubmit="LiliChat.decideSafety(event)">
 				<input type="hidden" name="request_id" value={ req.ID }/>
 				<input type="hidden" name="session_id" value={ sessionID }/>
 				<button class="btn btn-secondary" type="submit" name="decision" value="reject">{ T(ctx, "Reject", "رد") }</button>
-				<button class="btn btn-primary" type="submit" name="decision" value="approve">{ T(ctx, "Approve and run", "تأیید و اجرا") }</button>
+				if req.ToolName == "file_ops" {
+					<button class="btn btn-primary" type="submit" name="decision" value="approve">{ T(ctx, "Approve deletion", "تأیید حذف") }</button>
+				} else {
+					<button class="btn btn-primary" type="submit" name="decision" value="approve">{ T(ctx, "Approve and run", "تأیید و اجرا") }</button>
+				}
 			</form>
 		</section>
 	}

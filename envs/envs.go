@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"time"
 
 	"github.com/onionj/lili-agent/pkg/nocopy"
 	"github.com/spf13/viper"
@@ -18,6 +19,7 @@ type Env struct {
 	HostURL            string `mapstructure:"HOST_URL"`
 	SubPath            string `mapstructure:"SUB_PATH"`
 	InstanceName       string `mapstructure:"LILI_INSTANCE_NAME"`
+	AccessMode         string `mapstructure:"LILI_ACCESS_MODE"`
 	DataDir            string `mapstructure:"LILI_DATA_DIR"`
 	DBPath             string `mapstructure:"DB_PATH"`
 	LogLevel           string `mapstructure:"LOG_LEVEL"`
@@ -64,13 +66,14 @@ type Env struct {
 	WorkspaceDir string `mapstructure:"WORKSPACE_DIR"`
 
 	// Agent behavioral & memory tuning
-	AgentDefaultLanguage    string  `mapstructure:"AGENT_DEFAULT_LANGUAGE"`
-	AgentContextWindow      int     `mapstructure:"AGENT_CONTEXT_WINDOW"`
-	AgentCompactRatio       float64 `mapstructure:"AGENT_COMPACT_RATIO"`
-	AgentMaxHistoryTurns    int     `mapstructure:"AGENT_MAX_HISTORY_TURNS"`
-	AgentAutoCompressTokens int     `mapstructure:"AGENT_AUTO_COMPRESS_TOKENS"`
-	AgentMaxToolIterations  int     `mapstructure:"AGENT_MAX_TOOL_ITERATIONS"`
-	AgentCodeTimeoutSeconds int     `mapstructure:"AGENT_CODE_TIMEOUT_SECONDS"`
+	AgentDefaultLanguage         string        `mapstructure:"AGENT_DEFAULT_LANGUAGE"`
+	AgentContextWindow           int           `mapstructure:"AGENT_CONTEXT_WINDOW"`
+	AgentCompactRatio            float64       `mapstructure:"AGENT_COMPACT_RATIO"`
+	AgentMaxHistoryTurns         int           `mapstructure:"AGENT_MAX_HISTORY_TURNS"`
+	AgentAutoCompressTokens      int           `mapstructure:"AGENT_AUTO_COMPRESS_TOKENS"`
+	AgentMaxToolIterations       int           `mapstructure:"AGENT_MAX_TOOL_ITERATIONS"`
+	AgentCodeTimeoutSeconds      int           `mapstructure:"AGENT_CODE_TIMEOUT_SECONDS"`
+	AgentPinnedMemoryRefreshIdle time.Duration `mapstructure:"AGENT_PINNED_MEMORY_REFRESH_IDLE"`
 }
 
 func NewEnv() *Env {

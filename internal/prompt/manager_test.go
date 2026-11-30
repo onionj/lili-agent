@@ -36,7 +36,7 @@ func TestPromptManager_InspectPrompt(t *testing.T) {
 	assert.Greater(t, inspection.CacheRatioPercentage, 0.0)
 	var pinned *PromptSection
 	for i := range inspection.Sections {
-		if inspection.Sections[i].Name == "Pinned facts at session start" {
+		if inspection.Sections[i].Name == "Pinned memory snapshot" {
 			pinned = &inspection.Sections[i]
 			break
 		}
