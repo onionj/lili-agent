@@ -43,10 +43,11 @@ type Input struct {
 }
 
 type Received struct {
-	File    llm.Attachment
-	Image   string
-	Excerpt string
-	Voice   bool
+	File        llm.Attachment
+	Image       string
+	Excerpt     string
+	Voice       bool
+	Transcribed bool
 }
 
 func Save(workspace string, input Input, maxBytes int64) (Received, error) {
@@ -193,13 +194,18 @@ func (t Transcriber) Transcribe(ctx context.Context, workspace string, item Rece
 	}
 	defer file.Close()
 
+	return t.transcribe(ctx, item.File.Name, file)
+}
+
+func (t Transcriber) transcribe(ctx context.Context, filename string, audio io.Reader) (string, error) {
+
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
-	part, err := form.CreateFormFile("file", item.File.Name)
+	part, err := form.CreateFormFile("file", filename)
 	if err != nil {
 		return "", err
 	}
-	if n, err := io.Copy(part, io.LimitReader(file, maxTranscription+1)); err != nil || n > maxTranscription {
+	if n, err := io.Copy(part, io.LimitReader(audio, maxTranscription+1)); err != nil || n > maxTranscription {
 		return "", errors.New("could not read audio for transcription")
 	}
 	if err := form.WriteField("model", t.Model); err != nil {
@@ -213,12 +219,8 @@ func (t Transcriber) Transcribe(ctx context.Context, workspace string, item Rece
 		return "", errors.New("invalid transcription service URL")
 	}
 	req.Header.Set("Content-Type", form.FormDataContentType())
-	if t.APIKey != "" {
-		req.Header.Set("Authorization", "Bearer "+t.APIKey)
-	}
-	client := http.Client{Timeout: 60 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
-		return http.ErrUseLastResponse
-	}}
+	t.authorize(req)
+	client := speechHTTPClient(60 * time.Second)
 	response, err := client.Do(req)
 	if err != nil {
 		return "", errors.New("could not reach the transcription service")
@@ -238,6 +240,18 @@ func (t Transcriber) Transcribe(ctx context.Context, workspace string, item Rece
 		return "", errors.New("no speech was recognized")
 	}
 	return text, nil
+}
+
+func (t Transcriber) authorize(req *http.Request) {
+	if t.APIKey != "" {
+		req.Header.Set("Authorization", "Bearer "+t.APIKey)
+	}
+}
+
+func speechHTTPClient(timeout time.Duration) http.Client {
+	return http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
 }
 
 type turnKey struct{}
@@ -267,12 +281,13 @@ func Prepare(ctx context.Context, workspace string, transcriber Transcriber, mes
 		}
 		transcript, err := transcriber.Transcribe(ctx, workspace, received[i])
 		if err != nil {
-			received[i].Excerpt = "Speech-to-text unavailable: " + err.Error() + ". Tell the user that the audio was saved but could not be transcribed."
+			received[i].Excerpt = "Speech-to-text unavailable: " + err.Error() + "."
 			continue
 		}
 		if text.Len() > 0 {
 			text.WriteString("\n\n")
 		}
+		received[i].Transcribed = true
 		text.WriteString(transcript)
 	}
 	return text.String()

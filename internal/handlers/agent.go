@@ -78,7 +78,7 @@ func apiTurnContext(c *gin.Context, sessionID string) context.Context {
 // Chat handles synchronous agent conversation turns.
 func (h *AgentHandler) Chat(c *gin.Context) {
 	var req types.AgentChatRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if err := c.ShouldBindJSON(&req); err != nil || !agent.HasMessageText(req.Message) {
 		response.Error(c, types.ErrBadRequest)
 		return
 	}
@@ -141,7 +141,7 @@ func (h *AgentHandler) ChatStream(c *gin.Context) {
 		}
 	}
 
-	if message == "" {
+	if !agent.HasMessageText(message) {
 		response.Error(c, types.ErrBadRequest)
 		return
 	}

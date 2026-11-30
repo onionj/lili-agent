@@ -61,7 +61,7 @@ func (b *Bot) handleMessage(msg *Message) {
 	if len(files) > 0 {
 		text = strings.TrimSpace(msg.Caption)
 	}
-	if text == "" && len(files) == 0 {
+	if !agent.HasMessageText(text) && len(files) == 0 {
 		return
 	}
 	questionMark := len(files) == 0 && (text == "?" || text == "؟")
@@ -76,7 +76,7 @@ func (b *Bot) handleMessage(msg *Message) {
 		switch name = strings.ToLower(name); name {
 		case "/ask":
 			prompt := strings.TrimSpace(strings.TrimPrefix(text, fields[0]))
-			if prompt != "" {
+			if agent.HasMessageText(prompt) {
 				text = prompt
 			} else {
 				command = name

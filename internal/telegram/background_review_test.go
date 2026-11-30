@@ -21,7 +21,7 @@ type telegramReviewModel struct {
 
 func (telegramReviewModel) Chat(_ context.Context, req llm.ChatRequest) (*llm.ChatResponse, error) {
 	for _, msg := range req.Messages {
-		if strings.HasPrefix(msg.Content, "Review this completed chat") {
+		if strings.HasPrefix(msg.Content, "Review durable lessons within scope") {
 			return telegramModelResponse(`{"facts":[{"text":"User prefers UTC for all reports.","evidence":"use UTC for all my reports"}]}`), nil
 		}
 	}

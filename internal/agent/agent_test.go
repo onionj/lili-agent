@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/onionj/lili-agent/internal/prompt"
+	"github.com/onionj/lili-agent/internal/settings"
 	"github.com/onionj/lili-agent/internal/tools"
 	"github.com/onionj/lili-agent/pkg/llm"
 	"github.com/onionj/lili-agent/pkg/logger"
@@ -130,6 +131,10 @@ func TestSecondTurnPreservesModelPrefix(t *testing.T) {
 	ag, db := setupTestAgent(t, []*llm.ChatResponse{response, response})
 	defer db.Close()
 	db.SetMaxOpenConns(1)
+	_, err := settings.NewStore(db, nil)
+	require.NoError(t, err)
+	ag.promptManager, err = prompt.NewDatabaseManager(db, "")
+	require.NoError(t, err)
 	root := t.TempDir()
 	dir := filepath.Join(root, "skills", "گزارش-محلی")
 	require.NoError(t, os.MkdirAll(dir, 0755))
@@ -137,7 +142,7 @@ func TestSecondTurnPreservesModelPrefix(t *testing.T) {
 	ag.toolsRegistry.Register(tools.NewFileOpsTool(root))
 	ctx := context.Background()
 	require.NoError(t, ag.sessionStore.SetSessionTitle(ctx, "cache", "cache"))
-	_, err := ag.Process(ctx, "cache", "first")
+	_, err = ag.Process(ctx, "cache", "first")
 	require.NoError(t, err)
 	_, err = ag.Process(ctx, "cache", "second")
 	require.NoError(t, err)
@@ -145,11 +150,39 @@ func TestSecondTurnPreservesModelPrefix(t *testing.T) {
 	require.Len(t, requests, 2)
 	first := requests[0].Messages
 	require.Equal(t, first, requests[1].Messages[:len(first)])
-	require.Contains(t, first[1].Content, "skills/گزارش-محلی/SKILL.md")
+	require.NotContains(t, first[1].Content, "skills/گزارش-محلی/SKILL.md")
+	require.Contains(t, first[0].Content, "list `skills/` with `file_ops`")
+	preview, err := ag.InspectSessionPrompt(ctx, "new-preview", "hello")
+	require.NoError(t, err)
+	require.NotContains(t, preview.RawMessages[len(preview.RawMessages)-1].Content, "Workspace guides")
 	require.NotContains(t, first[1].Content, "private guide body")
 	history, err := ag.sessionStore.GetHistory(ctx, "cache", 20)
 	require.NoError(t, err)
 	require.Equal(t, "first", history[0].Content)
+}
+
+func TestModelHistoryOmitsStoredWorkspaceGuideLists(t *testing.T) {
+	ag, db := setupTestAgent(t, nil)
+	defer db.Close()
+	ctx := t.Context()
+	for _, marker := range []string{
+		"[Workspace guides: read the matching guide with file_ops.]",
+		"[Available workspace guides: read a matching guide with file_ops before acting.]",
+	} {
+		t.Run(marker, func(t *testing.T) {
+			const timestamp = "[۲۰:۱۲] "
+			const voiceStatus = "[Current voice transcribed successfully]\n"
+			const userText = "My file is skills/actual-user-text/SKILL.md."
+			require.NoError(t, ag.sessionStore.AddMessage(ctx, marker, llm.Message{
+				Role: llm.RoleUser, Content: userText,
+				ModelPrefix: timestamp + marker + "\nskills/old/SKILL.md\nskills/other/SKILL.md\n" + voiceStatus,
+			}))
+			history, err := ag.sessionStore.GetModelHistory(ctx, marker, 10)
+			require.NoError(t, err)
+			require.Len(t, history, 1)
+			require.Equal(t, timestamp+voiceStatus+userText, history[0].Content)
+		})
+	}
 }
 
 func TestAgent_DirectAnswer(t *testing.T) {

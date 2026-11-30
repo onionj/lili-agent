@@ -8,7 +8,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/onionj/lili-agent/internal/attachments"
-	"github.com/onionj/lili-agent/internal/settings"
 	"github.com/onionj/lili-agent/web/templates"
 )
 
@@ -26,13 +25,6 @@ func (h *WebHandler) attachmentWorkspace() string {
 		return ""
 	}
 	return h.env.WorkspaceDir
-}
-
-func (h *WebHandler) transcriber() attachments.Transcriber {
-	if h.settingsStore != nil {
-		return h.settingsStore.Get().Transcriber()
-	}
-	return settings.TranscriptionDefaults(h.env).Transcriber()
 }
 
 func (h *WebHandler) webUploadMiB() int {

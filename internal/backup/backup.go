@@ -509,6 +509,7 @@ func ApplyPending(ctx context.Context, env *envs.Env, log *logger.Logger) (recov
 			"SELECT message_id, files FROM agent_message_attachments LIMIT 0",
 			"SELECT message_id, prefix FROM agent_message_prefixes LIMIT 0",
 			"SELECT id, title, created_at, updated_at FROM agent_sessions LIMIT 0",
+			"SELECT session_id, created_at, language FROM agent_session_prompt_context LIMIT 0",
 			"SELECT session_id, message_id FROM agent_telegram_reads LIMIT 0",
 			"SELECT session_id, through_id, content FROM agent_context_summaries LIMIT 0",
 			"SELECT memory_id, term FROM agent_memory_terms LIMIT 0",

@@ -253,7 +253,7 @@ func TestFollowupSteersActiveTelegramTurnInSameTopic(t *testing.T) {
 		require.Len(t, conversation, 3)
 		require.True(t, strings.HasSuffix(conversation[0], "Draft an email"))
 		require.Contains(t, strings.ToLower(conversation[1]), "follow-up")
-		require.Contains(t, conversation[2], "arrived during the previous turn")
+		require.Contains(t, conversation[2], "Previous turn interrupted")
 		require.True(t, strings.HasSuffix(conversation[2], "Make it shorter"), conversation[2])
 	case <-time.After(3 * time.Second):
 		t.Fatal("follow-up did not interrupt the first model turn")

@@ -31,4 +31,32 @@ func TestLayoutMarksPanelNavigationSeparatelyFromLogout(t *testing.T) {
 	require.Contains(t, html, `<script defer src="/static/js/panel-navigation.js"`)
 	require.Contains(t, html, `<a data-panel-link href="/memories"`)
 	require.Contains(t, html, `<a href="/logout"`)
+	require.Contains(t, html, `aria-controls="main-sidebar-navigation" aria-expanded="true"`)
+}
+
+func TestPanelNavigationGroupsRelatedPagesInBothLanguages(t *testing.T) {
+	for _, test := range []struct {
+		lang   string
+		labels []string
+	}{
+		{"en", []string{"Configuration", "Settings &amp; connections", "Workspace", "Agent tools", "Saved memory", "Scheduled tasks", "Monitoring &amp; maintenance", "Persona &amp; prompts", "Token usage", "Backup &amp; restore"}},
+		{"fa", []string{"پیکربندی", "تنظیمات و اتصال‌ها", "فضای کار لیلی", "ابزارهای ایجنت", "حافظهٔ ذخیره‌شده", "کارهای زمان‌بندی‌شده", "پایش و نگهداری", "رفتار و پرامپت‌ها", "مصرف توکن", "پشتیبان‌گیری و بازگردانی"}},
+	} {
+		t.Run(test.lang, func(t *testing.T) {
+			ctx := context.WithValue(context.Background(), LangKey, test.lang)
+			var page strings.Builder
+			require.NoError(t, Layout("Settings", "settings").Render(ctx, &page))
+			_, rest, found := strings.Cut(page.String(), `<nav class="nav-list"`)
+			require.True(t, found)
+			nav, _, found := strings.Cut(rest, "</nav>")
+			require.True(t, found)
+			require.Contains(t, nav, `aria-current="page"`)
+			require.Equal(t, 1, strings.Count(nav, `aria-current="page"`))
+			for _, label := range test.labels {
+				_, rest, found := strings.Cut(nav, ">"+label+"<")
+				require.True(t, found, "expected %q within the sidebar's section order", label)
+				nav = rest
+			}
+		})
+	}
 }

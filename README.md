@@ -1,8 +1,10 @@
 # Lili Agent (لیلی)
 
-Lili is a self-hosted AI assistant for Telegram and the web. Send it a file or voice note, ask it to research a question, or set a reminder. Lili is under active development. [MIT License](LICENSE)
+Lili is a self-hosted AI assistant for Telegram and the web. Send files or voice notes, run research in the background, and schedule reminders or recurring tasks. Lili is under active development. [MIT License](LICENSE)
 
-![Lili web chat with a whiteboard diagram of how rain becomes electricity](docs/screenshots/chat-whiteboard.webp)
+![Lili researches a Telegram question while the web tab is closed, resumes the same conversation on the web with a whiteboard, then delivers a reminder and a recurring report](docs/screenshots/web-telegram-demo.gif)
+
+[View the web screenshot](docs/screenshots/chat-whiteboard.webp)
 
 <details>
 <summary>Scheduled tasks and reminders</summary>

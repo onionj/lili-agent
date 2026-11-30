@@ -68,3 +68,15 @@ func TestSessionHistoryToolSearchReadAndScope(t *testing.T) {
 	_, err = tool.Execute(tools.WithAdminSessionHistory(ctx, topic), json.RawMessage(`{"action":"read","session_id":"web-other"}`))
 	require.Error(t, err)
 }
+
+func TestClearingLegacyConversationKeepsItInList(t *testing.T) {
+	ag, db := setupTestAgent(t, nil)
+	defer db.Close()
+	ctx := t.Context()
+	store := ag.GetSessionStore()
+	require.NoError(t, store.AddMessage(ctx, "tg:123", llm.Message{Role: llm.RoleUser, Content: "fixture"}))
+	require.NoError(t, store.ClearSession(ctx, "tg:123"))
+	sessions, err := store.ListSessions(ctx)
+	require.NoError(t, err)
+	require.Contains(t, sessions, SessionSummary{ID: "tg:123", LastActive: sessions[len(sessions)-1].LastActive})
+}

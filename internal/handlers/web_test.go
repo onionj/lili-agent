@@ -141,6 +141,7 @@ func TestWebClearHistoryControlEncodesSessionID(t *testing.T) {
 	handlers.NewWebHandler(ag, nil, nil, nil, nil, log).RegisterRoutes(router)
 
 	const session = "Research & Development"
+	require.NoError(t, ag.GetSessionStore().SetSessionTitle(context.Background(), session, "Research"))
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/chat?session_id="+url.QueryEscape(session), nil))
 	require.Equal(t, http.StatusOK, response.Code)
@@ -508,4 +509,70 @@ func TestMemoryPanelPinAndLengthErrors(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, request(http.MethodPut, path, strings.Repeat("ژ", 181)).Code)
 	require.Equal(t, http.StatusBadRequest, request(http.MethodPost, "/memories/add", strings.Repeat("ژ", 181)).Code)
 	require.NotContains(t, request(http.MethodPut, path+"/pin?pinned=false", "").Body.String(), "Unpin")
+}
+
+func TestPromptDefaultsToNewestCreatedConversation(t *testing.T) {
+	ag, router, cleanup := setupTestAgent(t)
+	defer cleanup()
+	handlers.NewWebHandler(ag, nil, nil, nil, nil, logger.NewDefault()).RegisterRoutes(router)
+	store := ag.GetSessionStore()
+	require.NoError(t, store.SetSessionTitle(t.Context(), "older", "Older conversation"))
+	created := httptest.NewRecorder()
+	router.ServeHTTP(created, httptest.NewRequest(http.MethodPost, "/chat/new", nil))
+	require.Equal(t, http.StatusSeeOther, created.Code)
+	selected := strings.TrimPrefix(created.Header().Get("Location"), "/chat?session_id=")
+	require.NotEmpty(t, selected)
+	require.NoError(t, store.AddMessage(t.Context(), "older", llm.Message{Role: llm.RoleUser, Content: "New activity in an old conversation"}))
+
+	page := httptest.NewRecorder()
+	router.ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/prompt", nil))
+	require.Equal(t, http.StatusOK, page.Code)
+	require.Contains(t, page.Body.String(), `name="session_id" value="`+selected+`"`)
+	require.Contains(t, page.Body.String(), "Estimated reusable share")
+	require.NotContains(t, page.Body.String(), "Warm / Cacheable")
+
+	page = httptest.NewRecorder()
+	router.ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/prompt?session_id=older", nil))
+	require.Equal(t, http.StatusOK, page.Code)
+	require.Contains(t, page.Body.String(), `name="session_id" value="older"`)
+}
+
+func TestWebChatRejectsInvisibleOnlyMessage(t *testing.T) {
+	ag, router, cleanup := setupTestAgent(t)
+	defer cleanup()
+	handlers.NewWebHandler(ag, nil, nil, nil, nil, logger.NewDefault()).RegisterRoutes(router)
+	req := httptest.NewRequest(http.MethodPost, "/chat/send", strings.NewReader(url.Values{"message": {" \u200c\u200b\t"}}.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	out := httptest.NewRecorder()
+	router.ServeHTTP(out, req)
+	require.Equal(t, http.StatusBadRequest, out.Code)
+	count, err := ag.GetSessionStore().GetHistoryCount(t.Context(), "web-default")
+	require.NoError(t, err)
+	require.Zero(t, count)
+}
+
+func TestWebNewConversationKeepsCreationCalendar(t *testing.T) {
+	ag, router, cleanup := setupTestAgent(t)
+	defer cleanup()
+	handlers.NewWebHandler(ag, nil, nil, nil, nil, logger.NewDefault()).RegisterRoutes(router)
+
+	for _, test := range []struct{ createdWith, viewedWith, calendar string }{
+		{"fa", "en", "Tehran, Jalali"},
+		{"en", "fa", "UTC"},
+		{"ar", "fa", "UTC"},
+	} {
+		t.Run(test.createdWith, func(t *testing.T) {
+			newChat := httptest.NewRecorder()
+			router.ServeHTTP(newChat, httptest.NewRequest(http.MethodPost, "/chat/new?lang="+test.createdWith, nil))
+			require.Equal(t, http.StatusSeeOther, newChat.Code)
+			target, err := url.Parse(newChat.Header().Get("Location"))
+			require.NoError(t, err)
+			sessionID := target.Query().Get("session_id")
+			require.NotEmpty(t, sessionID)
+			inspect := httptest.NewRecorder()
+			router.ServeHTTP(inspect, httptest.NewRequest(http.MethodGet, "/prompt?session_id="+url.QueryEscape(sessionID)+"&lang="+test.viewedWith, nil))
+			require.Equal(t, http.StatusOK, inspect.Code)
+			require.Contains(t, inspect.Body.String(), "Session start date ("+test.calendar+"):")
+		})
+	}
 }

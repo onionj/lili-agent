@@ -23,6 +23,8 @@ templ Layout(title string, activeNav string) {
 			<link rel="icon" type="image/svg+xml" href="/static/favicon.svg"/>
 			<link rel="stylesheet" href="/static/css/app.css"/>
 			<script defer src="/static/js/htmx.min.js"></script>
+			<script defer src="/static/js/panel-dialog.js"></script>
+			<script defer src="/static/js/local-time.js"></script>
 			<script defer src="/static/js/panel-navigation.js"></script>
 			<script>
 				function toggleWhiteboardTheme() {
@@ -49,7 +51,8 @@ templ Layout(title string, activeNav string) {
 					const sidebar = document.getElementById('main-sidebar');
 					if (!sidebar) return;
 					const isCollapsed = sidebar.classList.toggle('collapsed');
-					localStorage.setItem('lili_sidebar_collapsed', isCollapsed ? 'true' : 'false');
+					sidebar.querySelector('.sidebar-toggle-btn').setAttribute('aria-expanded', String(!isCollapsed));
+					localStorage.setItem('lili_sidebar_collapsed', String(isCollapsed));
 				}
 				function updatePanelChrome() {
 					const current = document.documentElement.getAttribute('data-theme') || 'whiteboard-dark';
@@ -57,9 +60,11 @@ templ Layout(title string, activeNav string) {
 					if (window.matchMedia('(max-width: 680px)').matches) {
 						document.querySelector('.panel-shell .nav-item.active')?.scrollIntoView({block: 'nearest', inline: 'nearest'});
 					}
-					if (localStorage.getItem('lili_sidebar_collapsed') === 'true') {
-						const sb = document.getElementById('main-sidebar');
-						if (sb) sb.classList.add('collapsed');
+					const sidebar = document.getElementById('main-sidebar');
+					if (sidebar) {
+						const collapsed = localStorage.getItem('lili_sidebar_collapsed') === 'true';
+						sidebar.classList.toggle('collapsed', collapsed);
+						sidebar.querySelector('.sidebar-toggle-btn').setAttribute('aria-expanded', String(!collapsed));
 					}
 				}
 				document.addEventListener('DOMContentLoaded', updatePanelChrome);
@@ -70,90 +75,47 @@ templ Layout(title string, activeNav string) {
 				data-loading={ T(ctx, "Loading…", "در حال بارگذاری…") }
 				data-error={ T(ctx, "Could not open the page. Try again.", "صفحه باز نشد. دوباره تلاش کنید.") }
 			></div>
+			@PanelDialog()
 			if activeNav != "chat" {
 				<!-- Navigation Sidebar for Settings/Tools pages -->
 				<aside class="sidebar" id="main-sidebar">
 					<div class="sidebar-header" style="justify-content: space-between;">
-						<span class="sidebar-logo">
-							@Icon("robot")
-							<span>Lili</span>
-						</span>
-						<button type="button" class="sidebar-toggle-btn" onclick="toggleMainSidebar()" title={ T(ctx, "Toggle Navigation Sidebar", "تغییر وضعیت نوار ناوبری") }>
-							<span class="collapse-chevron">◀</span>
+						<a data-panel-link href={ panelChatURL(ctx) } class="panel-chat-link"
+							aria-label={ T(ctx, "Back to chat", "بازگشت به چت") } title={ T(ctx, "Back to chat", "بازگشت به چت") }>
+							@Icon("arrow-left", "svg-icon-sm")
+							<span>{ T(ctx, "Back to chat", "بازگشت به چت") }</span>
+						</a>
+						<button type="button" class="chat-sidebar-toggle sidebar-toggle-btn" onclick="toggleMainSidebar()"
+							title={ T(ctx, "Toggle navigation sidebar", "باز و جمع کردن نوار کناری") }
+							aria-label={ T(ctx, "Toggle navigation sidebar", "باز و جمع کردن نوار کناری") }
+							aria-controls="main-sidebar-navigation" aria-expanded="true">
+							@Icon("sidebar", "svg-icon-sm")
 						</button>
 					</div>
-					<ul class="nav-list" aria-label={ T(ctx, "Control panel sections", "بخش‌های پنل") }>
-						<li class={ templ.KV("active", activeNav == "prompt"), "nav-item" }>
-							<a data-panel-link href={ panelURL(ctx, "/prompt", "") } title={ T(ctx, "Prompt", "پرامپت") }
-								if activeNav == "prompt" {
-									aria-current="page"
-								}
-							>
-								@Icon("prompt")
-								<span>{ T(ctx, "Prompt", "پرامپت") }</span>
-							</a>
-						</li>
-						<li class={ templ.KV("active", activeNav == "tools"), "nav-item" }>
-							<a data-panel-link href={ panelURL(ctx, "/tools", "") } title={ T(ctx, "Tools", "ابزارها") }
-								if activeNav == "tools" {
-									aria-current="page"
-								}
-							>
-								@Icon("tools")
-								<span>{ T(ctx, "Tools", "ابزارها") }</span>
-							</a>
-						</li>
-						<li class={ templ.KV("active", activeNav == "memories"), "nav-item" }>
-							<a data-panel-link href={ panelURL(ctx, "/memories", "") } title={ T(ctx, "Memory", "حافظه") }
-								if activeNav == "memories" {
-									aria-current="page"
-								}
-							>
-								@Icon("memories")
-								<span>{ T(ctx, "Memory", "حافظه") }</span>
-							</a>
-						</li>
-						<li class={ templ.KV("active", activeNav == "schedules"), "nav-item" }>
-							<a data-panel-link href={ panelURL(ctx, "/schedules", "") } title={ T(ctx, "Schedules", "زمان‌بندی") }
-								if activeNav == "schedules" {
-									aria-current="page"
-								}
-							>
-								@Icon("schedules")
-								<span>{ T(ctx, "Schedules", "زمان‌بندی") }</span>
-							</a>
-						</li>
-						<li class={ templ.KV("active", activeNav == "tokens"), "nav-item" }>
-							<a data-panel-link href={ panelURL(ctx, "/tokens", "") } title={ T(ctx, "Token usage", "مصرف توکن") }
-								if activeNav == "tokens" {
-									aria-current="page"
-								}
-							>
-								@Icon("tokens")
-								<span>{ T(ctx, "Token usage", "مصرف توکن") }</span>
-							</a>
-						</li>
-						<li class={ templ.KV("active", activeNav == "backup"), "nav-item" }>
-							<a data-panel-link href={ panelURL(ctx, "/backup", "") } title={ T(ctx, "Backups", "پشتیبان‌گیری") }
-								if activeNav == "backup" {
-									aria-current="page"
-								}
-							>
-								@Icon("backup")
-								<span>{ T(ctx, "Backups", "پشتیبان‌گیری") }</span>
-							</a>
-						</li>
-						<li class={ templ.KV("active", activeNav == "settings"), "nav-item" }>
-							<a data-panel-link href={ panelURL(ctx, "/settings", "") } title={ T(ctx, "Settings", "تنظیمات") }
-								if activeNav == "settings" {
-									aria-current="page"
-								}
-							>
-								@Icon("settings")
-								<span>{ T(ctx, "Settings", "تنظیمات") }</span>
-							</a>
-						</li>
-					</ul>
+					<nav class="nav-list" id="main-sidebar-navigation" aria-label={ T(ctx, "Control panel sections", "بخش‌های پنل") }>
+						<section class="nav-group" aria-labelledby="nav-configuration">
+							<h2 class="nav-group-label" id="nav-configuration">{ T(ctx, "Configuration", "پیکربندی") }</h2>
+							<ul class="nav-group-links">
+								@panelNavLink(activeNav == "settings", "/settings", "settings", "Settings & connections", "تنظیمات و اتصال‌ها")
+							</ul>
+						</section>
+						<section class="nav-group" aria-labelledby="nav-workspace">
+							<h2 class="nav-group-label" id="nav-workspace">{ T(ctx, "Workspace", "فضای کار لیلی") }</h2>
+							<ul class="nav-group-links">
+								@panelNavLink(activeNav == "tools", "/tools", "tools", "Agent tools", "ابزارهای ایجنت")
+								@panelNavLink(activeNav == "memories", "/memories", "memories", "Saved memory", "حافظهٔ ذخیره‌شده")
+								@panelNavLink(activeNav == "schedules", "/schedules", "schedules", "Scheduled tasks", "کارهای زمان‌بندی‌شده")
+							</ul>
+						</section>
+						<section class="nav-group" aria-labelledby="nav-maintenance">
+							<h2 class="nav-group-label" id="nav-maintenance">{ T(ctx, "Monitoring & maintenance", "پایش و نگهداری") }</h2>
+							<ul class="nav-group-links">
+								@panelNavLink(activeNav == "prompt", "/prompt", "prompt", "Persona & prompts", "رفتار و پرامپت‌ها")
+								@panelNavLink(activeNav == "tokens", "/tokens", "tokens", "Token usage", "مصرف توکن")
+								@panelNavLink(activeNav == "backup", "/backup", "backup", "Backup & restore", "پشتیبان‌گیری و بازگردانی")
+							</ul>
+						</section>
+					</nav>
 					<div class="sidebar-footer" style="padding: 0.75rem 1rem;">
 						@HeartbeatMount()
 					</div>
@@ -164,10 +126,7 @@ templ Layout(title string, activeNav string) {
 				if activeNav != "chat" {
 					<header class="top-bar">
 						<div class="panel-heading">
-							<a data-panel-link href={ panelChatURL(ctx) } class="panel-chat-link">
-								@Icon("arrow-left", "svg-icon-sm")
-								<span>{ T(ctx, "Back to chat", "بازگشت به چت") }</span>
-							</a>
+
 							<h1 class="page-title" style="margin: 0;">{ title }</h1>
 						</div>
 						<div class="panel-actions">
@@ -213,4 +172,19 @@ templ Layout(title string, activeNav string) {
 			</div>
 		</body>
 	</html>
+}
+
+
+templ panelNavLink(active bool, path, icon, english, persian string) {
+	<li class={ templ.KV("active", active), "nav-item" }>
+		<a data-panel-link href={ panelURL(ctx, path, "") }
+			title={ T(ctx, english, persian) } aria-label={ T(ctx, english, persian) }
+			if active {
+				aria-current="page"
+			}
+		>
+			@Icon(icon)
+			<span>{ T(ctx, english, persian) }</span>
+		</a>
+	</li>
 }

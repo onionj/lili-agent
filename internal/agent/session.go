@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/onionj/lili-agent/internal/attachments"
 	"github.com/onionj/lili-agent/internal/memoryindex"
+	"github.com/onionj/lili-agent/migrations"
 	"github.com/onionj/lili-agent/pkg/llm"
 )
 
@@ -27,7 +29,7 @@ const RoleReviewNotice = "review_notice"
 const modelHistoryRole = `role NOT IN ('` + RoleCompactionNotice + `', '` + RoleReviewNotice + `')`
 
 func NewSessionStore(db *sql.DB) (*SessionStore, error) {
-	query := memoryindex.SnapshotSchema + `
+	query := memoryindex.SnapshotSchema + migrations.SessionPromptContextSchema + `
 	CREATE TABLE IF NOT EXISTS agent_chat_messages (
 		id TEXT PRIMARY KEY,
 		session_id TEXT NOT NULL,
@@ -196,6 +198,16 @@ func (s *SessionStore) clearSession(ctx context.Context, sessionID string, delet
 		return err
 	}
 	defer tx.Rollback()
+	if !deleteMetadata {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO agent_sessions (id, title, created_at, updated_at)
+			SELECT ?, '', MIN(created_at), MAX(created_at) FROM agent_chat_messages WHERE session_id = ?
+			HAVING COUNT(*) > 0 ON CONFLICT(id) DO NOTHING
+		`, sessionID, sessionID); err != nil {
+			return err
+		}
+	}
+
 	if _, err := tx.ExecContext(ctx, "DELETE FROM agent_session_memory_snapshots WHERE session_id = ?", sessionID); err != nil {
 		return err
 	}
@@ -212,6 +224,9 @@ func (s *SessionStore) clearSession(ctx context.Context, sessionID string, delet
 		return err
 	}
 	if deleteMetadata {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM agent_session_prompt_context WHERE session_id = ?", sessionID); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM agent_sessions WHERE id = ?", sessionID); err != nil {
 			return err
 		}
@@ -267,11 +282,11 @@ func (s *SessionStore) GetModelHistory(ctx context.Context, sessionID string, li
 		  AND rowid > COALESCE((SELECT boundary FROM snapshot), 0)
 		  AND rowid <= (SELECT MIN(rowid) FROM tail)
 	)
-	SELECT 0, 'system', '[Conversation Context Summary]: ' || content, '', '', '' FROM snapshot
+	SELECT 0, 'system', '[Conversation Context Summary]: ' || content, '', '', '', '' FROM snapshot
 	UNION ALL
-	SELECT 0, 'system', content, '', '', '' FROM legacy_summary WHERE NOT EXISTS (SELECT 1 FROM snapshot)
+	SELECT 0, 'system', content, '', '', '', '' FROM legacy_summary WHERE NOT EXISTS (SELECT 1 FROM snapshot)
 	UNION ALL
-	SELECT m.rowid, role, COALESCE(p.prefix, '') || content, tool_calls, tool_call_id, COALESCE(a.files, '')
+	SELECT m.rowid, role, content, tool_calls, tool_call_id, COALESCE(a.files, ''), COALESCE(p.prefix, '')
 	FROM agent_chat_messages m LEFT JOIN agent_message_attachments a ON a.message_id = m.id
 	LEFT JOIN agent_message_prefixes p ON p.message_id = m.id
 	WHERE session_id = @session AND ` + modelHistoryRole + ` AND m.rowid >= COALESCE((SELECT start FROM first_turn), (SELECT MIN(rowid) FROM tail))
@@ -288,10 +303,11 @@ func (s *SessionStore) GetModelHistory(ctx context.Context, sessionID string, li
 	for rows.Next() {
 		var order int64
 		var msg llm.Message
-		var toolCalls, files string
-		if err := rows.Scan(&order, &msg.Role, &msg.Content, &toolCalls, &msg.ToolCallID, &files); err != nil {
+		var toolCalls, files, prefix string
+		if err := rows.Scan(&order, &msg.Role, &msg.Content, &toolCalls, &msg.ToolCallID, &files, &prefix); err != nil {
 			return nil, err
 		}
+		msg.Content = stripWorkspaceGuidePrefix(prefix) + msg.Content
 		haveUser = haveUser || msg.Role == llm.RoleUser
 		isAssistantText := msg.Role == llm.RoleAssistant && toolCalls == ""
 		if order != 0 && !haveUser && !isAssistantText {
@@ -312,6 +328,27 @@ func (s *SessionStore) GetModelHistory(ctx context.Context, sessionID string, li
 		messages = append(messages, msg)
 	}
 	return completeToolExchanges(messages), rows.Err()
+}
+
+// Older sessions saved the automatic skill list in the user-message prefix.
+func stripWorkspaceGuidePrefix(prefix string) string {
+	for _, marker := range []string{
+		"[Workspace guides: read the matching guide with file_ops.]\n",
+		"[Available workspace guides: read a matching guide with file_ops before acting.]\n",
+	} {
+		before, rest, found := strings.Cut(prefix, marker)
+		if !found {
+			continue
+		}
+		for {
+			line, next, more := strings.Cut(rest, "\n")
+			if !more || !strings.HasPrefix(line, "skills/") || !strings.HasSuffix(line, "/SKILL.md") {
+				return before + rest
+			}
+			rest = next
+		}
+	}
+	return prefix
 }
 
 // A stopped turn may have persisted its tool plan before all calls ran.
@@ -502,6 +539,23 @@ func (s *SessionStore) MarkTelegramSessionRead(ctx context.Context, sessionID st
 		ORDER BY created_at DESC, rowid DESC LIMIT 1
 		ON CONFLICT(session_id) DO UPDATE SET message_id = excluded.message_id`, sessionID)
 	return err
+}
+
+// LatestCreatedSession selects by creation time rather than recent activity.
+func (s *SessionStore) LatestCreatedSession(ctx context.Context) (string, error) {
+	var id string
+	err := s.db.QueryRowContext(ctx, `
+		WITH created AS (
+			SELECT id, created_at FROM agent_sessions
+			UNION ALL
+			SELECT session_id, MIN(created_at) FROM agent_chat_messages GROUP BY session_id
+		)
+		SELECT id FROM created GROUP BY id ORDER BY MIN(created_at) DESC, id DESC LIMIT 1
+	`).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "web-default", nil
+	}
+	return id, err
 }
 
 // ListSessions returns a list of all active sessions sorted by recency

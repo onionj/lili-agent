@@ -39,7 +39,7 @@ func reviewRequest(turn *reviewCandidate, mode reviewMode, input reviewInput) (l
 		scopes = append(scopes, "skills")
 	}
 	instructions := backgroundReviewPrompt + "\nReview scope: " + strings.Join(scopes, " and ") +
-		". Read-only tools are available for looking up evidence. Provide all intended changes in the final JSON."
+		". Use read-only tools for evidence. Return all changes in JSON."
 	warm := len(req.Messages) != 0 && reviewSafePrefix(req.Messages) &&
 		reviewSafePrefix([]llm.Message{turn.final})
 	if warm {

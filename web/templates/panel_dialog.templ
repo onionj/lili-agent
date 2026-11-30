@@ -1,0 +1,16 @@
+package templates
+
+templ PanelDialog() {
+	<dialog id="panel-dialog" aria-labelledby="panel-dialog-title" aria-describedby="panel-dialog-description">
+		<form method="dialog">
+			<h2 id="panel-dialog-title" data-confirm-title={ T(ctx, "Confirm action", "تأیید عملیات") } data-notice-title={ T(ctx, "Could not complete the action", "عملیات انجام نشد") }></h2>
+			<p id="panel-dialog-description"></p>
+			<div class="panel-dialog-actions">
+				<button type="submit" value="cancel" class="btn btn-secondary">{ T(ctx, "Cancel", "انصراف") }</button>
+				<button type="submit" value="confirm" class="btn btn-danger"
+					data-confirm-label={ T(ctx, "Continue", "ادامه") }
+					data-notice-label={ T(ctx, "Close", "بستن") }></button>
+			</div>
+		</form>
+	</dialog>
+}

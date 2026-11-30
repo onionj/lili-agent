@@ -7,12 +7,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/onionj/lili-agent/pkg/jalali"
 	"github.com/onionj/lili-agent/pkg/llm"
 	"github.com/onionj/lili-agent/prompts"
 )
@@ -222,15 +220,18 @@ func (m *Manager) BuildSystemPrompt(memories []string) string {
 
 // BuildSystemPromptWithSoul constructs the system prompt using provided soul content
 func (m *Manager) BuildSystemPromptWithSoul(soulContent string, memories []string) string {
+	return m.buildSystemPrompt(Environment{CreatedAt: time.Now()}, soulContent, memories)
+}
+
+func (m *Manager) buildSystemPrompt(env Environment, soulContent string, memories []string) string {
 	var sb strings.Builder
 
 	// 1. Soul & Persona (Static)
 	sb.WriteString(m.staticInstructions(soulContent))
 	sb.WriteString("\n\n")
 
-	// 2. Operational Environment (Coarse Date only to maximize Prompt Cache hit rate across the day)
-	now := time.Now()
-	sb.WriteString(fmt.Sprintf("## Environment\n- Date: %s (%s) | System: %s/%s\n\n", now.In(jalali.TehranLocation).Format("2006-01-02"), jalali.FormatDateOnly(now, true), runtime.GOOS, runtime.GOARCH))
+	// 2. Environment fixed at session creation
+	sb.WriteString("## Environment\n- " + env.description() + "\n\n")
 
 	// 3. Persistent Memory / Facts
 	if len(memories) > 0 {
@@ -246,12 +247,16 @@ func (m *Manager) BuildSystemPromptWithSoul(soulContent string, memories []strin
 
 // AssembleMessages builds the final messages array for LLM completion
 func (m *Manager) AssembleMessages(userQuery string, memories []string, history []llm.Message) []llm.Message {
-	return m.AssembleMessagesWithSoul(m.GetSoul(), userQuery, memories, history)
+	return m.AssembleSessionMessages(Environment{CreatedAt: time.Now()}, userQuery, memories, history)
 }
 
-// AssembleMessagesWithSoul builds messages using a specific soul content
-func (m *Manager) AssembleMessagesWithSoul(soulContent string, userQuery string, memories []string, history []llm.Message) []llm.Message {
-	systemPrompt := m.BuildSystemPromptWithSoul(soulContent, memories)
+// AssembleSessionMessages uses the conversation’s persisted creation environment.
+func (m *Manager) AssembleSessionMessages(env Environment, userQuery string, memories []string, history []llm.Message) []llm.Message {
+	return m.assembleMessages(env, m.GetSoul(), userQuery, memories, history)
+}
+
+func (m *Manager) assembleMessages(env Environment, soulContent, userQuery string, memories []string, history []llm.Message) []llm.Message {
+	systemPrompt := m.buildSystemPrompt(env, soulContent, memories)
 
 	messages := make([]llm.Message, 0, len(history)+2)
 	messages = append(messages, llm.Message{
@@ -280,9 +285,12 @@ func (m *Manager) InspectPrompt(userQuery string, memories []string, history []l
 
 // InspectPromptWithCustomSoul inspects the prompt layout using custom soul content (useful for previewing edits in the UI)
 func (m *Manager) InspectPromptWithCustomSoul(soulContent string, userQuery string, memories []string, history []llm.Message, toolDefs ...[]llm.ToolDefinition) PromptInspectionResult {
+	return m.InspectSessionMessages(Environment{CreatedAt: time.Now()}, soulContent, userQuery, memories, history, toolDefs...)
+}
+
+func (m *Manager) InspectSessionMessages(env Environment, soulContent, userQuery string, memories []string, history []llm.Message, toolDefs ...[]llm.ToolDefinition) PromptInspectionResult {
 	staticContent := m.staticInstructions(soulContent)
-	now := time.Now()
-	envContent := fmt.Sprintf("Date: %s (%s) | System: %s/%s", now.In(jalali.TehranLocation).Format("2006-01-02"), jalali.FormatDateOnly(now, true), runtime.GOOS, runtime.GOARCH)
+	envContent := env.description()
 
 	var memoryContent string
 	if len(memories) > 0 {
@@ -392,7 +400,7 @@ func (m *Manager) InspectPromptWithCustomSoul(soulContent string, userQuery stri
 		cacheRatio = (float64(cacheableTokens) / float64(totalTokens)) * 100.0
 	}
 
-	rawMessages := m.AssembleMessagesWithSoul(soulContent, userQuery, memories, history)
+	rawMessages := m.assembleMessages(env, soulContent, userQuery, memories, history)
 
 	return PromptInspectionResult{
 		TotalEstimatedTokens: totalTokens,

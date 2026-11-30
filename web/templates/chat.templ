@@ -62,17 +62,43 @@ templ ChatSessionRows(sessionID string, sessions []agent.SessionSummary) {
 				<span class="chat-unread" hidden title={ T(ctx, "Unread messages", "پیام خوانده‌نشده") } aria-label={ T(ctx, "Unread messages", "پیام خوانده‌نشده") }></span>
 			</a>
 			<div class="chat-session-actions">
-				<button type="button" class="chat-session-icon" data-pin-session aria-pressed="false" aria-label={ T(ctx, "Pin conversation", "سنجاق گفتگو") } title={ T(ctx, "Pin conversation", "سنجاق گفتگو") }>
-					@Icon("pin", "svg-icon-sm")
+				<span class="chat-session-pin" data-pinned-marker hidden aria-hidden="true">@Icon("pin", "svg-icon-sm")</span>
+				<button type="button" class="chat-session-icon" data-session-menu-button
+					popovertarget={ "session-actions-" + s.ID }
+					aria-label={ T(ctx, "Conversation actions", "عملیات گفتگو") } title={ T(ctx, "Conversation actions", "عملیات گفتگو") }>
+					<svg viewBox="0 0 24 24" class="svg-icon svg-icon-sm" fill="currentColor" aria-hidden="true">
+						<circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/>
+					</svg>
 				</button>
-				if s.ID != "web-default" && !strings.HasPrefix(s.ID, "tg:") {
-					<form data-panel-form action="/chat/session/delete" method="POST" data-confirm={ T(ctx, "Delete this conversation?", "این گفتگو حذف شود؟") } onsubmit="return confirm(this.dataset.confirm)">
-						<input type="hidden" name="session_id" value={ s.ID }/>
-						<button type="submit" class="chat-session-icon chat-session-delete" title={ T(ctx, "Delete conversation", "حذف گفتگو") } aria-label={ T(ctx, "Delete conversation", "حذف گفتگو") }>
-							@Icon("trash", "svg-icon-sm")
-						</button>
-					</form>
-				}
+				<div popover="auto" class="chat-session-menu" id={ "session-actions-" + s.ID } data-session-menu>
+					<button type="button" class="chat-session-menu-item" data-pin-session aria-pressed="false"
+						data-pin-label={ T(ctx, "Pin conversation", "سنجاق گفتگو") } data-unpin-label={ T(ctx, "Unpin conversation", "برداشتن سنجاق گفتگو") }>
+						@Icon("pin", "svg-icon-sm")
+						<span>{ T(ctx, "Pin conversation", "سنجاق گفتگو") }</span>
+					</button>
+					<button type="button" class="chat-session-menu-item" data-clear-session
+						hx-delete={ "/chat/clear?session_id=" + url.QueryEscape(s.ID) }
+						if s.ID == sessionID {
+							hx-target="#chat-messages" hx-swap="innerHTML"
+						} else {
+							hx-swap="none"
+						}
+						hx-confirm={ T(ctx, "Clear all messages in this conversation?", "همهٔ پیام‌های این گفتگو پاک شوند؟") }
+						hx-on::response-error="LiliDialog.notice(event.detail.xhr.responseText)">
+						@Icon("broom", "svg-icon-sm")
+						<span>{ T(ctx, "Clear messages", "پاک‌کردن پیام‌ها") }</span>
+					</button>
+					if s.ID != "web-default" && !strings.HasPrefix(s.ID, "tg:") {
+						<form data-panel-form action="/chat/session/delete" method="POST" data-confirm={ T(ctx, "Delete this conversation and its messages?", "این گفتگو و همهٔ پیام‌هایش حذف شوند؟") }>
+							<input type="hidden" name="session_id" value={ s.ID }/>
+							<input type="hidden" name="from_session" value={ sessionID }/>
+							<button type="submit" class="chat-session-menu-item chat-session-delete">
+								@Icon("trash", "svg-icon-sm")
+								<span>{ T(ctx, "Delete conversation", "حذف گفتگو") }</span>
+							</button>
+						</form>
+					}
+				</div>
 			</div>
 		</div>
 	}
@@ -83,6 +109,8 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 		<div class="chat-window" id="chat-window" data-session-id={ sessionID } data-history-count={ fmt.Sprintf("%d", totalCount) }>
 			<div class="chat-sidebar-scrim" aria-hidden="true" onclick="LiliChat.setChatSidebarOpen(false)"></div>
 			<div class="chat-sessions-sidebar" id="chat-sessions-sidebar">
+				<div class="chat-sidebar-resize" id="chat-sidebar-resize" role="separator" tabindex="0" aria-orientation="vertical"
+					aria-controls="chat-sessions-sidebar" aria-label={ T(ctx, "Resize conversation list", "تغییر عرض فهرست گفتگوها") }></div>
 				<div class="chat-sessions-header">
 					<div style="font-weight: 700; font-size: 0.95rem; display: flex; align-items: center; gap: 0.4rem;">
 						<span class="sidebar-logo" style="display: flex; align-items: center; gap: 0.35rem; font-size: 1.15rem;">
@@ -101,14 +129,17 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 				</div>
 				<div class="chat-session-toolbar">
 					<span>{ T(ctx, "Conversations", "گفتگوها") }</span>
-					<button type="button" class="chat-session-filter" id="chat-telegram-filter" aria-pressed="true" title={ T(ctx, "Show Telegram conversations", "نمایش گفتگوهای تلگرام") }>
+					<button type="button" class="chat-session-filter" id="chat-telegram-filter" aria-pressed="true" title={ T(ctx, "Telegram conversations", "گفتگوهای تلگرام") }
+						aria-label={ T(ctx, "Telegram conversations", "گفتگوهای تلگرام") }
+						data-visible={ T(ctx, "Telegram shown", "تلگرام نمایان") } data-hidden={ T(ctx, "Telegram hidden", "تلگرام پنهان") }>
 						@Icon("telegram", "svg-icon-sm")
-						<span>{ T(ctx, "Telegram", "تلگرام") }</span>
+						<span data-telegram-label>{ T(ctx, "Telegram shown", "تلگرام نمایان") }</span>
 						<span class="chat-filter-dot" hidden aria-hidden="true"></span>
 					</button>
 				</div>
 				<div class="chat-sessions-list" id="chat-session-list" data-revision={ sidebarRevision }>
 					@ChatSessionRows(sessionID, sessions)
+					<p id="chat-no-telegram" class="chat-no-telegram" role="status" hidden>{ T(ctx, "No Telegram conversations found.", "گفتگوی تلگرامی پیدا نشد.") }</p>
 				</div>
 
 				<div class="chat-sidebar-footer">
@@ -188,22 +219,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 							</details>
 						</div>
 					</div>
-					<div style="display: flex; align-items: center; gap: 0.4rem;">
-						<button
-							type="button"
-							class="btn btn-secondary chat-clear-button"
-							style="font-size: 0.8rem; padding: 0.35rem 0.75rem; display: flex; align-items: center; gap: 0.35rem;"
-							title={ T(ctx, "Clear messages in this session", "پاکسازی پیام‌های این سشن") }
-							hx-delete={ "/chat/clear?session_id=" + url.QueryEscape(sessionID) }
-							hx-target="#chat-messages"
-							hx-swap="innerHTML"
-							hx-confirm={ T(ctx, "Are you sure you want to clear all messages in this session?", "آیا از پاکسازی تمام پیام‌های این سشن اطمینان دارید؟") }
-						>
-							@Icon("broom", "svg-icon-sm")
-							<span>{ T(ctx, "Clear History", "پاکسازی پیام‌ها") }</span>
-						</button>
 
-					</div>
 				</div>
 
 				<div class="chat-messages" id="chat-messages">
@@ -294,6 +310,11 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 
 						<div id="chat-selected-files" class="chat-selected-files" hidden></div>
 						<div id="chat-upload-error" class="chat-upload-error" role="alert" hidden></div>
+						<div id="chat-recording-status" class="chat-recording-status" hidden>
+							<span class="chat-recording-dot" aria-hidden="true"></span>
+							<span id="chat-recording-label" role="status"></span>
+							<bdi id="chat-recording-time" aria-hidden="true">00:00</bdi>
+						</div>
 						<form
 							id="chat-form"
 							class="claude-input-card"
@@ -321,7 +342,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 								title={ T(ctx, "Record voice", "ضبط ویس") }
 								aria-label={ T(ctx, "Record voice", "ضبط ویس") } aria-pressed="false" hidden>
 								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-									<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6"/>
+									<path id="chat-record-icon" d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6"/>
 								</svg>
 							</button>
 							<textarea
@@ -533,8 +554,14 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 			const recordButton = document.getElementById('chat-record-voice');
 			const chatIsRTL = document.documentElement.dir === 'rtl';
 			let chatFiles = [];
-			let recorder = null;
+			const recordingStatus = document.getElementById('chat-recording-status');
+			const recordIcon = document.getElementById('chat-record-icon');
+			const microphoneIconPath = recordIcon.getAttribute('d');
+			const recordingLabel = document.getElementById('chat-recording-label');
+			const recordingTime = document.getElementById('chat-recording-time');
+			let activeRecording = null;
 			let openingMicrophone = false;
+			let submittingRecording = false;
 
 			function showUploadError(message) {
 				uploadError.textContent = message;
@@ -567,11 +594,12 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 					selected.reduce((size, file) => size + file.size, 0) > uploadMiB * 1024 * 1024) {
 					showUploadError(chatIsRTL ? ('حداکثر ۴ فایل غیرخالی با مجموع حجم ' + uploadMiB + ' مگابایت بفرستید.') :
 						('Attach up to four non-empty files totaling ' + uploadMiB + ' MiB.'));
-					return;
+					return false;
 				}
 				chatFiles = selected;
 				showUploadError('');
 				renderChatFiles();
+				return true;
 			}
 
 			chatFileInput.addEventListener('change', () => {
@@ -605,13 +633,46 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 			});
 
 			recordButton.hidden = !(navigator.mediaDevices && window.MediaRecorder);
+			function showRecordingState(state) {
+				const labels = chatIsRTL
+					? {idle: 'ضبط ویس', opening: 'در انتظار میکروفون…', recording: 'در حال ضبط ویس', finishing: 'آماده‌سازی ویس…', stop: 'پایان ضبط'}
+					: {idle: 'Record voice', opening: 'Waiting for microphone…', recording: 'Recording voice', finishing: 'Preparing voice…', stop: 'Stop recording'};
+				recordButton.dataset.state = state;
+				const canStop = state === 'recording' || state === 'finishing';
+				recordButton.setAttribute('aria-pressed', String(canStop));
+				recordIcon.setAttribute('d', canStop ? 'M7 7h10v10H7z' : microphoneIconPath);
+				recordIcon.setAttribute('fill', canStop ? 'currentColor' : 'none');
+				recordButton.title = state === 'recording' ? labels.stop : labels[state];
+				recordButton.setAttribute('aria-label', recordButton.title);
+				recordButton.disabled = state === 'opening' || state === 'finishing';
+				recordingStatus.hidden = state === 'idle';
+				recordingStatus.dataset.state = state;
+				recordingLabel.textContent = state === 'idle' ? '' : labels[state];
+				recordingTime.hidden = state !== 'recording';
+			}
+
+			function finishChatRecording() {
+				const turn = activeRecording;
+				if (turn && turn.recorder.state !== 'inactive') {
+					showRecordingState('finishing');
+					turn.recorder.stop();
+				}
+				return turn?.done;
+			}
+
 			async function toggleChatRecording() {
-				if (recorder) {
-					if (recorder.state === 'recording') recorder.stop();
+				if (activeRecording) {
+					finishChatRecording();
 					return;
 				}
-				if (openingMicrophone) return;
+				if (openingMicrophone || submittingRecording) return;
+				if (chatFiles.length >= 4) {
+					showUploadError(chatIsRTL ? 'برای ضبط ویس، یکی از پیوست‌ها را بردارید.' : 'Remove an attachment before recording.');
+					return;
+				}
 				openingMicrophone = true;
+				showUploadError('');
+				showRecordingState('opening');
 				let stream;
 				try {
 					stream = await navigator.mediaDevices.getUserMedia({audio: true});
@@ -621,47 +682,66 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 					}
 					const mimeType = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus']
 						.find(type => MediaRecorder.isTypeSupported(type));
-					recorder = mimeType ? new MediaRecorder(stream, {mimeType}) : new MediaRecorder(stream);
-					const activeRecorder = recorder;
+					const recorder = mimeType ? new MediaRecorder(stream, {mimeType}) : new MediaRecorder(stream);
 					const chunks = [];
-					const stopLabel = chatIsRTL ? 'پایان ضبط' : 'Stop recording';
-					recordButton.setAttribute('aria-pressed', 'true');
-					recordButton.setAttribute('aria-label', stopLabel);
-					recordButton.title = stopLabel;
-					const timer = setTimeout(() => {
-						if (activeRecorder.state === 'recording') activeRecorder.stop();
-					}, 120000);
-					activeRecorder.ondataavailable = event => {
+					let resolveRecording;
+					const turn = {recorder, done: new Promise(resolve => { resolveRecording = resolve; })};
+					const startedAt = Date.now();
+					const tick = () => {
+						const seconds = Math.floor((Date.now() - startedAt) / 1000);
+						recordingTime.textContent = [Math.floor(seconds / 60), seconds % 60]
+							.map(number => String(number).padStart(2, '0')).join(':');
+					};
+					const cleanup = failed => {
+						if (activeRecording !== turn) return;
+						activeRecording = null;
+						clearTimeout(limit);
+						clearInterval(clock);
+						stream.getTracks().forEach(track => track.stop());
+						showRecordingState('idle');
+						if (signal.aborted) {
+							resolveRecording(false);
+						} else if (failed || !chunks.length) {
+							showUploadError(chatIsRTL ? 'ویس ضبط نشد. دوباره امتحان کنید.' : 'No voice was recorded. Try again.');
+							resolveRecording(false);
+						} else {
+							const type = recorder.mimeType;
+							const ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';
+							resolveRecording(addChatFiles([new File(chunks, 'voice.' + ext, {type})]));
+						}
+					};
+					recorder.ondataavailable = event => {
 						if (event.data.size > 0) chunks.push(event.data);
 					};
-					activeRecorder.onstop = () => {
-						clearTimeout(timer);
-						stream.getTracks().forEach(track => track.stop());
-						recorder = null;
-						const label = chatIsRTL ? 'ضبط ویس' : 'Record voice';
-						recordButton.setAttribute('aria-pressed', 'false');
-						recordButton.setAttribute('aria-label', label);
-						recordButton.title = label;
-						if (signal.aborted || !chunks.length) return;
-						const type = activeRecorder.mimeType;
-						const ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';
-						addChatFiles([new File(chunks, 'voice.' + ext, {type})]);
-					};
-					activeRecorder.start();
+					recorder.onstop = () => cleanup(false);
+					recorder.onerror = () => cleanup(true);
+					recorder.start();
+					activeRecording = turn;
+					const clock = setInterval(tick, 250);
+					const limit = setTimeout(finishChatRecording, 120000);
+					tick();
+					showRecordingState('recording');
 				} catch (err) {
 					if (stream) stream.getTracks().forEach(track => track.stop());
-					recorder = null;
-					recordButton.setAttribute('aria-pressed', 'false');
+					showRecordingState('idle');
 					showUploadError(chatIsRTL ? 'دسترسی به میکروفون برقرار نشد.' : 'Could not access the microphone.');
 				} finally {
 					openingMicrophone = false;
 				}
 			}
 
-			function handleChatSubmit(e) {
+			async function handleChatSubmit(e) {
 				if (e) e.preventDefault();
+				if (openingMicrophone || submittingRecording) return;
+				if (activeRecording) {
+					submittingRecording = true;
+					const ready = await finishChatRecording();
+					submittingRecording = false;
+					if (!ready || signal.aborted) return;
+				}
 				const input = document.getElementById('message-input');
-				const val = input && input.value.trim();
+				const draft = input && input.value.trim();
+				const val = draft && /[^\s\p{Cf}\p{Cc}]/u.test(draft) ? draft : '';
 				if (!val && !chatFiles.length) return;
 				const files = chatFiles;
 				chatFiles = [];
@@ -854,6 +934,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 
 			const sessionList = document.getElementById('chat-session-list');
 			const telegramFilter = document.getElementById('chat-telegram-filter');
+			const telegramEmpty = document.getElementById('chat-no-telegram');
 			const sessionRows = () => Array.from(sessionList.querySelectorAll('[data-session-row]'));
 			let sidebarRevision = sessionList.dataset.revision;
 			const pinnedSessions = new Set();
@@ -869,11 +950,16 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 				const showTelegram = localStorage.getItem('lili.hide-telegram') !== 'true';
 				telegramFilter.setAttribute('aria-pressed', String(showTelegram));
 				const rows = sessionRows();
+				telegramFilter.querySelector('[data-telegram-label]').textContent = showTelegram ? telegramFilter.dataset.visible : telegramFilter.dataset.hidden;
+				telegramEmpty.hidden = !showTelegram || rows.some(row => row.dataset.telegram === 'true');
 				// Use the server's most recent ordering within each group.
 				rows.sort((a, b) => Number(pinnedSessions.has(b.dataset.sessionRow)) - Number(pinnedSessions.has(a.dataset.sessionRow)) || Number(a.dataset.order) - Number(b.dataset.order));
 				for (const row of rows) {
 					const pinned = pinnedSessions.has(row.dataset.sessionRow);
-					row.querySelector('[data-pin-session]').setAttribute('aria-pressed', String(pinned));
+					const pin = row.querySelector('[data-pin-session]');
+					pin.setAttribute('aria-pressed', String(pinned));
+					pin.querySelector('span').textContent = pinned ? pin.dataset.unpinLabel : pin.dataset.pinLabel;
+					row.querySelector('[data-pinned-marker]').hidden = !pinned;
 					row.hidden = !showTelegram && row.dataset.telegram === 'true' && row.dataset.active !== 'true';
 				}
 				const focused = document.activeElement;
@@ -907,7 +993,11 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 				const focusedIndex = focused ? Array.from(focused.querySelectorAll('a, button')).indexOf(document.activeElement) : -1;
 				const focusID = focused?.dataset.sessionRow;
 				const scrollPosition = sessionList.scrollTop;
-				if (typeof html === 'string') sessionList.innerHTML = html;
+				if (typeof html === 'string') {
+					sessionList.innerHTML = html;
+					sessionList.appendChild(telegramEmpty);
+					window.htmx?.process(sessionList);
+				}
 				const rows = sessionRows();
 				rows.forEach((row, index) => { row.dataset.order = index; });
 				applySessionPreferences();
@@ -918,10 +1008,28 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 				}
 			}
 
+			sessionList.addEventListener('toggle', function(evt) {
+				const menu = evt.target;
+				if (!menu.matches('[data-session-menu]') || evt.newState !== 'open') return;
+				const button = menu.closest('[data-session-row]').querySelector('[data-session-menu-button]');
+				const edge = button.getBoundingClientRect();
+				const width = menu.offsetWidth;
+				const x = chatIsRTL ? edge.left : edge.right - width;
+				const y = edge.bottom + 5 + menu.offsetHeight > innerHeight ? edge.top - menu.offsetHeight - 5 : edge.bottom + 5;
+				menu.style.left = Math.max(8, Math.min(innerWidth - width - 8, x)) + 'px';
+				menu.style.top = Math.max(8, y) + 'px';
+			}, true);
+			sessionList.addEventListener('scroll', () => sessionList.querySelector('[data-session-menu]:popover-open')?.hidePopover());
+			sessionList.addEventListener('htmx:afterRequest', event => {
+				if (event.detail.successful && event.detail.elt.matches('[data-clear-session]')) syncNewMessages();
+			});
 			sessionList.addEventListener('click', function(evt) {
 				const pin = evt.target.closest('[data-pin-session]');
 				if (!pin) return;
-				const id = pin.closest('[data-session-row]').dataset.sessionRow;
+				const row = pin.closest('[data-session-row]');
+				const id = row.dataset.sessionRow;
+				pin.closest('[data-session-menu]').hidePopover();
+				row.querySelector('[data-session-menu-button]').focus({preventScroll: true});
 				if (pinnedSessions.has(id)) pinnedSessions.delete(id);
 				else pinnedSessions.add(id);
 				localStorage.setItem('lili.pinned-sessions', JSON.stringify([...pinnedSessions]));
@@ -1001,7 +1109,8 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 							else transcript.scrollTop = previousOffset;
 						}
 						if (!isStreamingActive) serverRunning = data.running;
-						if (typeof data.sidebar_html === 'string' && requestedSidebarRevision === sidebarRevision) {
+						if (typeof data.sidebar_html === 'string' && requestedSidebarRevision === sidebarRevision &&
+							!document.querySelector('#panel-dialog[open], [data-session-menu]:popover-open')) {
 							refreshSessionRows(data.sidebar_html);
 							sidebarRevision = data.sidebar_revision;
 							const currentTitle = sessionList.querySelector('[aria-current="page"] .chat-session-title');
@@ -1052,7 +1161,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 				chatRevision++;
 				clearInterval(syncTimer);
 				lifetime.abort();
-				if (recorder?.state === 'recording') recorder.stop();
+				finishChatRecording();
 				delete window.LiliChat;
 			}, { once: true });
 			syncNewMessages();
@@ -1133,6 +1242,49 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 			const chatSidebar = document.getElementById('chat-sessions-sidebar');
 			const chatSidebarToggle = document.getElementById('chat-sidebar-toggle');
 			const compactChat = window.matchMedia('(max-width: 680px)');
+			const resizeHandle = document.getElementById('chat-sidebar-resize');
+			const minSidebar = 230;
+			const maxSidebar = () => Math.max(minSidebar, Math.min(500, Math.floor(innerWidth * .55)));
+			let sidebarWidth = Number(localStorage.getItem('lili.chat-sidebar-width')) || 278;
+			function resizeChatSidebar(width, save = false) {
+				const clamped = Math.min(maxSidebar(), Math.max(minSidebar, Math.round(width)));
+				chatSidebar.style.setProperty('--chat-sidebar-width', clamped + 'px');
+				resizeHandle.setAttribute('aria-valuemin', minSidebar);
+				resizeHandle.setAttribute('aria-valuemax', maxSidebar());
+				resizeHandle.setAttribute('aria-valuenow', clamped);
+				if (save) {
+					sidebarWidth = clamped;
+					localStorage.setItem('lili.chat-sidebar-width', String(clamped));
+				}
+			}
+			resizeChatSidebar(sidebarWidth);
+			window.addEventListener('resize', () => resizeChatSidebar(sidebarWidth), {signal});
+			let sidebarDrag;
+			resizeHandle.addEventListener('pointerdown', event => {
+				if (event.button !== 0 || compactChat.matches) return;
+				event.preventDefault();
+				resizeHandle.setPointerCapture(event.pointerId);
+				sidebarDrag = {x: event.clientX, width: chatSidebar.getBoundingClientRect().width};
+				chatSidebar.classList.add('resizing');
+			});
+			resizeHandle.addEventListener('pointermove', event => {
+				if (sidebarDrag) resizeChatSidebar(sidebarDrag.width + (event.clientX - sidebarDrag.x) * (chatIsRTL ? -1 : 1));
+			});
+			resizeHandle.addEventListener('lostpointercapture', () => {
+				if (!sidebarDrag) return;
+				sidebarDrag = null;
+				resizeChatSidebar(Number(resizeHandle.getAttribute('aria-valuenow')), true);
+				chatSidebar.classList.remove('resizing');
+			});
+			resizeHandle.addEventListener('keydown', event => {
+				const width = Number(resizeHandle.getAttribute('aria-valuenow'));
+				const increment = chatIsRTL ? -16 : 16;
+				const value = {ArrowLeft: width - increment, ArrowRight: width + increment, Home: minSidebar, End: maxSidebar()}[event.key];
+				if (value === undefined) return;
+				event.preventDefault();
+				resizeChatSidebar(value, true);
+			});
+
 			function setChatSidebarOpen(open) {
 				chatSidebar.classList.toggle('collapsed', !open);
 				chatSidebarToggle.setAttribute('aria-expanded', String(open));

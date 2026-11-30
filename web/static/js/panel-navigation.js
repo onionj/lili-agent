@@ -31,6 +31,7 @@
       if (push && destination !== displayedURL) history.pushState(null, '', destination);
       else if (destination !== location.href) history.replaceState(null, '', destination);
       displayedURL = destination;
+      document.querySelector('#panel-dialog[open]')?.close('cancel');
       document.body.dispatchEvent(new Event('lili:before-panel-swap'));
       document.title = page.title;
       document.documentElement.lang = page.documentElement.lang;
@@ -56,12 +57,17 @@
     navigate(link.href, true);
   });
 
-  document.addEventListener('submit', (event) => {
+  document.addEventListener('submit', async (event) => {
     const form = event.target;
     if (event.defaultPrevented || !form.matches('form[data-panel-form]') || !window.htmx?.swap) return;
     event.preventDefault();
     if (form.dataset.submitting) return;
     form.dataset.submitting = 'true';
+    if (form.dataset.confirm && !(await window.LiliDialog.confirm(form.dataset.confirm))) {
+      delete form.dataset.submitting;
+      return;
+    }
+    if (!form.isConnected) return;
     const data = new URLSearchParams(new FormData(form, event.submitter));
     navigate(form.action, true, data).finally(() => { delete form.dataset.submitting; });
   });

@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"mime"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -160,7 +161,7 @@ func (h *WebHandler) RegisterRoutes(r *gin.Engine) {
 		mainGroup.GET("/heartbeat", h.HeartbeatWidget)
 
 		// Backup & Safety
-		backupRoutes := mainGroup.Group("/backup", h.requireBackupAdmin)
+		backupRoutes := mainGroup.Group("/backup", h.requirePanelAdmin)
 		backupRoutes.GET("", h.BackupPage)
 		backupRoutes.GET("/download", h.BackupDownload)
 		backupRoutes.POST("/preview", h.BackupPreview)
@@ -171,6 +172,8 @@ func (h *WebHandler) RegisterRoutes(r *gin.Engine) {
 		mainGroup.GET("/settings", h.SettingsPage)
 		mainGroup.POST("/settings/save", h.SettingsSave)
 		mainGroup.GET("/settings/models", h.SettingsModels)
+		mainGroup.GET("/settings/transcription/models", h.requirePanelAdmin, h.settingsTranscriptionModels)
+		mainGroup.POST("/settings/transcription/test", h.requirePanelAdmin, h.settingsTranscriptionTest)
 	}
 }
 
@@ -196,15 +199,26 @@ func (h *WebHandler) ChatPage(c *gin.Context) {
 
 func (h *WebHandler) ChatNewSession(c *gin.Context) {
 	newID := "chat-" + uuid.NewString()
+	if err := h.agent.GetSessionStore().CreateSession(c.Request.Context(), newID, templates.GetLang(c.Request.Context())); err != nil {
+		c.Status(http.StatusInternalServerError)
+		return
+	}
 	c.Redirect(http.StatusSeeOther, "/chat?session_id="+newID)
 }
 
 func (h *WebHandler) ChatDeleteSession(c *gin.Context) {
 	sessionID := c.PostForm("session_id")
 	if sessionID != "" && sessionID != "web-default" && !strings.HasPrefix(sessionID, "tg:") {
-		_ = h.agent.DeleteSession(c.Request.Context(), sessionID)
+		if err := h.agent.DeleteSession(c.Request.Context(), sessionID); err != nil {
+			c.String(http.StatusInternalServerError, templates.T(c.Request.Context(), "Could not delete the conversation.", "حذف گفتگو انجام نشد."))
+			return
+		}
 	}
-	c.Redirect(http.StatusSeeOther, "/chat?session_id=web-default")
+	from := c.DefaultPostForm("from_session", "web-default")
+	if from == sessionID {
+		from = "web-default"
+	}
+	c.Redirect(http.StatusSeeOther, "/chat?session_id="+url.QueryEscape(from))
 }
 
 func (h *WebHandler) ChatSessionRename(c *gin.Context) {
@@ -386,7 +400,7 @@ func (h *WebHandler) ChatSend(c *gin.Context) {
 		sessionID = "web-default"
 	}
 	message := strings.TrimSpace(submission.message)
-	if message == "" && len(received) == 0 {
+	if !agent.HasMessageText(message) && len(received) == 0 {
 		c.Status(http.StatusBadRequest)
 		return
 	}
@@ -432,9 +446,9 @@ func (h *WebHandler) ChatSend(c *gin.Context) {
 	}
 
 	// Web turns survive disconnect and a new submission interrupts an active turn.
-	turnCtx := agent.WithInterruptingTurn(context.Background())
+	turnCtx := agent.WithInterruptingTurn(agent.WithSessionLanguage(context.Background(), templates.GetLang(c.Request.Context())))
 	if len(received) > 0 {
-		turnCtx = attachments.WithTurn(turnCtx, attachments.TurnInput{Files: received, Workspace: h.attachmentWorkspace(), Transcriber: h.transcriber()})
+		turnCtx = attachments.WithTurn(turnCtx, attachments.TurnInput{Files: received, Workspace: h.attachmentWorkspace(), Transcriber: h.transcriptionSettings().Transcriber()})
 	}
 	value, _ := c.Get("web_roles")
 	roles, _ := value.([]string)
@@ -656,7 +670,7 @@ func (h *WebHandler) handleWebSlashCommand(ctx context.Context, sessionID, messa
 		return llm.RoleAssistant, statusMsg
 
 	case "/prompt":
-		inspection, err := h.agent.InspectSessionPrompt(ctx, sessionID, "")
+		inspection, err := h.agent.InspectSessionPrompt(agent.WithSessionLanguage(ctx, templates.GetLang(ctx)), sessionID, "")
 		if err != nil {
 			return llm.RoleAssistant, "❌ " + err.Error()
 		}
@@ -750,17 +764,33 @@ func (h *WebHandler) LangMiddleware() gin.HandlerFunc {
 
 func (h *WebHandler) ChatClear(c *gin.Context) {
 	sessionID := c.DefaultQuery("session_id", "web-default")
-	_ = h.agent.ClearSession(c.Request.Context(), sessionID)
-	msg := templates.T(c.Request.Context(), "🧹 Conversation history successfully cleared.", "🧹 تاریخچه گفتگو با موفقیت پاک شد.")
+	if err := h.agent.ClearSession(c.Request.Context(), sessionID); err != nil {
+		c.String(http.StatusInternalServerError, templates.T(c.Request.Context(), "Could not clear the conversation.", "پاک‌کردن پیام‌های گفتگو انجام نشد."))
+		return
+	}
+	msg := templates.T(c.Request.Context(), "Conversation messages cleared.", "پیام‌های گفتگو پاک شدند.")
 	c.String(http.StatusOK, fmt.Sprintf(`<div class="bubble-assistant" style="text-align: center; margin: 2rem auto; max-width: 400px;">%s</div><div id="new-messages"></div>`, msg))
 }
 
 func (h *WebHandler) PromptPage(c *gin.Context) {
-	sessionID := c.DefaultQuery("session_id", "web-default")
-	sessions, _ := h.agent.GetSessionStore().ListSessions(c.Request.Context())
+	store := h.agent.GetSessionStore()
+	sessionID := strings.TrimSpace(c.Query("session_id"))
+	if sessionID == "" {
+		sessionID, _ = store.LatestCreatedSession(c.Request.Context())
+		if sessionID == "" {
+			sessionID = "web-default"
+		}
+	}
+	sessions, _ := store.ListSessions(c.Request.Context())
 
 	pm := h.agent.GetPromptManager()
-	inspection, _ := h.agent.InspectSessionPrompt(c.Request.Context(), sessionID, "")
+	ctx := c.Request.Context()
+	inspection, err := h.agent.InspectSessionPrompt(agent.WithSessionLanguage(ctx, templates.GetLang(ctx)), sessionID, "")
+	if err != nil {
+		h.logger.Error("failed to inspect session prompt", map[string]any{"error": err})
+		c.String(http.StatusInternalServerError, templates.T(ctx, "Could not inspect the prompt.", "نمایش پرامپت انجام نشد."))
+		return
+	}
 
 	var sections []types.PromptSectionItem
 	for _, s := range inspection.Sections {
@@ -770,13 +800,6 @@ func (h *WebHandler) PromptPage(c *gin.Context) {
 			EstimatedTokens: s.TokenCount,
 			IsCacheable:     s.IsCacheable,
 		})
-	}
-
-	rec := templates.T(c.Request.Context(), "Static prefix is well-cached across requests.", "نسبت کش‌پذیری عالی است. پیش‌وند ثابت در تمام درخواست‌ها حفظ می‌شود.")
-	tier := "Warm / Cacheable"
-	if inspection.CacheRatioPercentage < 50.0 {
-		rec = templates.T(c.Request.Context(), "Dynamic prompt portion is high. Keep SOUL.md rules concise to maximize caching.", "بخش متغیر پرامپت زیاد است. برای افزایش درصد کش، قوانین SOUL.md را فشرده نگه دارید.")
-		tier = "Cold / High Dynamic Proportion"
 	}
 
 	res := types.PromptInspectResponse{
@@ -791,8 +814,6 @@ func (h *WebHandler) PromptPage(c *gin.Context) {
 			DynamicSuffixTokens: inspection.DynamicTokens,
 			EstimatedTotal:      inspection.TotalEstimatedTokens,
 			CacheablePercentage: inspection.CacheRatioPercentage,
-			CacheTier:           tier,
-			Recommendation:      rec,
 		},
 	}
 
@@ -832,7 +853,7 @@ func (h *WebHandler) PromptSave(c *gin.Context) {
 func (h *WebHandler) PromptPreview(c *gin.Context) {
 	sessionID := c.DefaultPostForm("session_id", "web-default")
 	message := c.PostForm("message")
-	inspection, err := h.agent.InspectSessionPrompt(c.Request.Context(), sessionID, message)
+	inspection, err := h.agent.InspectSessionPrompt(agent.WithSessionLanguage(c.Request.Context(), templates.GetLang(c.Request.Context())), sessionID, message)
 	if err != nil {
 		c.String(http.StatusInternalServerError, templates.T(c.Request.Context(), "Error previewing prompt", "خطا در پیش‌نمایش پرامپت"))
 		return
@@ -859,9 +880,6 @@ func (h *WebHandler) PromptPreview(c *gin.Context) {
 		})
 	}
 
-	tier := "Warm / Cacheable"
-	rec := templates.T(c.Request.Context(), "Static prefix will be preserved for requests in this session.", "پیش‌وند ثابت در تمام درخواست‌های این سشن حفظ خواهد شد.")
-
 	resp := types.PromptPreviewResponse{
 		Messages: messages,
 		Sections: sections,
@@ -870,8 +888,6 @@ func (h *WebHandler) PromptPreview(c *gin.Context) {
 			DynamicSuffixTokens: inspection.DynamicTokens,
 			EstimatedTotal:      inspection.TotalEstimatedTokens,
 			CacheablePercentage: inspection.CacheRatioPercentage,
-			CacheTier:           tier,
-			Recommendation:      rec,
 		},
 		TotalEstimatedTokens: inspection.TotalEstimatedTokens,
 	}
@@ -1119,7 +1135,7 @@ func (h *WebHandler) HeartbeatWidget(c *gin.Context) {
 	renderTempl(c, http.StatusOK, templates.HeartbeatWidget(status))
 }
 
-func (h *WebHandler) requireBackupAdmin(c *gin.Context) {
+func (h *WebHandler) requirePanelAdmin(c *gin.Context) {
 	if h.authService != nil {
 		value, _ := c.Get("web_roles")
 		roles, _ := value.([]string)

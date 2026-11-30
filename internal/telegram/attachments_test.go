@@ -81,21 +81,17 @@ func TestTelegramIncomingVoiceReachesConversationWithOriginal(t *testing.T) {
 	bot.handleMessage(msg(84))
 	bot.handleMessage(msg(42))
 	select {
-	case request := <-model.followup:
-		require.Contains(t, request.Messages[len(request.Messages)-1].Content, "Speech-to-text unavailable")
-	case <-time.After(3 * time.Second):
-		t.Fatal("voice message did not reach the model")
-	}
-	select {
 	case <-replied:
 	case <-time.After(3 * time.Second):
 		t.Fatal("voice reply was not delivered")
 	}
+	require.Empty(t, model.followup, "an untranscribed voice alone must not call the chat model")
 	require.Equal(t, "42", <-fetched)
 	require.Empty(t, fetched)
 	history, err := sessions.GetHistory(context.Background(), session, 20)
 	require.NoError(t, err)
-	require.NotEmpty(t, history)
+	require.Len(t, history, 2)
+	require.Contains(t, history[1].Content, "no transcript was available")
 	require.Len(t, history[0].Attachments, 1)
 	saved, err := os.ReadFile(filepath.Join(bot.workspaceDir, history[0].Attachments[0].Path))
 	require.NoError(t, err)

@@ -5,18 +5,75 @@ import (
 	"github.com/onionj/lili-agent/internal/settings"
 )
 
+templ ModelChoices(models []string, label string) {
+	if len(models) > 0 {
+		<section class="model-choice-group" data-model-group>
+			if label != "" {
+				<p>{ label }</p>
+			}
+			for _, model := range models {
+				<button type="button" value={ model } class="model-choice" data-model-choice><bdi>{ model }</bdi></button>
+			}
+		</section>
+	}
+}
+
 templ ModelCatalog(models []string, failed bool) {
-	<datalist id="router-model-options">
-		for _, model := range models {
-			<option value={ model }></option>
-		}
-	</datalist>
 	if failed {
 		<small>{ T(ctx, "Could not load models. You can enter a model ID.", "فهرست مدل‌ها بارگذاری نشد. می‌توانید شناسهٔ مدل را وارد کنید.") }</small>
 	} else if len(models) > 0 {
-		<small>{ fmt.Sprintf(T(ctx, "%d models available as suggestions.", "%d مدل در پیشنهادها در دسترس است."), len(models)) }</small>
+		@ModelChoices(models, "")
 	} else {
 		<small>{ T(ctx, "Enter a model ID.", "شناسهٔ مدل را وارد کنید.") }</small>
+	}
+}
+
+templ TranscriptionCatalog(suggested, other []string, failed bool) {
+	if failed {
+		<small>{ T(ctx, "Could not load suggestions. Enter a model ID to test it.", "پیشنهادها بارگیری نشدند. شناسهٔ مدل را برای تست وارد کنید.") }</small>
+	} else if len(suggested) + len(other) == 0 {
+		<small>{ T(ctx, "The provider listed no models. You can test a model ID manually.", "ارائه‌دهنده مدلی فهرست نکرد. می‌توانید شناسهٔ مدل را دستی تست کنید.") }</small>
+	} else {
+		@ModelChoices(suggested, T(ctx, "Voice candidates", "مدل‌های پیشنهادی برای صوت"))
+		@ModelChoices(other, T(ctx, "Other models · voice unverified", "سایر مدل‌ها · پشتیبانی صوت تست نشده"))
+	}
+}
+
+templ ModelPicker(fieldID, endpoint, catalogID string, autoLoad bool) {
+	<details class="model-picker" data-model-picker={ fieldID }>
+		<summary>{ T(ctx, "Choose model", "انتخاب مدل") }</summary>
+		<div class="model-picker-panel">
+			<div class="model-picker-toolbar">
+				<input type="search" class="form-input" data-model-search aria-label={ T(ctx, "Search models", "جست‌وجوی مدل‌ها") } placeholder={ T(ctx, "Search models", "جست‌وجوی مدل‌ها") } dir="auto"/>
+				<button type="button" class="btn btn-secondary"
+					hx-get={ endpoint } hx-target={ "#" + catalogID } hx-disabled-elt="this" hx-indicator={ "#" + catalogID + "-loading" }
+					if autoLoad {
+						hx-trigger="load, click"
+					}
+				>
+					@Icon("refresh", "svg-icon-sm")
+					<span>{ T(ctx, "Refresh", "به‌روزرسانی") }</span>
+				</button>
+			</div>
+			<small id={ catalogID + "-loading" } class="htmx-indicator" role="status">{ T(ctx, "Loading models…", "در حال دریافت مدل‌ها…") }</small>
+			<div id={ catalogID } class="model-picker-results" data-model-results aria-live="polite"></div>
+			<small data-model-empty hidden>{ T(ctx, "No matching models.", "مدل منطبقی پیدا نشد.") }</small>
+		</div>
+	</details>
+}
+
+templ TranscriptionTestResult(code, detail string) {
+	switch code {
+		case "save":
+			<span>{ T(ctx, "Save the new connection before running its test.", "قبل از تست، اتصال جدید را ذخیره کنید.") }</span>
+		case "connection":
+			<span>{ T(ctx, "Choose an API connection first.", "اول اتصال API را مشخص کنید.") }</span>
+		case "model":
+			<span>{ T(ctx, "Enter or select a transcription model.", "یک مدل تبدیل گفتار به متن وارد یا انتخاب کنید.") }</span>
+		case "success":
+			<span class="stt-test-success"><bdi>{ detail }</bdi> { T(ctx, "transcribed the test recording. Save to use it for new voice messages.", "نمونهٔ صوتی را درست رونویسی کرد. برای استفاده در ویس‌های بعدی، تنظیمات را ذخیره کنید.") }</span>
+		default:
+			<span class="stt-test-failure">{ T(ctx, "The test recording could not be transcribed.", "نمونهٔ صوتی رونویسی نشد.") } <bdi>{ detail }</bdi></span>
 	}
 }
 
@@ -62,7 +119,7 @@ templ SettingsPage(st settings.Settings, successMsg string) {
 
 					<div class="form-group">
 						<label class="form-label">{ T(ctx, "Router Base URL (9router or OpenAI Compatible):", "آدرس پایه API روتر (Base URL):") }</label>
-						<input type="text" name="router_base_url" class="form-input" value={ st.RouterBaseURL } required placeholder="https://api.9router.com/v1"/>
+						<input id="router-base-url" type="text" name="router_base_url" class="form-input" value={ st.RouterBaseURL } required placeholder="https://api.9router.com/v1"/>
 						<span style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-top: 0.25rem;">
 							{ T(ctx, "e.g. https://api.9router.com/v1 or http://127.0.0.1:20128/v1", "مثال: https://api.9router.com/v1 یا لوکال http://127.0.0.1:20128/v1") }
 						</span>
@@ -77,25 +134,11 @@ templ SettingsPage(st settings.Settings, successMsg string) {
 					</div>
 
 					<div class="form-group">
-						<div style="display: flex; align-items: center; justify-content: space-between; gap: .5rem;">
-							<label for="router-model" class="form-label">{ T(ctx, "Active model", "مدل فعال") }</label>
-							<button
-								type="button"
-								class="btn btn-secondary"
-								hx-get="/settings/models"
-								hx-target="#model-catalog"
-								if st.RouterBaseURL != "" && st.RouterAPIKey != "" {
-									hx-trigger="load, click"
-								}
-								hx-indicator="#model-catalog-loading"
-							>
-								@Icon("refresh", "svg-icon-sm")
-								<span>{ T(ctx, "Refresh models", "به‌روزرسانی مدل‌ها") }</span>
-							</button>
+						<label for="router-model" class="form-label">{ T(ctx, "Active model", "مدل فعال") }</label>
+						<div class="model-picker-field">
+							<input id="router-model" type="text" name="router_model" class="form-input" value={ st.RouterModel } dir="ltr" required/>
+							@ModelPicker("router-model", "/settings/models", "model-catalog", st.RouterBaseURL != "" && st.RouterAPIKey != "")
 						</div>
-						<input id="router-model" type="text" name="router_model" list="router-model-options" class="form-input" value={ st.RouterModel } dir="ltr" required/>
-						<small id="model-catalog-loading" class="htmx-indicator" role="status">{ T(ctx, "Loading models…", "در حال دریافت مدل‌ها…") }</small>
-						<div id="model-catalog" aria-live="polite"></div>
 					</div>
 
 					<div class="form-group">
@@ -107,8 +150,20 @@ templ SettingsPage(st settings.Settings, successMsg string) {
 					</div>
 					<div class="form-group">
 						<label for="stt-model" class="form-label">{ T(ctx, "Transcription model", "مدل تبدیل گفتار به متن") }</label>
-						<input id="stt-model" type="text" name="stt_model" class="form-input" value={ st.STTModel } dir="ltr" spellcheck="false"/>
+						<div class="model-picker-field">
+							<input id="stt-model" type="text" name="stt_model" class="form-input" value={ st.STTModel } dir="ltr" spellcheck="false"/>
+							@ModelPicker("stt-model", "/settings/transcription/models", "stt-model-catalog", st.RouterBaseURL != "" || st.STTBaseURL != "")
+						</div>
 						<small>{ T(ctx, "Leave blank to use gpt-transcribe with the official OpenAI API. For another provider, enter its transcription model ID.", "برای API رسمی اوپن‌ای‌آی این فیلد را خالی بگذارید تا از gpt-transcribe استفاده شود. برای بقیهٔ ارائه‌دهنده‌ها، شناسهٔ مدل تبدیل گفتار به متن را وارد کنید.") }</small>
+						<div class="stt-model-actions">
+							<button type="button" class="btn btn-secondary"
+								hx-post="/settings/transcription/test" hx-include="#router-base-url, #stt-base-url, #stt-model"
+								hx-target="#stt-test-result" hx-disabled-elt="this" hx-indicator="#stt-test-loading">
+								{ T(ctx, "Test model", "تست مدل") }
+							</button>
+						</div>
+						<small id="stt-test-loading" class="htmx-indicator" role="status">{ T(ctx, "Transcribing a built-in sample…", "در حال رونویسی نمونهٔ آزمایشی…") }</small>
+						<div id="stt-test-result" role="status"></div>
 					</div>
 					<details open?={ st.STTBaseURL != "" }>
 						<summary>{ T(ctx, "Use a separate transcription connection", "اتصال جداگانه برای تبدیل ویس") }</summary>
@@ -271,6 +326,73 @@ templ SettingsPage(st settings.Settings, successMsg string) {
           }
           form.addEventListener('input', update);
           form.addEventListener('change', update);
+
+          form.querySelectorAll('[data-model-picker]').forEach(picker => {
+            const field = document.getElementById(picker.dataset.modelPicker);
+            const search = picker.querySelector('[data-model-search]');
+            const results = picker.querySelector('[data-model-results]');
+            const empty = picker.querySelector('[data-model-empty]');
+
+            function filter() {
+              const query = search.value.trim().toLowerCase();
+              const options = [...results.querySelectorAll('[data-model-choice]')];
+              options.forEach(option => {
+                option.hidden = !option.value.toLowerCase().includes(query);
+                if (option.value === field.value) option.setAttribute('aria-current', 'true');
+                else option.removeAttribute('aria-current');
+              });
+              results.querySelectorAll('[data-model-group]').forEach(group => {
+                group.hidden = !group.querySelector('[data-model-choice]:not([hidden])');
+              });
+              empty.hidden = !options.length || options.some(option => !option.hidden);
+            }
+
+            function choose(option) {
+              if (!option) return;
+              field.value = option.value;
+              field.dispatchEvent(new Event('input', {bubbles: true}));
+              picker.open = false;
+              field.focus();
+            }
+
+            picker.addEventListener('toggle', () => {
+              if (!picker.open) {
+                search.value = '';
+                return;
+              }
+              form.querySelectorAll('[data-model-picker][open]').forEach(other => {
+                if (other !== picker) other.open = false;
+              });
+              filter();
+            });
+            picker.querySelector('summary').addEventListener('click', () => {
+              if (!picker.open) requestAnimationFrame(() => { if (picker.open) search.focus(); });
+            });
+            field.addEventListener('click', () => { picker.open = true; });
+            field.addEventListener('keydown', event => {
+              if (event.key === 'ArrowDown') {
+                event.preventDefault();
+                picker.open = true;
+                search.focus();
+              } else if (event.key === 'Escape') picker.open = false;
+            });
+            search.addEventListener('input', filter);
+            results.addEventListener('htmx:afterSwap', filter);
+            results.addEventListener('click', event => choose(event.target.closest('[data-model-choice]')));
+            picker.addEventListener('keydown', event => {
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                picker.open = false;
+                field.focus();
+              } else if (event.target === search && (event.key === 'Enter' || event.key === 'ArrowDown')) {
+                event.preventDefault();
+                const first = results.querySelector('[data-model-choice]:not([hidden])');
+                if (event.key === 'Enter') choose(first);
+                else first?.focus();
+              }
+            });
+          });
+
         })();
         </script>
 

@@ -1,23 +1,10 @@
 package templates
 
 import (
-	"context"
 	"fmt"
-	"time"
 
 	"github.com/onionj/lili-agent/internal/agent"
-	"github.com/onionj/lili-agent/pkg/jalali"
 )
-
-func formatLogTime(ctx context.Context, t time.Time) string {
-	if t.IsZero() {
-		return "-"
-	}
-	if GetLang(ctx) == "fa" {
-		return jalali.Format(t, true) + jalali.ToPersianDigits(t.Format(":05"))
-	}
-	return t.Local().Format("15:04:05 - 2006/01/02")
-}
 
 func formatDuration(ms int64) string {
 	if ms < 1000 {
@@ -34,6 +21,10 @@ func formatDuration(ms int64) string {
 
 templ TokensPage(summary agent.TokenStatsSummary, logs []agent.TokenLogEntry) {
 	@Layout(T(ctx, "Token & Leak Analytics", "تحلیل مصرف توکن و پایش Memory Leak"), "tokens") {
+		<div class="prompt-inspector-toolbar">
+			<p>{ T(ctx, "Usage reported by model providers. Each turn includes its model iterations.", "مصرف گزارش‌شده توسط ارائه‌دهندگان مدل. هر نوبت گفتگو مجموع درخواست‌های مدل در همان نوبت است.") }</p>
+			<a class="btn btn-secondary" data-panel-link href={ panelURL(ctx, "/prompt", "") }>{ T(ctx, "Prompt and cache estimate", "تخمین پرامپت و کش") }</a>
+		</div>
 		<!-- Token Leak Alert Banner -->
 		if summary.HasTokenLeakRisk {
 			<div style="background: var(--danger-bg); border: 1px solid var(--danger); border-radius: var(--radius); padding: 1rem 1.25rem; margin-bottom: 1.5rem; display: flex; align-items: center; gap: 0.75rem;">
@@ -54,7 +45,7 @@ templ TokensPage(summary agent.TokenStatsSummary, logs []agent.TokenLogEntry) {
 				</div>
 			</div>
 			<div class="card" style="padding: 1rem;">
-				<span style="font-size: 0.8rem; color: var(--text-muted);">{ T(ctx, "Cached Tokens (Saved)", "توکن‌های کش‌شده (تخفیف)") }</span>
+				<span style="font-size: 0.8rem; color: var(--text-muted);">{ T(ctx, "Provider-reported cached tokens", "توکن‌های کش‌شدهٔ گزارش‌شده") }</span>
 				<div style="font-size: 1.6rem; font-weight: 700; color: #6ee7b7; margin-top: 0.25rem;">
 					{ fmt.Sprintf("%d", summary.TotalCachedTokens) }
 				</div>
@@ -100,7 +91,7 @@ templ TokensPage(summary agent.TokenStatsSummary, logs []agent.TokenLogEntry) {
 							<th>{ T(ctx, "Session / Model", "سشن / مدل") }</th>
 							<th>{ T(ctx, "User Query", "درخواست کاربر") }</th>
 							<th>{ T(ctx, "Prompt (In)", "پرامپت (ورودی)") }</th>
-							<th>{ T(ctx, "Cached (Saved)", "کش‌شده (تخفیف)") }</th>
+							<th>{ T(ctx, "Reported cache hits", "کش گزارش‌شده") }</th>
 							<th>{ T(ctx, "Completion (Out)", "پاسخ (خروجی)") }</th>
 							<th>{ T(ctx, "Total", "مجموع") }</th>
 							<th>{ T(ctx, "Latency", "زمان پاسخ") }</th>
@@ -118,7 +109,7 @@ templ TokensPage(summary agent.TokenStatsSummary, logs []agent.TokenLogEntry) {
 						for _, log := range logs {
 							<tr>
 								<td dir="ltr" style="font-family: monospace; font-size: 0.75rem; white-space: nowrap; color: var(--text-muted);">
-									{ formatLogTime(ctx, log.CreatedAt) }
+									@LocalTime(log.CreatedAt, "", true)
 								</td>
 								<td>
 									<div style="font-weight: 600; font-size: 0.8rem;">{ log.SessionID }</div>

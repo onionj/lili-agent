@@ -95,6 +95,7 @@ func TestChatReceivesOriginalAttachmentsAndSendsVisionOnlyForCurrentTurn(t *test
 	first := <-model.requests
 	current := first.Messages[len(first.Messages)-1]
 	require.Contains(t, current.Content, "متن ویس آزمایشی")
+	require.Contains(t, current.Content, "[Current voice transcribed successfully]")
 	require.Contains(t, current.Content, "plain text fixture")
 	require.Len(t, current.ImageURLs, 1)
 	wire, err := json.Marshal(current)
@@ -175,6 +176,14 @@ func TestChatVoiceUsesSettingsAndNeverForwardsKeyToAnotherConnection(t *testing.
 	requests := make(chan transcriptionRequest, 2)
 	recognize := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		requests <- transcriptionRequest{req.URL.Path, req.Header.Get("Authorization"), req.FormValue("model")}
+		switch req.FormValue("model") {
+		case "silent-model":
+			_, _ = io.WriteString(w, `{"text":" "}`)
+			return
+		case "unavailable-model":
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
 		_, _ = io.WriteString(w, `{"text":"متن ویس"}`)
 	})
 	chatProvider := httptest.NewServer(recognize)
@@ -219,6 +228,10 @@ func TestChatVoiceUsesSettingsAndNeverForwardsKeyToAnotherConnection(t *testing.
 		out := httptest.NewRecorder()
 		router.ServeHTTP(out, req)
 		require.Equal(t, http.StatusOK, out.Code, out.Body.String())
+		return out.Body.String()
+	}
+	currentModelMessage := func() string {
+		t.Helper()
 		select {
 		case result := <-model.requests:
 			return result.Messages[len(result.Messages)-1].Content
@@ -238,15 +251,37 @@ func TestChatVoiceUsesSettingsAndNeverForwardsKeyToAnotherConnection(t *testing.
 	}
 	require.Equal(t, http.StatusBadRequest, save("", "", "true").Code)
 	require.False(t, store.Get().STTEnabled)
+	require.NoError(t, ag.GetSessionStore().AddMessage(t.Context(), "voice-settings", llm.Message{
+		Role: llm.RoleUser, Content: "Previous voice attachment",
+	}))
+	require.NoError(t, ag.GetSessionStore().AddMessage(t.Context(), "voice-settings", llm.Message{
+		Role: llm.RoleAssistant, Content: "Transcription failed with HTTP 503. Please type the message.",
+	}))
 	require.Equal(t, http.StatusOK, save("", "speech-model", "true").Code)
-	require.Contains(t, send(), "متن ویس")
+	send()
+	current := currentModelMessage()
+	require.Contains(t, current, "متن ویس")
+	require.Contains(t, current, "[Current voice transcribed successfully]")
+	require.NotContains(t, current, "503")
 	verifyWire(transcriptionRequest{"/v1/audio/transcriptions", "Bearer chat-key", "speech-model"})
+	modelHistory, err := ag.GetSessionStore().GetModelHistory(t.Context(), "voice-settings", 20)
+	require.NoError(t, err)
+	require.Contains(t, modelHistory[2].Content, "[Current voice transcribed successfully]")
 
 	require.Equal(t, http.StatusOK, save(voiceProvider.URL+"/isolated/v1", "other-model", "true").Code)
-	require.Contains(t, send(), "متن ویس")
+	send()
+	require.Contains(t, currentModelMessage(), "متن ویس")
 	verifyWire(transcriptionRequest{"/isolated/v1/audio/transcriptions", "", "other-model"})
 
+	for _, sttModel := range []string{"silent-model", "unavailable-model"} {
+		require.Equal(t, http.StatusOK, save("", sttModel, "true").Code)
+		require.Contains(t, send(), "no transcript was available")
+		require.Empty(t, model.requests)
+		verifyWire(transcriptionRequest{"/v1/audio/transcriptions", "Bearer chat-key", sttModel})
+	}
+
 	require.Equal(t, http.StatusOK, save("", "", "false").Code)
-	require.Contains(t, send(), "Speech-to-text unavailable")
+	require.Contains(t, send(), "no transcript was available")
+	require.Empty(t, model.requests)
 	require.Empty(t, requests)
 }

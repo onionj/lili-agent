@@ -1,24 +1,11 @@
 package templates
 
 import (
-	"context"
 	"fmt"
 	"net/url"
-	"time"
 
 	"github.com/onionj/lili-agent/internal/scheduler"
-	"github.com/onionj/lili-agent/pkg/jalali"
 )
-
-func formatTime(ctx context.Context, t *time.Time) string {
-	if t == nil || t.IsZero() {
-		return "—"
-	}
-	if GetLang(ctx) == "fa" {
-		return jalali.Format(*t, true)
-	}
-	return t.Local().Format("2006-01-02 15:04")
-}
 
 templ SchedulesPage(jobs []scheduler.Job) {
 	@Layout(T(ctx, "Schedules & Automation", "زمان‌بندی"), "schedules") {
@@ -125,7 +112,7 @@ templ ScheduleRow(job scheduler.Job) {
 				<span>{ T(ctx, "One-time task", "تسک یک‌باره") }</span>
 			}
 			if job.Status == "active" && job.NextRunAt != nil {
-				<time datetime={ job.NextRunAt.Format(time.RFC3339) } dir="ltr" class="schedule-meta schedule-time">{ formatTime(ctx, job.NextRunAt) }</time>
+				@LocalTime(*job.NextRunAt, "schedule-meta schedule-time", false)
 			}
 			if job.SupportsContext() && job.Status != "completed" {
 				<details class="schedule-context">
@@ -156,7 +143,7 @@ templ ScheduleRow(job scheduler.Job) {
 					<p dir="auto">{ job.LastResult }</p>
 				</details>
 				if job.LastRunAt != nil {
-					<time datetime={ job.LastRunAt.Format(time.RFC3339) } dir="ltr" class="schedule-meta schedule-time">{ formatTime(ctx, job.LastRunAt) }</time>
+					@LocalTime(*job.LastRunAt, "schedule-meta schedule-time", false)
 				}
 			} else {
 				<span class="schedule-no-result">{ T(ctx, "No result yet", "هنوز نتیجه‌ای ندارد") }</span>

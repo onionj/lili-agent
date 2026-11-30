@@ -33,6 +33,15 @@ func panelURLForSession(path, sessionID, lang string) templ.SafeURL {
 	return templ.SafeURL((&url.URL{Path: path, RawQuery: query.Encode()}).String())
 }
 
+func promptSessionURL(ctx context.Context, sessionID string) templ.SafeURL {
+	chatID, _ := ctx.Value(PanelChatSessionKey).(string)
+	query := url.Values{"session_id": {sessionID}}
+	if chatID != "" {
+		query.Set(PanelChatSessionParam, chatID)
+	}
+	return templ.SafeURL("/prompt?" + query.Encode())
+}
+
 func panelChatURL(ctx context.Context) templ.SafeURL {
 	sessionID, _ := ctx.Value(PanelChatSessionKey).(string)
 	if sessionID == "" || sessionID == "web-default" {

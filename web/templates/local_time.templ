@@ -1,0 +1,13 @@
+package templates
+
+import "time"
+
+templ LocalTime(value time.Time, className string, seconds bool) {
+	if value.IsZero() {
+		<span class={ className }>—</span>
+	} else {
+		<time class={ className } datetime={ value.UTC().Format(time.RFC3339) } dir="ltr" data-local-time data-seconds?={ seconds }>
+			{ value.UTC().Format("2006-01-02 15:04 UTC") }
+		</time>
+	}
+}
