@@ -209,7 +209,9 @@ func (a *Agent) runBackgroundReview(ctx context.Context, sessionID string, turn 
 	run := ReviewRun{Trace: &ReviewTrace{UserExcerpt: reviewExcerpt(turn.user, 320)}}
 	var runID int64
 	if a.sessionStore != nil {
-		err := a.sessionStore.db.QueryRowContext(ctx, "INSERT INTO agent_review_runs(session_id,created_at,scope) VALUES(?,?,?) RETURNING id", sessionID, start.UTC(), mode).Scan(&runID)
+		auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		err := a.sessionStore.db.QueryRowContext(auditCtx, "INSERT INTO agent_review_runs(session_id,created_at,scope) VALUES(?,?,?) RETURNING id", sessionID, start.UTC(), mode).Scan(&runID)
+		cancel()
 		if err != nil {
 			a.logger.Warn("could not record background review start", map[string]any{"session_id": sessionID})
 		}

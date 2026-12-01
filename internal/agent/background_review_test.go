@@ -399,3 +399,14 @@ func TestReviewInstructionsMatchTrigger(t *testing.T) {
 		}
 	}
 }
+
+func TestReviewInterruptedAtStartIsRecorded(t *testing.T) {
+	ag, db := setupTestAgent(t, nil)
+	defer db.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	ag.runBackgroundReview(ctx, "interrupted-at-start", &reviewCandidate{user: "test"}, memoryReview, nil)
+	var outcome string
+	require.NoError(t, db.QueryRow("SELECT outcome FROM agent_review_runs WHERE session_id='interrupted-at-start'").Scan(&outcome))
+	require.Equal(t, "interrupted", outcome)
+}
