@@ -511,7 +511,7 @@ func TestMemoryPanelPinAndLengthErrors(t *testing.T) {
 	require.NotContains(t, request(http.MethodPut, path+"/pin?pinned=false", "").Body.String(), "Unpin")
 }
 
-func TestPromptDefaultsToNewestCreatedConversation(t *testing.T) {
+func TestPromptDefaultsToMostRecentlyActiveConversation(t *testing.T) {
 	ag, router, cleanup := setupTestAgent(t)
 	defer cleanup()
 	handlers.NewWebHandler(ag, nil, nil, nil, nil, logger.NewDefault()).RegisterRoutes(router)
@@ -527,14 +527,14 @@ func TestPromptDefaultsToNewestCreatedConversation(t *testing.T) {
 	page := httptest.NewRecorder()
 	router.ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/prompt", nil))
 	require.Equal(t, http.StatusOK, page.Code)
-	require.Contains(t, page.Body.String(), `name="session_id" value="`+selected+`"`)
+	require.Contains(t, page.Body.String(), `name="session_id" value="older"`)
 	require.Contains(t, page.Body.String(), "Estimated reusable share")
 	require.NotContains(t, page.Body.String(), "Warm / Cacheable")
 
 	page = httptest.NewRecorder()
-	router.ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/prompt?session_id=older", nil))
+	router.ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/prompt?session_id="+selected, nil))
 	require.Equal(t, http.StatusOK, page.Code)
-	require.Contains(t, page.Body.String(), `name="session_id" value="older"`)
+	require.Contains(t, page.Body.String(), `name="session_id" value="`+selected+`"`)
 }
 
 func TestWebChatRejectsInvisibleOnlyMessage(t *testing.T) {

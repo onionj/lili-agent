@@ -505,6 +505,94 @@ func TestLiveRouter(t *testing.T) {
 		require.Contains(t, string(updated), "Always keep the photo credit.")
 		require.NotContains(t, string(updated), "Put the headline in a separate message.")
 	})
+	// Exercise the actual post-delivery fork without telling the chat model to learn.
+	for _, scenario := range []struct {
+		name        string
+		memoryEvery int
+		lesson      string
+	}{
+		{"skill_only", 0, ""},
+		{"combined", 1, " I completed my packing certification yesterday; the instructor recommended three practice shifts before my assessment."},
+	} {
+		t.Run("learning_"+scenario.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(agent.WithBackgroundReview(t.Context()), 2*time.Minute)
+			defer cancel()
+			name := "parcel-" + strings.ReplaceAll(scenario.name, "_", "-")
+			dir := filepath.Join(env.WorkspaceDir, "skills", name)
+			require.NoError(t, os.MkdirAll(dir, 0700))
+			file := filepath.Join(dir, "SKILL.md")
+			guide := "---\nname: " + name + "\ndescription: Format " + name + " parcel labels.\n---\nPut the route on the last line.\nAlways include the parcel ID.\n"
+			require.NoError(t, os.WriteFile(file, []byte(guide), 0600))
+			s.agent.EnableBackgroundReviewCadence(scenario.memoryEvery, 1, nil)
+			defer s.agent.StopBackgroundReview()
+			require.NoError(t, s.agent.GetSessionStore().SetSessionTitle(ctx, name, "Parcel label exercise"))
+			reply, err := s.agent.Process(ctx, name, "Please consult the "+name+" guide and draft a label for parcel K88, route X29. Our packing team verified the permanent format correction this morning: the route goes on the first line."+scenario.lesson)
+			require.NoError(t, err)
+			beforeReview, err := os.ReadFile(file)
+			require.NoError(t, err)
+			foregroundSkill := string(beforeReview) != guide
+			factsBefore, err := s.agent.GetMemoryManager().ListItems(ctx, 100)
+			require.NoError(t, err)
+			foregroundMemory := false
+			for _, fact := range factsBefore {
+				if fact.SourceSession == name {
+					foregroundMemory = true
+				}
+			}
+			s.agent.CompleteBackgroundReview(ctx, reply)
+			wantMem := scenario.memoryEvery > 0 && !foregroundMemory
+			wantSkill := !foregroundSkill
+			t.Logf("foreground writes: skill=%v memory=%v", foregroundSkill, foregroundMemory)
+			if wantMem || wantSkill {
+				var run agent.ReviewRun
+				require.Eventually(t, func() bool {
+					monitor, err := s.agent.ReviewMonitor(ctx, name)
+					if err != nil || len(monitor.Runs) != 1 || monitor.Runs[0].Outcome == "unfinished" {
+						return false
+					}
+					run = monitor.Runs[0]
+					return true
+				}, 50*time.Second, 250*time.Millisecond)
+				t.Logf("background scope: memory=%v skill=%v outcome=%s", run.Memory, run.Skill, run.Outcome)
+				require.Equal(t, wantMem, run.Memory)
+				require.Equal(t, wantSkill, run.Skill)
+				require.NotEmpty(t, run.Changes)
+			}
+			if scenario.memoryEvery > 0 {
+				facts, err := s.agent.GetMemoryManager().ListItems(ctx, 100)
+				require.NoError(t, err)
+				var evidence []string
+				for _, fact := range facts {
+					if fact.SourceSession == name {
+						evidence = append(evidence, strings.ToLower(fact.Content))
+					}
+				}
+				require.Contains(t, strings.Join(evidence, " "), "certif")
+			}
+			content, err := os.ReadFile(file)
+			require.NoError(t, err)
+			require.Contains(t, strings.ToLower(string(content)), "first")
+			require.Contains(t, string(content), "Always include the parcel ID.")
+			require.NotContains(t, string(content), "last line")
+			next, err := s.agent.Process(t.Context(), name+"-fresh", "Make a "+name+" label for parcel P49 on route B61. Return only the label.")
+			require.NoError(t, err)
+			require.Contains(t, next.Content, "P49")
+			lines := strings.Split(strings.TrimSpace(next.Content), "\n")
+			if strings.HasPrefix(lines[0], "```") {
+				lines = lines[1:]
+			}
+			require.NotEmpty(t, lines)
+			require.Contains(t, lines[0], "B61")
+			require.Condition(t, func() bool {
+				for _, c := range next.ToolCalls {
+					if c.Name == "file_ops" && strings.Contains(c.Arguments, name+"/SKILL.md") {
+						return true
+					}
+				}
+				return false
+			}, "new session should discover the guide")
+		})
+	}
 	t.Run("background_review_cache", func(t *testing.T) {
 		const session = "live-background-cache"
 		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)

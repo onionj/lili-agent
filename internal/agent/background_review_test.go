@@ -12,6 +12,7 @@ import (
 	"github.com/onionj/lili-agent/internal/scheduler"
 	"github.com/onionj/lili-agent/internal/tools"
 	"github.com/onionj/lili-agent/pkg/llm"
+	"github.com/onionj/lili-agent/prompts"
 	"github.com/stretchr/testify/require"
 )
 
@@ -22,8 +23,9 @@ type reviewTestModel struct {
 }
 
 func (m reviewTestModel) Chat(ctx context.Context, req llm.ChatRequest) (*llm.ChatResponse, error) {
+	prefix := strings.TrimSpace(prompts.BackgroundReview)
 	for _, msg := range req.Messages {
-		if strings.HasPrefix(msg.Content, backgroundReviewPrompt) {
+		if strings.HasPrefix(msg.Content, prefix) {
 			return m.review(ctx, req)
 		}
 	}
@@ -81,6 +83,10 @@ func TestBackgroundReviewLearnsAfterDeliveryAndKeepsModelHistoryClean(t *testing
 	case <-time.After(3 * time.Second):
 		t.Fatal("review notification did not arrive")
 	}
+	require.Eventually(t, func() bool {
+		m, err := ag.ReviewMonitor(ctx, chat)
+		return err == nil && len(m.Runs) == 1 && m.Runs[0].Outcome == "partially_applied" && m.Runs[0].Calls == 1 && len(m.Runs[0].Changes) > 0
+	}, time.Second, time.Millisecond)
 	req := <-requests
 	<-foreground
 	mainRequest := <-foreground
@@ -137,6 +143,10 @@ func TestBackgroundReviewDropsPlanWhenNewMessageArrives(t *testing.T) {
 	facts, err := ag.memoryManager.ListItems(ctx, 10)
 	require.NoError(t, err)
 	require.Empty(t, facts)
+	monitor, err := ag.ReviewMonitor(ctx, chat)
+	require.NoError(t, err)
+	require.Len(t, monitor.Runs, 1)
+	require.Equal(t, "interrupted", monitor.Runs[0].Outcome)
 }
 
 func TestBackgroundReviewPatchesSkillAfterToolIterations(t *testing.T) {
@@ -296,5 +306,96 @@ func TestBackgroundReviewUsesDigestInsteadOfReplayingSensitivePrefix(t *testing.
 		require.Len(t, req.Messages, 2)
 		require.NotEqual(t, msg, req.Messages[0])
 		require.Contains(t, req.Messages[1].Content, "Use a compact, safe digest.")
+	}
+}
+
+func TestReviewMonitorRecordsEmptyRejectedAndFailedRuns(t *testing.T) {
+	for _, tc := range []struct{ name, reply, want string }{
+		{"temporary", "{}", "no_change"},
+		{"unsupported proposal", `{"facts":[{"action":"add","text":"Invented fact","evidence":"never said this"}]}`, "no_edits_applied"},
+		{"malformed response", "invalid", "review_failed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ag, db := setupTestAgent(t, nil)
+			defer db.Close()
+			db.SetMaxOpenConns(1)
+			ctx := WithBackgroundReview(t.Context())
+			ag.llmClient = reviewTestModel{review: func(context.Context, llm.ChatRequest) (*llm.ChatResponse, error) {
+				result := testReviewResponse(tc.reply)
+				result.Usage = llm.Usage{PromptTokens: 19, CompletionTokens: 2, TotalTokens: 21}
+				return result, nil
+			}}
+			ag.EnableBackgroundReviewCadence(1, 10, nil)
+			defer ag.StopBackgroundReview()
+			resp, err := ag.Process(ctx, "monitor", "Only for this reply, answer briefly.")
+			require.NoError(t, err)
+			ag.CompleteBackgroundReview(ctx, resp)
+			require.Eventually(t, func() bool {
+				m, err := ag.ReviewMonitor(ctx, "monitor")
+				if err != nil || m.Running || len(m.Runs) != 1 {
+					return false
+				}
+				r := m.Runs[0]
+				if r.Trace == nil || r.Trace.UserExcerpt != "Only for this reply, answer briefly." {
+					return false
+				}
+				if tc.want == "no_change" && r.Trace.Proposal != "{}" {
+					return false
+				}
+				if tc.want == "review_failed" && r.Trace.Proposal != "" {
+					return false
+				}
+				return r.Outcome == tc.want && r.Memory && !r.Skill && r.Calls == 1 && r.Tokens == 21 && len(r.Changes) == 0 && m.MemoryRemaining == 1
+			}, 3*time.Second, 5*time.Millisecond)
+			other, err := ag.ReviewMonitor(ctx, "other")
+			require.NoError(t, err)
+			require.Empty(t, other.Runs)
+			require.NoError(t, ag.sessionStore.ClearSession(ctx, "monitor"))
+			cleared, err := ag.ReviewMonitor(ctx, "monitor")
+			require.NoError(t, err)
+			require.Empty(t, cleared.Runs)
+		})
+	}
+}
+
+func TestReviewHistoryPagesIncludeOlderRuns(t *testing.T) {
+	ag, db := setupTestAgent(t, nil)
+	defer db.Close()
+	for i := 1; i <= 101; i++ {
+		_, err := db.Exec("INSERT INTO agent_review_runs(session_id,created_at,scope,calls) VALUES('paged',?,1,?)", time.Now().UTC(), i)
+		require.NoError(t, err)
+	}
+	for _, tc := range []struct{ requested, page, first, count int }{{0, 1, 101, 5}, {2, 2, 96, 5}, {999, 21, 1, 1}} {
+		m, err := ag.ReviewMonitorPage(t.Context(), "paged", tc.requested)
+		require.NoError(t, err)
+		require.Equal(t, 101, m.Total)
+		require.Equal(t, 21, m.Pages)
+		require.Equal(t, tc.page, m.Page)
+		require.Len(t, m.Runs, tc.count)
+		require.Equal(t, tc.first, m.Runs[0].Calls)
+		require.Nil(t, m.Runs[0].Trace)
+	}
+}
+
+func TestReviewInstructionsMatchTrigger(t *testing.T) {
+	for _, mode := range []reviewMode{memoryReview, skillReview, memoryReview | skillReview} {
+		for _, warm := range []bool{false, true} {
+			turn := reviewCandidate{}
+			if warm {
+				turn.request.Messages = []llm.Message{{Role: llm.RoleUser, Content: "Hello"}}
+				turn.final = llm.Message{Role: llm.RoleAssistant, Content: "Hi"}
+			}
+			req, reused, err := reviewRequest(&turn, mode, reviewInput{})
+			require.NoError(t, err)
+			require.Equal(t, warm, reused)
+			instruction := req.Messages[0].Content
+			if warm {
+				require.Equal(t, turn.request.Messages[0], req.Messages[0])
+				instruction = req.Messages[len(req.Messages)-1].Content
+			}
+			require.Equal(t, 1, strings.Count(instruction, strings.TrimSpace(prompts.BackgroundReview)))
+			require.Equal(t, mode&memoryReview != 0, strings.Contains(instruction, strings.TrimSpace(prompts.BackgroundMemory)))
+			require.Equal(t, mode&skillReview != 0, strings.Contains(instruction, strings.TrimSpace(prompts.BackgroundSkills)))
+		}
 	}
 }

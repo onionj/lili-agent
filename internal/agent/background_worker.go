@@ -177,12 +177,25 @@ func (a *Agent) CompleteBackgroundReview(ctx context.Context, resp *AgentRespons
 	}
 	session.delivered = candidate.turn
 	mode := r.recordDeliveredTurn(session, candidate)
-	if mode == 0 || session.cancel != nil || r.running >= maxReviewWorkers {
+	fields := map[string]any{
+		"session_id": resp.SessionID, "memory_turns": session.memoryTurns, "memory_every": r.memoryEvery,
+		"skill_rounds": session.skillIterations, "skill_every": r.skillEvery,
+		"foreground_memory_write": candidate.memoryWritten, "foreground_skill_write": candidate.skillWritten,
+	}
+	if mode == 0 {
+		a.logger.Debug("background review cadence", fields)
+		return
+	}
+	fields["memory_due"] = mode&memoryReview != 0
+	fields["skill_due"] = mode&skillReview != 0
+	if session.cancel != nil || r.running >= maxReviewWorkers {
+		a.logger.Debug("background review deferred while workers busy", fields)
 		return
 	}
 	reviewCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 45*time.Second)
 	session.cancel = cancel
 	r.running++
+	a.logger.Info("background review started", fields)
 	r.workers.Add(1)
 	go func() {
 		defer r.workers.Done()

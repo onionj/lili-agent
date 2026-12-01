@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"crypto/subtle"
+
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -38,7 +38,7 @@ import (
 	"github.com/onionj/lili-agent/internal/settings"
 	"github.com/onionj/lili-agent/internal/tools"
 	"github.com/onionj/lili-agent/internal/types"
-	"github.com/onionj/lili-agent/pkg/jwtutil"
+
 	"github.com/onionj/lili-agent/pkg/llm"
 	"github.com/onionj/lili-agent/pkg/logger"
 	"github.com/onionj/lili-agent/web"
@@ -776,7 +776,7 @@ func (h *WebHandler) PromptPage(c *gin.Context) {
 	store := h.agent.GetSessionStore()
 	sessionID := strings.TrimSpace(c.Query("session_id"))
 	if sessionID == "" {
-		sessionID, _ = store.LatestCreatedSession(c.Request.Context())
+		sessionID, _ = store.LatestActiveSession(c.Request.Context())
 		if sessionID == "" {
 			sessionID = "web-default"
 		}
@@ -836,7 +836,9 @@ func (h *WebHandler) PromptPage(c *gin.Context) {
 		TotalEstimatedTokens: previewInspection.TotalEstimatedTokens,
 	}
 
-	renderTempl(c, http.StatusOK, templates.PromptPage(res, sessionID, sessions, previewResp))
+	reviewPage, _ := strconv.Atoi(c.Query("review_page"))
+	monitor, monitorErr := h.agent.ReviewMonitorPage(ctx, sessionID, reviewPage)
+	renderTempl(c, http.StatusOK, templates.PromptPage(res, sessionID, sessions, previewResp, monitor, monitorErr != nil))
 }
 
 func (h *WebHandler) PromptSave(c *gin.Context) {
@@ -1411,27 +1413,7 @@ func (h *WebHandler) isAuthenticated(c *gin.Context) bool {
 	if h.authService == nil || h.cache == nil || h.env == nil {
 		return true
 	}
-	ctx := c.Request.Context()
-	jwtSecret := h.env.JWTSecret
-
-	if accessToken, err := c.Cookie(middleware.CookieName(c, middleware.AccessTokenCookie)); err == nil && accessToken != "" {
-		if claims, err := jwtutil.ValidateAccessToken(jwtSecret, accessToken); err == nil {
-			if session, err := h.cache.GetSession(ctx, claims.Subject); err == nil && session != nil && session.IsActive {
-				if subtle.ConstantTimeCompare([]byte(session.Token), []byte(accessToken)) == 1 {
-					return true
-				}
-			} else if h.userManager != nil && h.roleManager != nil {
-				// Cache missed (server restarted) - recover session from persistent user database
-				if user, err := h.userManager.GetByID(ctx, claims.Subject); err == nil && user != nil && user.IsActive {
-					if recovered, err := middleware.NewSession(user.Username, user.Roles, h.roleManager.GetPermissionsForRoles(user.Roles), claims.Subject, jwtSecret); err == nil {
-						_ = h.cache.SetSession(ctx, claims.Subject, recovered, jwtutil.RefreshTokenTTL)
-						return true
-					}
-				}
-			}
-		}
-	}
-	return false
+	return middleware.AuthenticateCookies(c, h.userManager, h.roleManager, h.cache, h.env.JWTSecret)
 }
 
 // WebAuthMiddleware protects web routes with cookie authentication
@@ -1448,54 +1430,9 @@ func (h *WebHandler) WebAuthMiddleware() gin.HandlerFunc {
 			return
 		}
 
-		ctx := c.Request.Context()
-		jwtSecret := h.env.JWTSecret
-
-		// 1. Try access token
-		if accessToken, err := c.Cookie(middleware.CookieName(c, middleware.AccessTokenCookie)); err == nil && accessToken != "" {
-			if claims, err := jwtutil.ValidateAccessToken(jwtSecret, accessToken); err == nil {
-				if session, err := h.cache.GetSession(ctx, claims.Subject); err == nil && session != nil && session.IsActive {
-					if subtle.ConstantTimeCompare([]byte(session.Token), []byte(accessToken)) == 1 {
-						c.Set("web_roles", session.Roles)
-						c.Next()
-						return
-					}
-				} else if h.userManager != nil && h.roleManager != nil {
-					// Cache missed (server restarted) - recover session from persistent user database
-					if user, err := h.userManager.GetByID(ctx, claims.Subject); err == nil && user != nil && user.IsActive {
-						if recovered, err := middleware.NewSession(user.Username, user.Roles, h.roleManager.GetPermissionsForRoles(user.Roles), claims.Subject, jwtSecret); err == nil {
-							_ = h.cache.SetSession(ctx, claims.Subject, recovered, jwtutil.RefreshTokenTTL)
-							middleware.SetTokenCookies(c, recovered.Token, recovered.RefreshToken)
-							c.Set("web_roles", recovered.Roles)
-							c.Next()
-							return
-						}
-					}
-				}
-			}
-		}
-
-		// 2. Try refresh token
-		if refreshToken, err := c.Cookie(middleware.CookieName(c, middleware.RefreshTokenCookie)); err == nil && refreshToken != "" {
-			if claims, err := jwtutil.ValidateRefreshToken(jwtSecret, refreshToken); err == nil {
-				userID := claims.Subject
-				session, sErr := h.cache.GetSession(ctx, userID)
-				if (sErr == nil && session != nil && session.IsActive && subtle.ConstantTimeCompare([]byte(session.RefreshToken), []byte(refreshToken)) == 1) || session == nil {
-					if h.userManager != nil && h.roleManager != nil {
-						user, err := h.userManager.GetByID(ctx, userID)
-						if err == nil && user != nil && user.IsActive {
-							newSession, err := middleware.NewSession(user.Username, user.Roles, h.roleManager.GetPermissionsForRoles(user.Roles), userID, jwtSecret)
-							if err == nil {
-								_ = h.cache.SetSession(ctx, userID, newSession, jwtutil.RefreshTokenTTL)
-								middleware.SetTokenCookies(c, newSession.Token, newSession.RefreshToken)
-								c.Set("web_roles", newSession.Roles)
-								c.Next()
-								return
-							}
-						}
-					}
-				}
-			}
+		if h.isAuthenticated(c) {
+			c.Next()
+			return
 		}
 
 		// Unauthorized: clear cookies and redirect to login
@@ -1615,7 +1552,6 @@ func (h *WebHandler) LogoutGet(c *gin.Context) {
 		for _, name := range []string{middleware.AccessTokenCookie, middleware.RefreshTokenCookie} {
 			if tok, err := c.Cookie(middleware.CookieName(c, name)); err == nil && tok != "" {
 				h.authService.Logout(c.Request.Context(), tok)
-				break
 			}
 		}
 	}

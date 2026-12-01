@@ -383,7 +383,7 @@ func (s *Server) setupRoutes() error {
 	// Register Web Panel (templ + htmx)
 	webHandler.RegisterRoutes(s.router)
 
-	authMiddleware := middleware.Auth(s.db.Users, s.db.Roles, s.cache, s.logger, s.env.JWTSecret)
+	authMiddleware := middleware.Auth(s.db.Users, s.db.Roles, s.cache, s.env.JWTSecret)
 
 	requirePermission := func(permission types.Permission) gin.HandlerFunc {
 		return middleware.RequirePermission(permission)

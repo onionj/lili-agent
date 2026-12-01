@@ -12,6 +12,7 @@ import (
 	"github.com/onionj/lili-agent/internal/scheduler"
 	"github.com/onionj/lili-agent/internal/tools"
 	"github.com/onionj/lili-agent/pkg/llm"
+	"github.com/onionj/lili-agent/prompts"
 	"github.com/stretchr/testify/require"
 )
 
@@ -21,7 +22,7 @@ type telegramReviewModel struct {
 
 func (telegramReviewModel) Chat(_ context.Context, req llm.ChatRequest) (*llm.ChatResponse, error) {
 	for _, msg := range req.Messages {
-		if strings.HasPrefix(msg.Content, "Review durable lessons within scope") {
+		if strings.HasPrefix(msg.Content, strings.TrimSpace(prompts.BackgroundReview)) {
 			return telegramModelResponse(`{"facts":[{"text":"User prefers UTC for all reports.","evidence":"use UTC for all my reports"}]}`), nil
 		}
 	}

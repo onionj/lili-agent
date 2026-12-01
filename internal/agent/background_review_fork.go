@@ -11,6 +11,7 @@ import (
 	"github.com/onionj/lili-agent/internal/scheduler"
 	"github.com/onionj/lili-agent/internal/tools"
 	"github.com/onionj/lili-agent/pkg/llm"
+	"github.com/onionj/lili-agent/prompts"
 )
 
 const (
@@ -31,15 +32,14 @@ func reviewRequest(turn *reviewCandidate, mode reviewMode, input reviewInput) (l
 	if req.MaxTokens == nil || *req.MaxTokens > reviewOutputLimit {
 		req.MaxTokens = new(reviewOutputLimit)
 	}
-	var scopes []string
+	sections := []string{strings.TrimSpace(prompts.BackgroundReview)}
 	if mode&memoryReview != 0 {
-		scopes = append(scopes, "memory facts")
+		sections = append(sections, strings.TrimSpace(prompts.BackgroundMemory))
 	}
 	if mode&skillReview != 0 {
-		scopes = append(scopes, "skills")
+		sections = append(sections, strings.TrimSpace(prompts.BackgroundSkills))
 	}
-	instructions := backgroundReviewPrompt + "\nReview scope: " + strings.Join(scopes, " and ") +
-		". Use read-only tools for evidence. Return all changes in JSON."
+	instructions := strings.Join(sections, "\n\n")
 	warm := len(req.Messages) != 0 && reviewSafePrefix(req.Messages) &&
 		reviewSafePrefix([]llm.Message{turn.final})
 	if warm {
@@ -86,7 +86,7 @@ func reviewRequestCost(req llm.ChatRequest) (int, error) {
 	return (len(data) + 2) / 3, err
 }
 
-func (a *Agent) reviewFork(ctx context.Context, turn *reviewCandidate, mode reviewMode, input *reviewInput, files *tools.FileOpsTool) (reviewPlan, error) {
+func (a *Agent) reviewFork(ctx context.Context, turn *reviewCandidate, mode reviewMode, input *reviewInput, files *tools.FileOpsTool, run *ReviewRun) (reviewPlan, error) {
 	req, _, err := reviewRequest(turn, mode, *input)
 	if err != nil {
 		return reviewPlan{}, err
@@ -102,6 +102,7 @@ func (a *Agent) reviewFork(ctx context.Context, turn *reviewCandidate, mode revi
 			break
 		}
 		start := time.Now()
+		run.Calls++
 		var resp *llm.ChatResponse
 		if turn.stream {
 			resp, err = client.ChatStream(ctx, req, nil)
@@ -114,6 +115,7 @@ func (a *Agent) reviewFork(ctx context.Context, turn *reviewCandidate, mode revi
 		if resp == nil || len(resp.Choices) == 0 {
 			break
 		}
+		run.Tokens += max(resp.Usage.TotalTokens, resp.Usage.PromptTokens+resp.Usage.CompletionTokens)
 		remaining -= max(cost, resp.Usage.PromptTokens)
 		if a.tokenTracker != nil {
 			_ = a.tokenTracker.RecordLog(ctx, scheduler.SessionFromContext(ctx), resp.Model, "[Self-improvement review]", resp.Usage, time.Since(start).Milliseconds(), step+1)
@@ -134,6 +136,21 @@ func (a *Agent) reviewFork(ctx context.Context, turn *reviewCandidate, mode revi
 				return reviewPlan{}, errors.New("review tool call has no ID")
 			}
 			result := a.reviewRead(ctx, mode, input, files, call.Function)
+			if run.Trace != nil {
+				var args struct{ Action string }
+				_ = json.Unmarshal([]byte(call.Function.Arguments), &args)
+				name := call.Function.Name
+				if name != "save_memory" && name != "file_ops" {
+					name = "unsupported tool"
+				}
+				if slices.Contains([]string{"list", "read", "search", "get"}, args.Action) {
+					name += " · " + args.Action
+				}
+				if _, failed := result.(map[string]string); failed {
+					name += " (error)"
+				}
+				run.Trace.Tools = append(run.Trace.Tools, name)
+			}
 			data, err := json.Marshal(result)
 			if err != nil {
 				return reviewPlan{}, err

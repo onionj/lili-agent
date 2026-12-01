@@ -493,6 +493,9 @@ func ApplyPending(ctx context.Context, env *envs.Env, log *logger.Logger) (recov
 	}
 	_, err = database.NewMigrationManager(candidate, log).RunMigrations(ctx, env)
 	if err == nil {
+		_, err = candidate.ExecContext(ctx, "DELETE FROM login_sessions")
+	}
+	if err == nil {
 		_, err = agent.NewSessionStore(candidate)
 	}
 	if err == nil {

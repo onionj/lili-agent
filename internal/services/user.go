@@ -172,13 +172,6 @@ func (s *UserService) UpdateUser(ctx context.Context, updaterInfo *types.AuthInf
 		return nil, types.ErrInternalError
 	}
 
-	// A changed password, role set or active flag ends the user's current session
-	if s.cacheManager != nil && (req.Password != nil || req.Roles != nil || req.IsActive != nil) {
-		if err := s.cacheManager.DeleteSession(ctx, user.ID); err != nil {
-			s.logger.Error("failed to end session after user update", map[string]any{"error": err})
-		}
-	}
-
 	return user, nil
 }
 

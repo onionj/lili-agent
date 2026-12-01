@@ -29,7 +29,7 @@ const RoleReviewNotice = "review_notice"
 const modelHistoryRole = `role NOT IN ('` + RoleCompactionNotice + `', '` + RoleReviewNotice + `')`
 
 func NewSessionStore(db *sql.DB) (*SessionStore, error) {
-	query := memoryindex.SnapshotSchema + migrations.SessionPromptContextSchema + `
+	query := migrations.ReviewRunsSchema + migrations.ReviewTraceSchema + memoryindex.SnapshotSchema + migrations.SessionPromptContextSchema + `
 	CREATE TABLE IF NOT EXISTS agent_chat_messages (
 		id TEXT PRIMARY KEY,
 		session_id TEXT NOT NULL,
@@ -208,6 +208,12 @@ func (s *SessionStore) clearSession(ctx context.Context, sessionID string, delet
 		}
 	}
 
+	if _, err := tx.ExecContext(ctx, "DELETE FROM agent_review_traces WHERE run_id IN (SELECT id FROM agent_review_runs WHERE session_id=?)", sessionID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM agent_review_runs WHERE session_id = ?", sessionID); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM agent_session_memory_snapshots WHERE session_id = ?", sessionID); err != nil {
 		return err
 	}
@@ -541,16 +547,16 @@ func (s *SessionStore) MarkTelegramSessionRead(ctx context.Context, sessionID st
 	return err
 }
 
-// LatestCreatedSession selects by creation time rather than recent activity.
-func (s *SessionStore) LatestCreatedSession(ctx context.Context) (string, error) {
+// LatestActiveSession includes both message activity and newly opened conversations.
+func (s *SessionStore) LatestActiveSession(ctx context.Context) (string, error) {
 	var id string
 	err := s.db.QueryRowContext(ctx, `
-		WITH created AS (
-			SELECT id, created_at FROM agent_sessions
+		WITH activity AS (
+			SELECT id, updated_at FROM agent_sessions
 			UNION ALL
-			SELECT session_id, MIN(created_at) FROM agent_chat_messages GROUP BY session_id
+			SELECT session_id, MAX(created_at) FROM agent_chat_messages GROUP BY session_id
 		)
-		SELECT id FROM created GROUP BY id ORDER BY MIN(created_at) DESC, id DESC LIMIT 1
+		SELECT id FROM activity GROUP BY id ORDER BY MAX(updated_at) DESC, id DESC LIMIT 1
 	`).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "web-default", nil

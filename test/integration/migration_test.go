@@ -23,7 +23,7 @@ func TestInitialMigration(t *testing.T) {
 	env := &envs.Env{}
 	applied, err := manager.RunMigrations(ctx, env)
 	require.NoError(t, err)
-	require.Equal(t, []string{"001", "002", "003"}, applied)
+	require.Equal(t, []string{"001", "002", "003", "004", "005", "006"}, applied)
 
 	admin, err := db.Roles.GetByName(ctx, "admin")
 	require.NoError(t, err)
@@ -37,6 +37,15 @@ func TestInitialMigration(t *testing.T) {
 		VALUES ('fixture', '["Pinned fixture"]', 123)`)
 	require.NoError(t, err)
 	rolledBack, err := manager.Rollback(ctx, env)
+	require.NoError(t, err)
+	require.Equal(t, "006", rolledBack)
+	rolledBack, err = manager.Rollback(ctx, env)
+	require.NoError(t, err)
+	require.Equal(t, "005", rolledBack)
+	rolledBack, err = manager.Rollback(ctx, env)
+	require.NoError(t, err)
+	require.Equal(t, "004", rolledBack)
+	rolledBack, err = manager.Rollback(ctx, env)
 	require.NoError(t, err)
 	require.Equal(t, "003", rolledBack)
 	rolledBack, err = manager.Rollback(ctx, env)
@@ -60,5 +69,5 @@ func TestInitialMigration(t *testing.T) {
 
 	applied, err = manager.RunMigrations(ctx, env)
 	require.NoError(t, err)
-	require.Equal(t, []string{"001", "002", "003"}, applied)
+	require.Equal(t, []string{"001", "002", "003", "004", "005", "006"}, applied)
 }

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/onionj/lili-agent/envs"
@@ -125,4 +126,73 @@ func readPanelBody(t *testing.T, resp *http.Response) string {
 	body, err := io.ReadAll(resp.Body)
 	require.NoError(t, err)
 	return string(body)
+}
+
+func TestIndependentPanelLogins(t *testing.T) {
+	ctx := t.Context()
+	data := t.TempDir()
+	cfg := &envs.Env{DataDir: data, WorkspaceDir: filepath.Join(data, "workspace"), InitialAdminUser: "test-user", InitialAdminPass: "local-test-password", JWTSecret: "local-only-test-signing-key", MaxLoginSessions: 2}
+	db, err := database.New(ctx, filepath.Join(data, "lili.db"))
+	require.NoError(t, err)
+	defer db.Close(ctx)
+	log := logger.NewDefault()
+	_, err = database.NewMigrationManager(db.SQL, log).RunMigrations(ctx, cfg)
+	require.NoError(t, err)
+	router := func() http.Handler {
+		cache := database.NewCacheManager()
+		t.Cleanup(func() { _ = cache.Close() })
+		s, err := New(cfg, db, cache, log, true)
+		require.NoError(t, err)
+		return s.GetRouter()
+	}
+	handler := router()
+	login := func() []*http.Cookie {
+		form := url.Values{"username": {cfg.InitialAdminUser}, "password": {cfg.InitialAdminPass}}
+		r := httptest.NewRequest("POST", "/login", strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		require.Equal(t, 303, w.Code)
+		return w.Result().Cookies()
+	}
+	get := func(path string, cookies []*http.Cookie, code int) []*http.Cookie {
+		r := httptest.NewRequest("GET", path, nil)
+		for _, c := range cookies {
+			r.AddCookie(c)
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		require.Equal(t, code, w.Code)
+		return w.Result().Cookies()
+	}
+	a, b := login(), login()
+	get("/settings", a, 200)
+	get("/api/v1/users/own", b, 200)
+	handler = router() // cold cache, same database
+	get("/settings", a, 200)
+	c := login()
+	get("/settings", a, 303)
+	get("/api/v1/users/own", a, 401)
+	var refresh []*http.Cookie
+	for _, cookie := range b {
+		if cookie.Name == "refresh_token" {
+			refresh = append(refresh, cookie)
+		}
+	}
+	require.Len(t, refresh, 1)
+	renewed := get("/settings", refresh, 200)
+	require.Len(t, renewed, 2)
+	duplicate := get("/settings", refresh, 200)
+	require.Equal(t, renewed, duplicate)
+	get("/logout", renewed, 303)
+	get("/settings", refresh, 303)
+	get("/settings", renewed, 303)
+	get("/settings", c, 200)
+	user, err := db.Users.GetByUsername(ctx, cfg.InitialAdminUser)
+	require.NoError(t, err)
+	user.IsActive = false
+	require.NoError(t, db.Users.Update(ctx, user))
+	user.IsActive = true
+	require.NoError(t, db.Users.Update(ctx, user))
+	get("/settings", c, 303)
 }

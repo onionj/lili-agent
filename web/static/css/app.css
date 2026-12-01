@@ -2402,3 +2402,23 @@ body {
   .panel-shell .sidebar.collapsed .panel-chat-link span { display: inline; }
   .chat-sidebar-resize { display: none; }
 }
+
+#review-monitor { margin-block-end: 1rem; }
+#review-monitor details { padding-block: .6rem; border-block-start: 1px solid var(--border); }
+#review-monitor summary { cursor: pointer; line-height: 1.7; }
+#review-monitor summary > * { margin-inline-end: .5rem; }
+#review-monitor ins, #review-monitor del { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.review-meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .75rem; }
+.review-meter { display: grid; gap: .35rem; padding: 1rem; border: 1px solid var(--border); border-radius: var(--radius); }
+.review-meter small, .review-pagination span { color: var(--text-secondary); }
+.review-meter progress { width: 100%; height: .35rem; accent-color: var(--accent); }
+.review-history-title { margin: 1.25rem 0 .5rem; font-size: 1rem; }
+#review-monitor summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .7rem; }
+#review-monitor summary::before { content: "▸"; color: var(--text-secondary); }
+[dir="rtl"] #review-monitor summary::before { content: "◂"; }
+#review-monitor details[open] > summary::before { content: "▾"; }
+#review-monitor summary time { margin-inline-end: auto; }
+#review-monitor details h4 { margin: .85rem 0 .25rem; }
+#review-monitor pre { max-block-size: 18rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; }
+.review-pagination { display: flex; justify-content: center; align-items: center; gap: 1rem; margin-block-start: .75rem; }

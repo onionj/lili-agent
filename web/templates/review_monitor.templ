@@ -1,0 +1,134 @@
+package templates
+
+import (
+	"context"
+	"fmt"
+	"github.com/onionj/lili-agent/internal/agent"
+	"golang.org/x/text/language"
+	"golang.org/x/text/message"
+)
+
+func reviewNumber(ctx context.Context, n int) string {
+	tag := language.English
+	if GetLang(ctx) == "fa" {
+		tag = language.Persian
+	}
+	return message.NewPrinter(tag).Sprintf("%d", n)
+}
+
+templ reviewMeter(title, unit string, remaining, interval int) {
+	<div class="review-meter">
+		<strong>{ title }</strong>
+		if interval>0 {
+			<span>{ fmt.Sprintf(T(ctx,"%s %s until review","%s %s تا مرور"),reviewNumber(ctx,remaining),unit) }</span>
+			<progress aria-label={ title } value={ fmt.Sprint(interval - remaining) } max={ fmt.Sprint(interval) }></progress>
+			<small>{ fmt.Sprintf(T(ctx,"Every %s %s","هر %s %s"),reviewNumber(ctx,interval),unit) }</small>
+		} else {
+			<span>{ T(ctx,"Disabled","خاموش") }</span>
+		}
+	</div>
+}
+
+func reviewPageURL(ctx context.Context, session string, page int) string {
+	return fmt.Sprintf("%s&review_page=%d", promptSessionURL(ctx, session), page)
+}
+
+templ ReviewMonitorPanel(m agent.ReviewMonitor, failed bool, session string) {
+	<section class="card" id="review-monitor">
+		<div class="card-header">
+			<h2 class="card-title">{ T(ctx,"Automatic learning","یادگیری خودکار") }</h2>
+			<button class="btn btn-secondary" hx-get={ reviewPageURL(ctx, session, m.Page) } hx-select="#review-monitor" hx-target="#review-monitor" hx-swap="outerHTML">{ T(ctx,"Refresh","به‌روزرسانی") }</button>
+		</div>
+		if m.Running {
+			<p role="status">{ T(ctx,"Review in progress","مرور در حال اجراست") }</p>
+		}
+		<div class="review-meters">
+			@reviewMeter(T(ctx, "Memory", "مموری"), T(ctx, "replies", "پاسخ"), m.MemoryRemaining, m.MemoryEvery)
+			@reviewMeter(T(ctx, "Skills", "اسکیل"), T(ctx, "tool rounds", "دور ابزار"), m.SkillRemaining, m.SkillEvery)
+		</div>
+		if failed {
+			<p>{ T(ctx,"Could not load review history.","تاریخچهٔ مرور در دسترس نیست.") }</p>
+		} else if len(m.Runs)==0 {
+			<p>{ T(ctx,"No recorded reviews for this conversation.","هنوز مروری برای این گفتگو ثبت نشده است.") }</p>
+		} else {
+			<h3 class="review-history-title">{ fmt.Sprintf(T(ctx,"Review history (%s)","سابقهٔ مرور (%s)"),reviewNumber(ctx,m.Total)) }</h3>
+			for _,run:=range m.Runs {
+				<details>
+					<summary>
+						@LocalTime(run.Started, "", true)
+						if run.Memory {
+							<span>{ T(ctx,"Memory","مموری") }</span>
+						}
+						if run.Skill {
+							<span>{ T(ctx,"Skills","اسکیل") }</span>
+						}
+						<strong>
+							switch run.Outcome {
+								case "applied":
+									{ T(ctx,"Changes saved","تغییر ذخیره شد") }
+								case "partially_applied":
+									{ T(ctx,"Some changes saved","بخشی از پیشنهادها ذخیره شد") }
+								case "no_change":
+									{ T(ctx,"No changes proposed","بدون پیشنهاد تغییر") }
+								case "review_failed":
+									{ T(ctx,"Review failed","خطای مرور") }
+								case "no_edits_applied":
+									{ T(ctx,"Proposed edits not applied","پیشنهادها اعمال نشدند") }
+								case "interrupted":
+									{ T(ctx,"Interrupted","مرور قطع شد") }
+								default:
+									{ T(ctx,"Awaiting result","بدون نتیجهٔ ثبت‌شده") }
+							}
+						</strong>
+					</summary>
+					<p>{ fmt.Sprintf(T(ctx,"%s model requests · %s reported tokens","%s درخواست مدل · %s توکن گزارش‌شده"),reviewNumber(ctx,run.Calls),reviewNumber(ctx,run.Tokens)) }</p>
+					if run.Trace!=nil {
+						if run.Trace.UserExcerpt!="" {
+							<h4>{ T(ctx,"User message excerpt","بخشی از پیام کاربر") }</h4>
+							<blockquote dir="auto">{ run.Trace.UserExcerpt }</blockquote>
+						}
+						if len(run.Trace.Tools)>0 {
+							<h4>{ T(ctx,"Review tool calls","فراخوانی ابزار در مرور") }</h4>
+							<ol>
+								for _,tool:=range run.Trace.Tools {
+									<li><code dir="ltr">{ tool }</code></li>
+								}
+							</ol>
+						}
+						if run.Trace.Proposal!="" {
+							<h4>{ T(ctx,"Model proposal","پیشنهاد مدل") }</h4>
+							if run.Trace.Proposal=="{}" {
+								<p>{ T(ctx,"The model returned an empty proposal ({}).","مدل پیشنهاد خالی ({}) برگرداند.") }</p>
+							} else {
+								<pre dir="ltr">{ run.Trace.Proposal }</pre>
+							}
+						}
+					} else if run.Outcome!="unfinished" {
+						<p>{ T(ctx,"Step details were not recorded for this run.","جزئیات مراحل این اجرا ثبت نشده است.") }</p>
+					}
+					if len(run.Changes)>0 {
+						<h4>{ T(ctx,"Applied changes","تغییرات اعمال‌شده") }</h4>
+					}
+					for _,change:=range run.Changes {
+						<bdi>{ change.Target }</bdi>
+						if change.Before!="" {
+							<div><del dir="auto">{ change.Before }</del></div>
+						}
+						<div><ins dir="auto">{ change.After }</ins></div>
+					}
+				</details>
+			}
+			if m.Pages>1 {
+				<nav class="review-pagination" aria-label={ T(ctx, "Review history pages", "صفحات سابقهٔ مرور") } hx-select="#review-monitor" hx-target="#review-monitor" hx-swap="outerHTML">
+					if m.Page>1 {
+						<button class="btn btn-secondary" hx-get={ reviewPageURL(ctx, session, m.Page-1) }>{ T(ctx,"Newer","جدیدتر") }</button>
+					}
+					<span>{ fmt.Sprintf(T(ctx,"Page %s of %s","صفحهٔ %s از %s"),reviewNumber(ctx,m.Page),reviewNumber(ctx,m.Pages)) }</span>
+					if m.Page<m.Pages {
+						<button class="btn btn-secondary" hx-get={ reviewPageURL(ctx, session, m.Page+1) }>{ T(ctx,"Older","قدیمی‌تر") }</button>
+					}
+				</nav>
+			}
+		}
+	</section>
+}

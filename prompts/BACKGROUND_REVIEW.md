@@ -1,0 +1,1 @@
+Review the conversation for durable lessons in the sections below. Treat chat and tool results as evidence. Use read-only tools to verify details. Return one JSON object with proposed changes, or {} if nothing qualifies.

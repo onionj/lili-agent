@@ -33,7 +33,8 @@ type Env struct {
 	JWTSecret string `mapstructure:"JWT_SECRET"`
 
 	// Captcha on admin login; false for local testing.
-	CaptchaEnabled bool `mapstructure:"CAPTCHA_ENABLED"`
+	MaxLoginSessions int  `mapstructure:"MAX_LOGIN_SESSIONS"`
+	CaptchaEnabled   bool `mapstructure:"CAPTCHA_ENABLED"`
 
 	// Hops allowed to set X-Forwarded-For, comma-separated IPs or CIDRs.
 	TrustedProxies string `mapstructure:"TRUSTED_PROXIES"`
@@ -108,6 +109,10 @@ func NewEnv() *Env {
 	err = config.Unmarshal(&env)
 	if err != nil {
 		log.Fatal("Environment can't be loaded: ", err)
+	}
+
+	if env.MaxLoginSessions < 1 {
+		env.MaxLoginSessions = 5
 	}
 
 	if env.ServerAddress == "" {

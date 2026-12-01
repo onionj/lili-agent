@@ -103,8 +103,18 @@ func (m *UserManager) SoftDelete(ctx context.Context, id string, reason string) 
 	SET deleted_at = ?, deleted_reason = ?
 	WHERE id = ? AND deleted_at IS NULL`
 
-	_, err := m.db.ExecContext(ctx, query, time.Now().UTC(), reason, id)
-	return err
+	tx, err := m.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err = tx.ExecContext(ctx, "DELETE FROM login_sessions WHERE user_id=?", id); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, query, time.Now().UTC(), reason, id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // Restore clears the soft delete on a user
@@ -214,7 +224,16 @@ func (m *UserManager) Update(ctx context.Context, user *models.User) error {
 	SET username = ?, display_name = ?, password_hash = ?, roles = ?, is_active = ?, updated_at = ?
 	WHERE id = ?`
 
-	_, err = m.db.ExecContext(ctx, query,
+	tx, err := m.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, `DELETE FROM login_sessions WHERE user_id IN (SELECT id FROM users WHERE id=? AND (password_hash<>? OR roles<>? OR is_active<>?))`, user.ID, user.PasswordHash, string(rolesJSON), isActiveInt)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, query,
 		user.Username,
 		user.DisplayName,
 		user.PasswordHash,
@@ -223,7 +242,10 @@ func (m *UserManager) Update(ctx context.Context, user *models.User) error {
 		user.UpdatedAt,
 		user.ID,
 	)
-	return err
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // List retrieves a paginated list of users from the database

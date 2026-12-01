@@ -9,7 +9,7 @@ import (
 	"github.com/onionj/lili-agent/internal/middleware"
 	"github.com/onionj/lili-agent/internal/models"
 	"github.com/onionj/lili-agent/internal/types"
-	"github.com/onionj/lili-agent/pkg/jwtutil"
+
 	"github.com/onionj/lili-agent/pkg/logger"
 	"github.com/onionj/lili-agent/pkg/password"
 )
@@ -67,7 +67,7 @@ func (s *AuthService) Login(ctx context.Context, req types.LoginRequest) (*model
 		s.logger.Error("failed to generate tokens", map[string]any{"error": err})
 		return nil, nil, types.ErrInternalError
 	}
-	if err := s.cache.SetSession(ctx, user.ID, session, jwtutil.RefreshTokenTTL); err != nil {
+	if err := s.users.OpenLogin(ctx, user, session, s.env.MaxLoginSessions); err != nil {
 		s.logger.Error("failed to store session", map[string]any{"error": err})
 		return nil, nil, types.ErrInternalError
 	}
@@ -76,9 +76,7 @@ func (s *AuthService) Login(ctx context.Context, req types.LoginRequest) (*model
 
 // Logout removes the session of whoever the token belongs to.
 func (s *AuthService) Logout(ctx context.Context, tokenStr string) {
-	claims, err := jwtutil.ValidateToken(s.env.JWTSecret, tokenStr)
-	if err != nil {
-		return
+	if err := s.users.CloseLogin(ctx, tokenStr); err != nil {
+		s.logger.Error("failed to close login", map[string]any{"error": err})
 	}
-	_ = s.cache.DeleteSession(ctx, claims.Subject)
 }

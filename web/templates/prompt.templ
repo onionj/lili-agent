@@ -8,7 +8,7 @@ import (
 	"github.com/onionj/lili-agent/internal/types"
 )
 
-templ PromptPage(inspect types.PromptInspectResponse, currentSession string, sessions []agent.SessionSummary, initialPreview types.PromptPreviewResponse) {
+templ PromptPage(inspect types.PromptInspectResponse, currentSession string, sessions []agent.SessionSummary, initialPreview types.PromptPreviewResponse, monitor agent.ReviewMonitor, monitorFailed bool) {
 	@Layout(T(ctx, "Prompt Transparency & Persona", "شفافیت پرامپت و پرسونا"), "prompt") {
 		<div class="prompt-inspector-toolbar">
 			<details class="prompt-session-picker">
@@ -44,6 +44,7 @@ templ PromptPage(inspect types.PromptInspectResponse, currentSession string, ses
 			<a class="btn btn-secondary" data-panel-link href={ panelURL(ctx, "/tokens", "") }>{ T(ctx, "Measured token usage", "مصرف ثبت‌شدهٔ توکن") }</a>
 		</div>
 
+		@ReviewMonitorPanel(monitor, monitorFailed,currentSession)
 		<div class="grid-2">
 			<!-- Persona Live Editor -->
 			<div class="card">

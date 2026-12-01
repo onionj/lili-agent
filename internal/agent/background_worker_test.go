@@ -1,7 +1,10 @@
 package agent
 
 import (
+	"bytes"
 	"testing"
+
+	"github.com/onionj/lili-agent/pkg/logger"
 
 	"github.com/stretchr/testify/require"
 )
@@ -53,7 +56,10 @@ func TestBackgroundReviewCadenceResetsOnlyDomainWrittenByForeground(t *testing.T
 }
 
 func TestBackgroundReviewKeepsDueCountersWhenAllWorkersAreBusy(t *testing.T) {
-	a := &Agent{}
+	var logs bytes.Buffer
+	log, err := logger.New(logger.Config{Level: "debug", Format: "json", Output: &logs})
+	require.NoError(t, err)
+	a := &Agent{logger: log}
 	a.EnableBackgroundReviewCadence(1, 2, nil)
 	r := a.backgroundReview
 	r.running = maxReviewWorkers
@@ -65,6 +71,8 @@ func TestBackgroundReviewKeepsDueCountersWhenAllWorkersAreBusy(t *testing.T) {
 		review:    &reviewCandidate{turn: turn, toolIterations: 3},
 	})
 
+	require.Contains(t, logs.String(), "background review deferred")
+	require.Contains(t, logs.String(), sessionID)
 	session := r.sessions[sessionID]
 	require.Equal(t, 1, session.memoryTurns)
 	require.Equal(t, 2, session.skillIterations)

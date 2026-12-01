@@ -61,7 +61,6 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 	for _, name := range []string{middleware.AccessTokenCookie, middleware.RefreshTokenCookie} {
 		if tok, err := c.Cookie(middleware.CookieName(c, name)); err == nil && tok != "" {
 			h.authService.Logout(c.Request.Context(), tok)
-			break
 		}
 	}
 	middleware.ClearTokenCookies(c)

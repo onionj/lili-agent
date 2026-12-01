@@ -1,9 +1,9 @@
 package middleware
 
 import (
-	"crypto/subtle"
 	"encoding/base64"
-	"errors"
+	"sync"
+
 	"net/http"
 	"slices"
 	"strings"
@@ -14,7 +14,6 @@ import (
 	"github.com/onionj/lili-agent/internal/response"
 	"github.com/onionj/lili-agent/internal/types"
 	"github.com/onionj/lili-agent/pkg/jwtutil"
-	"github.com/onionj/lili-agent/pkg/logger"
 )
 
 // GetAuthInfo retrieves authenticated user information from the context.
@@ -27,160 +26,68 @@ func GetAuthInfo(c *gin.Context) (*types.AuthInfo, bool) {
 	return info, ok
 }
 
-// refreshLockTTL is the duration of the lock during automatic refresh.
-const refreshLockTTL = 5 * time.Second
+// Concurrent requests with the same expiring cookies share one rotation.
+var refreshMu sync.Mutex
 
-// Auth authenticates with the JWT pair in HttpOnly cookies.
-// The access token must match the session whitelisted in cache.
-// When it is missing or expired but the refresh cookie still matches, a new pair is issued (rolling refresh).
-func Auth(
-	userManager *database.UserManager,
-	roleManager *database.RoleManager,
-	cache *database.CacheManager,
-	log *logger.Logger,
-	jwtSecret string) gin.HandlerFunc {
-
+func Auth(users *database.UserManager, roles *database.RoleManager, cache *database.CacheManager, secret string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Set(string(types.ContextKeyAuthMethod), "jwt")
-
-		if accessToken, err := c.Cookie(CookieName(c, AccessTokenCookie)); err == nil && accessToken != "" {
-			if handleBearerAuth(c, userManager, roleManager, cache, jwtSecret, accessToken) {
-				c.Next()
-				return
-			}
-			if c.IsAborted() {
-				return
-			}
-		}
-		if tryAutoRefresh(c, userManager, roleManager, cache, log, jwtSecret) {
-			c.Next()
+		if !AuthenticateCookies(c, users, roles, cache, secret) {
+			response.Abort(c, types.ErrUnauthorized)
 			return
 		}
-		if c.IsAborted() {
-			return
-		}
-
-		response.Abort(c, types.ErrUnauthorized)
+		c.Next()
 	}
 }
 
-// handleBearerAuth validates the access JWT against the cache whitelist, restoring from DB if cache was flushed on restart.
-func handleBearerAuth(c *gin.Context, userManager *database.UserManager, roleManager *database.RoleManager, cache *database.CacheManager, jwtSecret, tokenStr string) bool {
-	claims, err := jwtutil.ValidateAccessToken(jwtSecret, tokenStr)
-	if err != nil {
-		return false
-	}
+func AuthenticateCookies(c *gin.Context, users *database.UserManager, roles *database.RoleManager, cache *database.CacheManager, secret string) bool {
 	ctx := c.Request.Context()
-	session, err := cache.GetSession(ctx, claims.Subject)
-	if err != nil || session == nil {
-		// Session was lost (e.g. server was restarted). Recover session from persistent user database.
-		if userManager != nil && roleManager != nil {
-			user, uErr := userManager.GetByID(ctx, claims.Subject)
-			if uErr == nil && user != nil && user.IsActive {
-				recovered, sErr := NewSession(user.Username, user.Roles, roleManager.GetPermissionsForRoles(user.Roles), claims.Subject, jwtSecret)
-				if sErr == nil {
-					_ = cache.SetSession(ctx, claims.Subject, recovered, jwtutil.RefreshTokenTTL)
-					setAuthFromSession(c, claims.Subject, recovered)
-					return true
+	for _, name := range []string{AccessTokenCookie, RefreshTokenCookie} {
+		token, err := c.Cookie(CookieName(c, name))
+		if err != nil {
+			continue
+		}
+		claims, err := jwtutil.ValidateToken(secret, token)
+		if err != nil {
+			continue
+		}
+		refresh := name == RefreshTokenCookie
+		if refresh && claims.TokenType != jwtutil.TokenTypeRefresh || !refresh && claims.TokenType != jwtutil.TokenTypeAccess {
+			continue
+		}
+		if refresh {
+			refreshMu.Lock()
+			defer refreshMu.Unlock()
+		}
+		user, err := users.GetByID(ctx, claims.Subject)
+		if err != nil || !user.IsActive {
+			continue
+		}
+		if refresh {
+			key := "rotation:" + claims.ID
+			cached, err := cache.GetSession(ctx, key)
+			if err == nil && cached != nil && users.HasLogin(ctx, user.ID, cached.RefreshToken, true) {
+				SetTokenCookies(c, cached.Token, cached.RefreshToken)
+			} else {
+				if !users.HasLogin(ctx, user.ID, token, true) {
+					continue
 				}
-			}
-		}
-		return false
-	}
-	// Constant-time comparison
-	if subtle.ConstantTimeCompare([]byte(session.Token), []byte(tokenStr)) != 1 {
-		return false
-	}
-	if !session.IsActive {
-		response.Abort(c, types.NewAPIError(types.ErrPermissionError.HTTPStatus, types.CodeInactiveUser, nil))
-		return false
-	}
-	setAuthFromSession(c, claims.Subject, session)
-	return true
-}
-
-// tryAutoRefresh issues a new token pair from a valid refresh cookie.
-func tryAutoRefresh(
-	c *gin.Context,
-	userManager *database.UserManager,
-	roleManager *database.RoleManager,
-	cache *database.CacheManager,
-	log *logger.Logger,
-	jwtSecret string) bool {
-
-	refreshToken, err := c.Cookie(CookieName(c, RefreshTokenCookie))
-	if err != nil || refreshToken == "" {
-		return false
-	}
-	claims, err := jwtutil.ValidateRefreshToken(jwtSecret, refreshToken)
-	if err != nil {
-		return false
-	}
-	userID := claims.Subject
-	ctx := c.Request.Context()
-
-	session, err := cache.GetSession(ctx, userID)
-	if err != nil || session == nil {
-		// If session expired in cache on restart, recover directly from user database
-		if userManager != nil && roleManager != nil {
-			user, uErr := userManager.GetByID(ctx, userID)
-			if uErr == nil && user != nil && user.IsActive {
-				recovered, sErr := NewSession(user.Username, user.Roles, roleManager.GetPermissionsForRoles(user.Roles), userID, jwtSecret)
-				if sErr == nil {
-					_ = cache.SetSession(ctx, userID, recovered, jwtutil.RefreshTokenTTL)
-					SetTokenCookies(c, recovered.Token, recovered.RefreshToken)
-					setAuthFromSession(c, userID, recovered)
-					return true
+				pair, err := NewSession(user.Username, user.Roles, roles.GetPermissionsForRoles(user.Roles), user.ID, secret)
+				if err != nil || !users.RotateLogin(ctx, user.ID, token, pair) {
+					continue
 				}
+				_ = cache.SetSession(ctx, key, pair, 5*time.Second)
+				SetTokenCookies(c, pair.Token, pair.RefreshToken)
 			}
+		} else if !users.HasLogin(ctx, user.ID, token, false) {
+			continue
 		}
-		return false
-	}
-	if subtle.ConstantTimeCompare([]byte(session.RefreshToken), []byte(refreshToken)) != 1 {
-		return false
-	}
-
-	lock, err := cache.AcquireLock(ctx, database.RefreshLockKey+userID, refreshLockTTL)
-	if err != nil {
-		if !errors.Is(err, database.ErrLockNotObtained) {
-			log.Error("auto-refresh: failed to acquire lock", map[string]any{"error": err})
-		}
-		return false
-	}
-	defer func() { _ = cache.ReleaseLock(ctx, lock) }()
-
-	// Re-read under lock
-	session, err = cache.GetSession(ctx, userID)
-	if err != nil || session == nil {
-		return false
-	}
-	if session.RefreshToken != refreshToken {
-		if _, err := jwtutil.ValidateAccessToken(jwtSecret, session.Token); err != nil {
-			return false
-		}
-		setAuthFromSession(c, userID, session)
-		SetTokenCookies(c, session.Token, session.RefreshToken)
+		c.Set(string(types.ContextKeyAuthInfo), &types.AuthInfo{UserID: user.ID, Username: user.Username, Roles: user.Roles, Permissions: roles.GetPermissionsForRoles(user.Roles)})
+		c.Set(string(types.ContextKeyUserID), user.ID)
+		c.Set("web_roles", user.Roles)
 		return true
 	}
-
-	// Reload the user
-	user, err := userManager.GetByID(ctx, userID)
-	if err != nil || !user.IsActive {
-		_ = cache.DeleteSession(ctx, userID)
-		return false
-	}
-	newSession, err := NewSession(user.Username, user.Roles, roleManager.GetPermissionsForRoles(user.Roles), userID, jwtSecret)
-	if err != nil {
-		log.Error("auto-refresh: failed to generate tokens", map[string]any{"error": err})
-		return false
-	}
-	if err := cache.SetSession(ctx, userID, newSession, jwtutil.RefreshTokenTTL); err != nil {
-		log.Error("auto-refresh: failed to store session", map[string]any{"error": err})
-		return false
-	}
-	SetTokenCookies(c, newSession.Token, newSession.RefreshToken)
-	setAuthFromSession(c, userID, newSession)
-	return true
+	return false
 }
 
 // NewSession generates a token pair and the session that whitelists it.
@@ -205,17 +112,6 @@ func NewSession(username string, roles []string, perms []types.Permission, userI
 		Permissions:  permStrings,
 		IsActive:     true,
 	}, nil
-}
-
-func setAuthFromSession(c *gin.Context, userID string, session *database.SessionData) {
-	permissions := make([]types.Permission, len(session.Permissions))
-	for i, p := range session.Permissions {
-		permissions[i] = types.Permission(p)
-	}
-	c.Set(string(types.ContextKeyAuthInfo), &types.AuthInfo{
-		UserID: userID, Username: session.Username, Roles: session.Roles, Permissions: permissions,
-	})
-	c.Set(string(types.ContextKeyUserID), userID)
 }
 
 // ── Cookies ─────────────────────────────────────────────────────────────────
