@@ -2,6 +2,7 @@ package handlers_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/onionj/lili-agent/envs"
 	"github.com/onionj/lili-agent/internal/handlers"
+	"github.com/onionj/lili-agent/internal/settings"
 	"github.com/onionj/lili-agent/internal/tools"
 	"github.com/onionj/lili-agent/pkg/llm"
 	"github.com/onionj/lili-agent/pkg/logger"
@@ -573,6 +575,52 @@ func TestWebNewConversationKeepsCreationCalendar(t *testing.T) {
 			router.ServeHTTP(inspect, httptest.NewRequest(http.MethodGet, "/prompt?session_id="+url.QueryEscape(sessionID)+"&lang="+test.viewedWith, nil))
 			require.Equal(t, http.StatusOK, inspect.Code)
 			require.Contains(t, inspect.Body.String(), "Session start date ("+test.calendar+"):")
+		})
+	}
+}
+
+func TestSettingsSavePreservesPanelLanguage(t *testing.T) {
+	for _, tc := range []struct{ name, initial, pref, posted, want, wantDefault string }{
+		{"Persian panel English default", "en", "fa", "en", "fa", "en"},
+		{"English panel Persian default", "fa", "en", "fa", "en", "fa"},
+		{"missing language field", "fa", "", "", "fa", "fa"},
+		{"new default without override", "en", "", "fa", "fa", "fa"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ag, router, cleanup := setupTestAgent(t)
+			defer cleanup()
+			db, err := sql.Open("sqlite", ":memory:")
+			require.NoError(t, err)
+			defer db.Close()
+			db.SetMaxOpenConns(1)
+			env := &envs.Env{AgentDefaultLanguage: tc.initial}
+			store, err := settings.NewStore(db, env)
+			require.NoError(t, err)
+			handlers.NewWebHandler(ag, nil, nil, store, env, logger.NewDefault()).RegisterRoutes(router)
+			form := url.Values{"router_base_url": {store.Get().RouterBaseURL}}
+			if tc.posted != "" {
+				form.Set("default_language", tc.posted)
+			}
+			for _, method := range []string{"POST", "GET"} {
+				path := "/settings"
+				if method == "POST" {
+					path += "/save"
+				}
+				req := httptest.NewRequest(method, path, strings.NewReader(form.Encode()))
+				req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				if tc.pref != "" {
+					req.AddCookie(&http.Cookie{Name: "agent_lang", Value: tc.pref})
+				}
+				w := httptest.NewRecorder()
+				router.ServeHTTP(w, req)
+				require.Equal(t, 200, w.Code)
+				require.Contains(t, w.Body.String(), `<html lang="`+tc.want+`"`)
+				for _, cookie := range w.Result().Cookies() {
+					require.NotEqual(t, "agent_lang", cookie.Name)
+				}
+			}
+			require.False(t, store.Get().SafetyGuardEnabled)
+			require.Equal(t, tc.wantDefault, store.Get().DefaultLanguage)
 		})
 	}
 }

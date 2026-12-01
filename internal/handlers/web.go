@@ -1317,7 +1317,8 @@ func (h *WebHandler) SettingsSave(c *gin.Context) {
 		st.PinnedMemoryChars = limit
 	}
 
-	st.DefaultLanguage = c.DefaultPostForm("default_language", "en")
+	previousDefault := st.DefaultLanguage
+	st.DefaultLanguage = c.DefaultPostForm("default_language", previousDefault)
 	oldURL := st.RouterBaseURL
 	st.RouterBaseURL = strings.TrimSpace(c.PostForm("router_base_url"))
 	if key := strings.TrimSpace(c.PostForm("router_api_key")); key != "" {
@@ -1406,8 +1407,13 @@ func (h *WebHandler) SettingsSave(c *gin.Context) {
 		return
 	}
 
-	// Update active cookie to match saved language
-	c.SetCookie(middleware.CookieName(c, "agent_lang"), st.DefaultLanguage, 3600*24*365, "/", "", false, false)
+	// Browsers without a language preference follow the installation default.
+	if st.DefaultLanguage != previousDefault && c.Query("lang") == "" {
+		if pref, _ := c.Cookie(middleware.CookieName(c, "agent_lang")); pref == "" {
+			ctx := context.WithValue(c.Request.Context(), templates.LangKey, st.DefaultLanguage)
+			c.Request = c.Request.WithContext(context.WithValue(ctx, "lang", st.DefaultLanguage))
+		}
+	}
 
 	// Also sync safety manager if present
 	if h.safetyMgr != nil {
