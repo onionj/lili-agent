@@ -1,9 +1,8 @@
 package main
 
-import "github.com/onionj/lili-agent/internal/cli"
+import (
+	"github.com/onionj/lili-agent/internal/cli"
+	"github.com/onionj/lili-agent/internal/release"
+)
 
-var version = "dev"
-
-func main() {
-	cli.Execute(version)
-}
+func main() { cli.Execute(release.Version) }

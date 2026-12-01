@@ -2422,3 +2422,25 @@ body {
 #review-monitor details h4 { margin: .85rem 0 .25rem; }
 #review-monitor pre { max-block-size: 18rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; }
 .review-pagination { display: flex; justify-content: center; align-items: center; gap: 1rem; margin-block-start: .75rem; }
+
+.build-summary,
+.build-identity {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .4rem 1rem;
+}
+.build-summary {
+  justify-content: space-between;
+  padding: .8rem 1rem;
+  margin-block-end: 1rem;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-secondary);
+  font-size: .85rem;
+}
+.build-identity strong { color: var(--text-primary); }
+.build-identity bdi, .release-status bdi { font-family: var(--mono-font, monospace); }
+.build-summary a { color: var(--accent); text-underline-offset: .2em; }
+.release-update { font-weight: 600; }

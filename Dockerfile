@@ -7,7 +7,8 @@ COPY . .
 ARG TARGETOS
 ARG TARGETARCH
 ARG VERSION=dev
-RUN CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/lili-agent ./cmd
+ARG COMMIT
+RUN CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -trimpath -ldflags="-s -w -X github.com/onionj/lili-agent/internal/release.Version=${VERSION} -X github.com/onionj/lili-agent/internal/release.Commit=${COMMIT}" -o /out/lili-agent ./cmd
 
 FROM debian:bookworm-slim
 RUN apt-get update \

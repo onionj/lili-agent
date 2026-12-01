@@ -82,7 +82,7 @@ jobs:
         run: |
           VERSION=${GITHUB_REF_NAME:-dev}
           OUTPUT_NAME="lili-agent-${VERSION}-${{ matrix.os }}-${{ matrix.arch }}"
-          go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o "dist/${OUTPUT_NAME}" ./cmd
+          go build -trimpath -ldflags="-s -w -X github.com/onionj/lili-agent/internal/release.Version=${VERSION} -X github.com/onionj/lili-agent/internal/release.Commit=${GITHUB_SHA}" -o "dist/${OUTPUT_NAME}" ./cmd
           tar -C dist -czf "dist/${OUTPUT_NAME}.tar.gz" "${OUTPUT_NAME}"
 
       - name: Upload artifacts
@@ -166,4 +166,6 @@ jobs:
           push: true
           tags: ${{ steps.image.outputs.tags }}
           labels: ${{ steps.image.outputs.labels }}
-          build-args: VERSION=${{ github.ref_name }}
+          build-args: |
+            VERSION=${{ github.ref_name }}
+            COMMIT=${{ github.sha }}

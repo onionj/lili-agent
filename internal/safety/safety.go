@@ -2,6 +2,7 @@ package safety
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"regexp"
@@ -48,6 +49,7 @@ func WithApproval(ctx context.Context, id string) context.Context {
 type ApprovalRequest struct {
 	Execution Execution `json:"-"`
 	consumed  bool
+	decided   chan struct{}
 	ID        string         `json:"id"`
 	ToolName  string         `json:"tool_name"`
 	Command   string         `json:"command"`
@@ -138,6 +140,9 @@ func (m *Manager) CreatePending(toolName, command, reason string, execution Exec
 		CreatedAt: now.UTC(),
 		ExpiresAt: now.Add(ApprovalTimeout),
 	}
+	if execution.Web {
+		req.decided = make(chan struct{})
+	}
 	m.pending[req.ID] = req
 	return &req
 }
@@ -181,7 +186,40 @@ func (m *Manager) decide(id, session string, approve, web bool) (*ApprovalReques
 		req.Status = StatusRejected
 	}
 	m.pending[id] = req
+	if req.decided != nil {
+		close(req.decided)
+	}
 	return &req, nil
+}
+
+var ErrRejected = errors.New("Safety request rejected")
+var ErrExpired = errors.New("Safety approval expired")
+
+// WaitWeb keeps the original tool call suspended until the operator decides.
+func (m *Manager) WaitWeb(ctx context.Context, req *ApprovalRequest) error {
+	timer := time.NewTimer(time.Until(req.ExpiresAt))
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+	case <-timer.C:
+	case <-req.decided:
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	current, ok := m.pending[req.ID]
+	if err := ctx.Err(); err != nil {
+		delete(m.pending, req.ID)
+		return err
+	}
+	if !ok || !time.Now().Before(req.ExpiresAt) {
+		delete(m.pending, req.ID)
+		return ErrExpired
+	}
+	if current.Status != StatusApproved {
+		delete(m.pending, req.ID)
+		return ErrRejected
+	}
+	return nil
 }
 
 func (m *Manager) ListPending() []*ApprovalRequest {

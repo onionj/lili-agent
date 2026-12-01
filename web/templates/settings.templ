@@ -3,6 +3,7 @@ package templates
 import (
 	"fmt"
 	"github.com/onionj/lili-agent/internal/settings"
+ "github.com/onionj/lili-agent/internal/release"
 )
 
 templ ModelChoices(models []string, label string) {
@@ -77,8 +78,43 @@ templ TranscriptionTestResult(code, detail string) {
 	}
 }
 
+templ ReleaseStatus(build release.Build, latest string) {
+ switch build.Status(latest) {
+ case "update":
+  <a class="release-update" href={ templ.URL(release.Repository+"/releases/tag/"+latest) } target="_blank" rel="noopener noreferrer">{ T(ctx,"Update available","نسخهٔ جدید موجود است") } <bdi>{ latest }</bdi> ↗</a>
+ case "current":
+  <span>{ T(ctx,"Up to date","به‌روز است") }</span>
+ case "ahead", "development":
+  <span>{ T(ctx,"Latest stable release","آخرین نسخهٔ پایدار") } <a href={ templ.URL(release.Repository+"/releases/tag/"+latest) } target="_blank" rel="noopener noreferrer"><bdi>{ latest }</bdi></a></span>
+ default:
+  <span>{ T(ctx,"Could not check for updates","بررسی نسخهٔ جدید ممکن نشد") }</span>
+ }
+}
+
+templ BuildSummary(build release.Build) {
+ <section class="build-summary" aria-label={ T(ctx,"Installed version","نسخهٔ نصب‌شده") }>
+  <div class="build-identity">
+   <strong>Lili <bdi>{ build.Version }</bdi></strong>
+   <span>{ T(ctx,"Commit","کامیت") }
+    if build.Commit!="" {
+     <a title={ build.Commit } href={ templ.URL(release.Repository+"/commit/"+build.Commit) } target="_blank" rel="noopener noreferrer"><bdi>{ build.ShortCommit() }</bdi></a>
+    } else {
+     { T(ctx,"unknown","نامشخص") }
+    }
+   </span>
+   if build.Modified {
+    <span>{ T(ctx,"Local changes","تغییرات محلی") }</span>
+   }
+  </div>
+  <div class="release-status" role="status" hx-get="/settings/release" hx-trigger="load" hx-swap="innerHTML">
+   { T(ctx,"Checking for updates…","در حال بررسی نسخهٔ جدید…") }
+  </div>
+ </section>
+}
+
 templ SettingsPage(st settings.Settings, successMsg string) {
 	@Layout(T(ctx, "Settings", "تنظیمات"), "settings") {
+        @BuildSummary(release.Current())
 		if successMsg != "" {
 			<div style="background: var(--success-bg); border: 1px solid var(--success); border-radius: var(--radius); padding: 0.85rem 1.25rem; margin-bottom: 1.5rem; display: flex; align-items: center; gap: 0.5rem;">
 				@Icon("check")

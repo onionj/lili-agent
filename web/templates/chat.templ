@@ -424,16 +424,29 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 			let isStreamingActive = false;
 			let currentHistoryCount = 0;
 			let safetyDecisionInProgress = false;
-			let safetyHTML;
+			let safetyHTML = document.getElementById('chat-safety-requests').innerHTML;
+			let safetyRevision = 0;
+			let serverOffset = 0;
 
-			async function decideSafety(event) {
-				event.preventDefault();
-				if (safetyDecisionInProgress || !event.submitter) return;
-				const form = event.currentTarget;
+			function updateSafetyTimers() {
+				for (const clock of document.querySelectorAll('[data-safety-deadline]')) {
+					const remaining = Math.max(0, Math.ceil((Number(clock.dataset.safetyDeadline) - Date.now() - serverOffset) / 1000));
+					clock.textContent = Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0');
+					if (!safetyDecisionInProgress) {
+						clock.closest('.chat-safety-request').querySelectorAll('button').forEach(button => button.disabled = remaining === 0);
+					}
+				}
+			}
+
+			async function decideSafety(button) {
+				if (safetyDecisionInProgress || button.disabled) return;
+				const form = button.form;
 				const error = document.getElementById('chat-safety-error');
 				error.hidden = true;
+				const body = new URLSearchParams(new FormData(form));
+				body.set('decision', button.value);
 				safetyDecisionInProgress = true;
-				const body = new URLSearchParams(new FormData(form, event.submitter));
+				safetyRevision++;
 				const buttons = form.querySelectorAll('button');
 				buttons.forEach(button => button.disabled = true);
 				try {
@@ -450,6 +463,8 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 					buttons.forEach(button => button.disabled = false);
 				} finally {
 					safetyDecisionInProgress = false;
+					safetyRevision++;
+					updateSafetyTimers();
 					syncNewMessages();
 				}
 			}
@@ -1090,14 +1105,17 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 				if (!sessionId) return;
 				const revision = chatRevision;
 				const requestedSidebarRevision = sidebarRevision;
+				const requestedSafetyRevision = safetyRevision;
 				syncInProgress = true;
 				fetch('/chat/sync?session_id=' + encodeURIComponent(sessionId) + '&after_count=' + currentHistoryCount + '&sidebar=' + encodeURIComponent(requestedSidebarRevision), {signal})
 					.then(function(r) { return r.json(); })
 					.then(function(data) {
 						if (revision !== chatRevision || !Number.isInteger(data.total_count)) return;
-						if (!safetyDecisionInProgress && typeof data.safety_html === 'string' && data.safety_html !== safetyHTML) {
+						if (Number.isFinite(data.server_time_ms)) serverOffset = data.server_time_ms - Date.now();
+						if (requestedSafetyRevision === safetyRevision && !safetyDecisionInProgress && typeof data.safety_html === 'string' && data.safety_html !== safetyHTML) {
 							document.getElementById('chat-safety-requests').innerHTML = data.safety_html;
 							safetyHTML = data.safety_html;
+							updateSafetyTimers();
 						}
 						if (!isStreamingActive && typeof data.html === 'string') {
 							const transcript = document.getElementById('chat-messages');
@@ -1156,10 +1174,13 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 			document.addEventListener('visibilitychange', function() {
 				if (!document.hidden) syncNewMessages();
 			}, { signal });
+			updateSafetyTimers();
+			const safetyTimer = setInterval(updateSafetyTimers, 250);
 			const syncTimer = setInterval(syncNewMessages, 2500);
 			document.body.addEventListener('lili:before-panel-swap', function() {
 				chatRevision++;
 				clearInterval(syncTimer);
+				clearInterval(safetyTimer);
 				lifetime.abort();
 				finishChatRecording();
 				delete window.LiliChat;
@@ -1391,16 +1412,16 @@ templ ChatSafetyRequests(sessionID string, requests []*safety.ApprovalRequest) {
 			} else {
 				<strong>{ T(ctx, "Safety paused this command", "سیفتی این دستور را متوقف کرد") }</strong>
 			}
-			<p>{ T(ctx, "Approval is available for two minutes from the time of the request.", "از زمان ثبت درخواست، دو دقیقه برای تأیید فرصت دارید.") }</p>
+			<p>{ T(ctx, "Time left to decide", "زمان باقی‌مانده برای تصمیم") } <span dir="ltr" role="timer" data-safety-deadline={ fmt.Sprint(req.ExpiresAt.UnixMilli()) }></span></p>
 			<pre class="tool-code-pre" dir="ltr">{ req.Command }</pre>
-			<form action="/chat/safety/decision" method="post" onsubmit="LiliChat.decideSafety(event)">
+			<form action="/chat/safety/decision" method="post" onsubmit="return false">
 				<input type="hidden" name="request_id" value={ req.ID }/>
 				<input type="hidden" name="session_id" value={ sessionID }/>
-				<button class="btn btn-secondary" type="submit" name="decision" value="reject">{ T(ctx, "Reject", "رد") }</button>
+				<button class="btn btn-secondary" type="button" onclick="LiliChat.decideSafety(this)" name="decision" value="reject">{ T(ctx, "Reject", "رد") }</button>
 				if req.ToolName == "file_ops" {
-					<button class="btn btn-primary" type="submit" name="decision" value="approve">{ T(ctx, "Approve deletion", "تأیید حذف") }</button>
+					<button class="btn btn-primary" type="button" onclick="LiliChat.decideSafety(this)" name="decision" value="approve">{ T(ctx, "Approve deletion", "تأیید حذف") }</button>
 				} else {
-					<button class="btn btn-primary" type="submit" name="decision" value="approve">{ T(ctx, "Approve and run", "تأیید و اجرا") }</button>
+					<button class="btn btn-primary" type="button" onclick="LiliChat.decideSafety(this)" name="decision" value="approve">{ T(ctx, "Approve and run", "تأیید و اجرا") }</button>
 				}
 			</form>
 		</section>

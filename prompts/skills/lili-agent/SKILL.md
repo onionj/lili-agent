@@ -1,6 +1,6 @@
 ---
 name: lili-agent
-description: Configure Lili and troubleshoot its chat, voice transcription, memory, visual tools, schedules and Telegram delivery.
+description: Configure and update Lili Agent, including systemd installations. Troubleshoot its chat, voice transcription, memory, visual tools, schedules and Telegram delivery.
 ---
 
 Read runtime settings with manage_settings before explaining a configuration problem. Keep API keys and bot tokens private.
@@ -12,3 +12,9 @@ Read runtime settings with manage_settings before explaining a configuration pro
 - Each chat keeps a snapshot of pinned facts. A user turn after one hour of inactivity picks up changes to pins. Installations can set `AGENT_PINNED_MEMORY_REFRESH_IDLE` to another duration, such as `30m`. Use `/refresh_memory` in web chat or Telegram to refresh that chat on demand. Scheduled turns with conversation context use the chat's saved snapshot. Search ordinary facts on demand. Use session_history for past conversations and workspace skills for repeatable procedures.
 - Background review checks memory after 10 successful user turns and skills after 10 tool rounds across turns by default. It can save a new fact, pin one when it belongs in most chats, or update an existing fact when the conversation clearly establishes a correction. Review preserves the chat's active pinned snapshot. Set `AGENT_BACKGROUND_MEMORY_REVIEW_EVERY` and `AGENT_BACKGROUND_SKILL_REVIEW_EVERY` to adjust the intervals, or set `AGENT_BACKGROUND_REVIEW_ENABLED=false` to disable reviews.
 - Schedule reminders in the originating conversation. Pause the specific schedule when the user wants future deliveries stopped.
+
+## Update a systemd installation
+
+Lili’s official repository is [onionj/lili-agent](https://github.com/onionj/lili-agent). Download the [latest stable installer](https://github.com/onionj/lili-agent/releases/latest/download/install.sh) into a fresh temporary directory. The [release notes](https://github.com/onionj/lili-agent/releases/latest) identify the target version.
+
+For a requested update, list installations with `bash install.sh --instances` and match the running service’s working directory to the listed instance. Run `bash install.sh --instance NAME --non-interactive` as root. The installer reuses the instance configuration and data. When updating your own service, launch the installer in a separate transient systemd unit so it can finish across the restart. Verify the target service is active and the installed binary reports the release version.

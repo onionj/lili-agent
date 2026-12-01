@@ -111,13 +111,15 @@ func TestFileOpsHostDeleteRequiresExactLiveApproval(t *testing.T) {
 				parent := t.TempDir()
 				path := filepath.Join(parent, "delete-me")
 				require.NoError(t, os.WriteFile(path, []byte("fixture"), 0600))
-				out, err := executeFileOp(t, tool, ctx, "delete", path, "")
-				require.NoError(t, err)
-				require.Equal(t, "requires_user_approval", out.(map[string]any)["status"])
+				done := make(chan error, 1)
+				go func() { _, err := executeFileOp(t, tool, ctx, "delete", path, ""); done <- err }()
+				synctest.Wait()
+				pending := mgr.ListPending()
+				require.Len(t, pending, 1)
 				require.FileExists(t, path)
-				requestID := out.(map[string]any)["approval_request_id"].(string)
-				req, ok := mgr.Get(requestID)
-				require.True(t, ok)
+				req := pending[0]
+				requestID := req.ID
+				var err error
 				_, err = tool.ExecuteApproved(ctx, req)
 				require.Error(t, err)
 				_, err = mgr.DecideWeb(requestID, "different-session", true)
@@ -126,11 +128,10 @@ func TestFileOpsHostDeleteRequiresExactLiveApproval(t *testing.T) {
 					time.Sleep(safety.ApprovalTimeout)
 					_, err = mgr.DecideWeb(requestID, session, true)
 					require.Error(t, err)
+					require.ErrorIs(t, <-done, safety.ErrExpired)
 					require.FileExists(t, path)
 					return
 				}
-				req, err = mgr.DecideWeb(requestID, session, scenario != "rejected")
-				require.NoError(t, err)
 				switch scenario {
 				case "replaced entry":
 					replacement := filepath.Join(parent, "replacement")
@@ -144,7 +145,9 @@ func TestFileOpsHostDeleteRequiresExactLiveApproval(t *testing.T) {
 					require.NoError(t, os.WriteFile(filepath.Join(redirect, "delete-me"), nil, 0600))
 					require.NoError(t, os.Symlink(redirect, parent))
 				}
-				_, err = tool.ExecuteApproved(ctx, req)
+				req, err = mgr.DecideWeb(requestID, session, scenario != "rejected")
+				require.NoError(t, err)
+				err = <-done
 				if scenario == "approved" {
 					require.NoError(t, err)
 					require.NoFileExists(t, path)

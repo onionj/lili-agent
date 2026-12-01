@@ -32,6 +32,7 @@ import (
 	"github.com/onionj/lili-agent/internal/database"
 	"github.com/onionj/lili-agent/internal/middleware"
 	"github.com/onionj/lili-agent/internal/prompt"
+	"github.com/onionj/lili-agent/internal/release"
 	"github.com/onionj/lili-agent/internal/safety"
 	"github.com/onionj/lili-agent/internal/scheduler"
 	"github.com/onionj/lili-agent/internal/services"
@@ -47,6 +48,7 @@ import (
 
 // WebHandler serves the HTMX + templ dashboard and web interface
 type WebHandler struct {
+	releases      *release.Checker
 	liveTurns     sync.Map // session ID to active *chatLiveTurn
 	agent         *agent.Agent
 	schedulerMgr  *scheduler.Manager
@@ -64,6 +66,7 @@ type WebHandler struct {
 // NewWebHandler creates a new WebHandler
 func NewWebHandler(ag *agent.Agent, sched *scheduler.Manager, sm *safety.Manager, st *settings.Store, env *envs.Env, log *logger.Logger) *WebHandler {
 	return &WebHandler{
+		releases:      release.NewChecker(),
 		agent:         ag,
 		schedulerMgr:  sched,
 		safetyMgr:     sm,
@@ -170,6 +173,10 @@ func (h *WebHandler) RegisterRoutes(r *gin.Engine) {
 
 		// System Settings & Dynamic Models
 		mainGroup.GET("/settings", h.SettingsPage)
+		mainGroup.GET("/settings/release", func(c *gin.Context) {
+			c.Header("Cache-Control", "no-store")
+			renderTempl(c, http.StatusOK, templates.ReleaseStatus(release.Current(), h.releases.Latest()))
+		})
 		mainGroup.POST("/settings/save", h.SettingsSave)
 		mainGroup.GET("/settings/models", h.SettingsModels)
 		mainGroup.GET("/settings/transcription/models", h.requirePanelAdmin, h.settingsTranscriptionModels)
@@ -295,6 +302,7 @@ func (h *WebHandler) ChatSync(c *gin.Context) {
 	var safetyHTML bytes.Buffer
 	if err := templates.ChatSafetyRequests(sessionID, h.webSafetyRequests(c, sessionID)).Render(ctx, &safetyHTML); err == nil {
 		result["safety_html"] = safetyHTML.String()
+		result["server_time_ms"] = time.Now().UnixMilli()
 	}
 	if revision != c.Query("sidebar") {
 		var buf bytes.Buffer

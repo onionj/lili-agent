@@ -3,6 +3,7 @@ package handlers_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -43,7 +44,7 @@ func (m *webSafetyModel) Chat(ctx context.Context, req llm.ChatRequest) (*llm.Ch
 		FinishReason: "tool_calls",
 		Message: llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{{
 			ID: "safety-fixture", Type: "function", Function: function,
-		}}},
+		}, {ID: "second-fixture", Type: "function", Function: llm.ToolCallFunction{Name: "run_code", Arguments: `{"language":"bash","code":"printf ok > second-marker"}`}}}},
 	}}}, nil
 }
 
@@ -110,8 +111,19 @@ func TestWebChatSafetyDecision(t *testing.T) {
 				if tc.stream {
 					sendPath += "?stream=1"
 				}
-				send := request(http.MethodPost, sendPath, url.Values{"session_id": {session}, "message": {"Run the fixture."}}, nil)
-				require.Equal(t, http.StatusOK, send.Code)
+				done := make(chan *httptest.ResponseRecorder, 1)
+				go func() {
+					done <- request(http.MethodPost, sendPath, url.Values{"session_id": {session}, "message": {"Run the fixture."}}, nil)
+				}()
+				synctest.Wait()
+				select {
+				case <-done:
+					t.Fatal("turn returned before Safety decision")
+				default:
+				}
+				require.True(t, ag.IsSessionRunning(session))
+				require.NoFileExists(t, filepath.Join(root, "second-marker"))
+				finish := func() { require.Equal(t, http.StatusOK, (<-done).Code) }
 				assertUntouched()
 				pending := manager.ListPending()
 				require.Len(t, pending, 1)
@@ -127,6 +139,7 @@ func TestWebChatSafetyDecision(t *testing.T) {
 				reopened := request(http.MethodGet, pageURL, nil, nil)
 				value := `value="` + id + `"`
 				require.True(t, strings.Contains(reopened.Body.String(), value), "approval missing after reopening")
+				require.Contains(t, reopened.Body.String(), fmt.Sprintf(`data-safety-deadline="%d"`, pending[0].ExpiresAt.UnixMilli()))
 				require.True(t, strings.Contains(reopened.Body.String(), approvalLabel), "approve button missing")
 				require.True(t, strings.Contains(reopened.Body.String(), "Reject"), "reject button missing")
 				require.False(t, strings.Contains(request(http.MethodGet, pageURL, nil, map[string]string{"X-Test-Viewer": "yes"}).Body.String(), value), "approval visible to a viewer")
@@ -143,6 +156,8 @@ func TestWebChatSafetyDecision(t *testing.T) {
 
 				if tc.expires {
 					time.Sleep(time.Minute)
+					finish()
+					require.NoFileExists(t, filepath.Join(root, "second-marker"))
 					require.False(t, strings.Contains(request(http.MethodGet, pageURL, nil, nil).Body.String(), value), "expired approval visible after reopening")
 					require.NotContains(t, syncedApprovals(), id)
 					require.Equal(t, http.StatusConflict, decide(nil).Code)
@@ -168,6 +183,12 @@ func TestWebChatSafetyDecision(t *testing.T) {
 						go func() { statuses <- decide(nil).Code }()
 					}
 					require.ElementsMatch(t, []int{http.StatusOK, http.StatusConflict}, []int{<-statuses, <-statuses})
+				}
+				finish()
+				if tc.reject {
+					require.NoFileExists(t, filepath.Join(root, "second-marker"))
+				} else {
+					require.FileExists(t, filepath.Join(root, "second-marker"))
 				}
 				require.False(t, strings.Contains(request(http.MethodGet, pageURL, nil, nil).Body.String(), value), "decided approval visible after reopening")
 				form.Set("decision", "approve")

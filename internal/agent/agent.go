@@ -16,6 +16,7 @@ import (
 
 	"github.com/onionj/lili-agent/internal/attachments"
 	"github.com/onionj/lili-agent/internal/prompt"
+	"github.com/onionj/lili-agent/internal/safety"
 	"github.com/onionj/lili-agent/internal/scheduler"
 	"github.com/onionj/lili-agent/internal/tools"
 	"github.com/onionj/lili-agent/pkg/llm"
@@ -428,6 +429,7 @@ func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, on
 
 	modelTimeout := scheduler.RunContextFrom(runCtx).ModelRequestTimeout
 	// 4. ReAct loop
+modelLoop:
 	for iteration := 0; iteration < config.MaxIterations; iteration++ {
 		if errors.Is(runCtx.Err(), context.Canceled) {
 			return saveStopCheckpoint()
@@ -604,7 +606,7 @@ func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, on
 			messages = append(messages, assistantMsg)
 			persistTurnMessage(assistantMsg)
 
-			for _, tc := range assistantMsg.ToolCalls {
+			for index, tc := range assistantMsg.ToolCalls {
 				if errors.Is(runCtx.Err(), context.Canceled) {
 					return saveStopCheckpoint()
 				}
@@ -655,6 +657,23 @@ func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, on
 					Result:    resultStr,
 				})
 
+				if errors.Is(toolErr, safety.ErrRejected) || errors.Is(toolErr, safety.ErrExpired) {
+					for _, skipped := range assistantMsg.ToolCalls[index+1:] {
+						persistTurnMessage(llm.Message{Role: llm.RoleTool, ToolCallID: skipped.ID, Name: skipped.Function.Name, Content: `{"status":"skipped_after_safety_stop"}`})
+					}
+					finalResponseContent = "Safety approval expired. This turn stopped."
+					if errors.Is(toolErr, safety.ErrRejected) {
+						finalResponseContent = "Command rejected. This turn stopped."
+					}
+					if a.sessionLanguage(ctx) == "fa" {
+						finalResponseContent = "مهلت تأیید تمام شد. اجرای این درخواست متوقف شد."
+						if errors.Is(toolErr, safety.ErrRejected) {
+							finalResponseContent = "عملیات رد شد. اجرای این درخواست متوقف شد."
+						}
+					}
+					persistTurnMessage(llm.Message{Role: llm.RoleAssistant, Content: finalResponseContent})
+					break modelLoop
+				}
 				if errors.Is(runCtx.Err(), context.Canceled) {
 					return saveStopCheckpoint()
 				}

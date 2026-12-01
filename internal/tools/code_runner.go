@@ -136,6 +136,13 @@ func (t *CodeRunnerTool) Execute(ctx context.Context, rawArgs json.RawMessage) (
 		execution := safety.Execution{Session: scheduler.SessionFromContext(ctx), Language: lang, TimeoutSeconds: args.TimeoutSeconds, Web: safety.IsWebApprovalRequest(ctx)}
 		if isDangerous, reason := t.safetyManager.CheckSafety(args.Code); isDangerous && !t.safetyManager.ConsumeApproval(ctx, t.Name(), args.Code, execution) {
 			req := t.safetyManager.CreatePending(t.Name(), args.Code, reason, execution)
+			if req.Execution.Web {
+				if err := t.safetyManager.WaitWeb(ctx, req); err != nil {
+					return nil, err
+				}
+				return t.ExecuteApproved(ctx, req)
+			}
+
 			return map[string]any{
 				"status":              "requires_user_approval",
 				"approval_request_id": req.ID,

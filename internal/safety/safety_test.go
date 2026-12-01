@@ -107,3 +107,14 @@ func TestOneConcurrentDecisionSucceeds(t *testing.T) {
 	}
 	require.Equal(t, 1, winners)
 }
+
+func TestWebApprovalCancellationInvalidatesButtons(t *testing.T) {
+	mgr := safety.NewManager(true)
+	ctx, cancel := context.WithCancel(t.Context())
+	req := mgr.CreatePending("run_code", "fixture", "fixture", safety.Execution{Session: "chat", Web: true})
+	cancel()
+	require.ErrorIs(t, mgr.WaitWeb(ctx, req), context.Canceled)
+	require.Empty(t, mgr.ListPending())
+	_, err := mgr.DecideWeb(req.ID, "chat", true)
+	require.Error(t, err)
+}

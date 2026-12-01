@@ -25,6 +25,13 @@ func (t *FileOpsTool) requestHostDelete(ctx context.Context, path string) (any, 
 	req := t.safety.CreatePending(t.Name(), path, "Deleting a path outside the workspace", safety.Execution{
 		Session: session, Web: safety.IsWebApprovalRequest(ctx), FileIdentity: identity,
 	})
+	if req.Execution.Web {
+		if err := t.safety.WaitWeb(ctx, req); err != nil {
+			return nil, err
+		}
+		return t.ExecuteApproved(ctx, req)
+	}
+
 	return map[string]any{
 		"status":              "requires_user_approval",
 		"approval_request_id": req.ID,

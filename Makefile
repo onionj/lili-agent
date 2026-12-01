@@ -1,10 +1,12 @@
 OUTPUT_DIR := ./dist
-version := 0.1.0
+version ?= $(shell git describe --tags --exact-match --match 'v[0-9]*' HEAD 2>/dev/null || echo dev)
+release_pkg := github.com/onionj/lili-agent/internal/release
+build_flags := -s -w -X $(release_pkg).Version=$(version)
 BINARY_NAME := lili-agent
 SWAG ?= swag
 
 run: templates
-	go run cmd/main.go serve
+	go run -ldflags="$(build_flags)" ./cmd serve
 
 runtest: templates
 	go test ./... -v
@@ -39,14 +41,14 @@ PLATFORM_BINARIES := $(addprefix $(BINARY_NAME)-,$(PLATFORMS))
 
 # Default target: build for the current OS and architecture
 build: templates
-	CGO_ENABLED=0 go build -ldflags="-s -w -X main.version=$(version)" -o $(OUTPUT_DIR)/$(BINARY_NAME) ./cmd
+	CGO_ENABLED=0 go build -ldflags="$(build_flags)" -o $(OUTPUT_DIR)/$(BINARY_NAME) ./cmd
 
 # Target to build for all supported platforms
 buildall: $(addprefix build-,$(PLATFORMS))
 
 # Individual targets to build for specific platforms
 build-%: templates
-	CGO_ENABLED=0 GOOS=$(word 1,$(subst -, ,$*)) GOARCH=$(word 2,$(subst -, ,$*)) go build -ldflags="-s -w -X main.version=$(version)" -o $(OUTPUT_DIR)/$(BINARY_NAME)-$(word 1,$(subst -, ,$*))-$(word 2,$(subst -, ,$*))$(if $(findstring windows,$(word 1,$(subst -, ,$*))),.exe) ./cmd
+	CGO_ENABLED=0 GOOS=$(word 1,$(subst -, ,$*)) GOARCH=$(word 2,$(subst -, ,$*)) go build -ldflags="$(build_flags)" -o $(OUTPUT_DIR)/$(BINARY_NAME)-$(word 1,$(subst -, ,$*))-$(word 2,$(subst -, ,$*))$(if $(findstring windows,$(word 1,$(subst -, ,$*))),.exe) ./cmd
 
 # Target to clean the build directory
 cleanbuild:
