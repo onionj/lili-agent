@@ -631,14 +631,17 @@ prompt_settings() {
     local safe_value='^[A-Za-z0-9_./:@%+=,?&~-]+$'
     printf 'Listen on 127.0.0.1:PORT for local access, or 0.0.0.0:PORT for all IPv4 interfaces.\n' >&8
     printf 'Provider settings support 9router and other OpenAI-compatible endpoints.\n' >&8
-    for key in SERVER_ADDRESS CAPTCHA_ENABLED ROUTER_BASE_URL ROUTER_MODEL ROUTER_API_KEY TELEGRAM_BOT_TOKEN TELEGRAM_ALLOWED_USERS; do
+    for key in SERVER_ADDRESS CAPTCHA_ENABLED ROUTER_BASE_URL ROUTER_MODEL ROUTER_API_KEY TELEGRAM_BOT_TOKEN TELEGRAM_ALLOWED_USERS TELEGRAM_PROXY_URL; do
         current=$(env_value "$key" "$candidate")
         case "$key" in
-            ROUTER_API_KEY|TELEGRAM_BOT_TOKEN)
+            ROUTER_API_KEY|TELEGRAM_BOT_TOKEN|TELEGRAM_PROXY_URL)
                 display=unset
                 [[ -z $current ]] || display=set
                 tty_state=$(stty -g <&8)
                 stty -echo <&8
+                if [[ $key == TELEGRAM_PROXY_URL ]]; then
+                    display="$display, - clears it"
+                fi
                 printf '%s [%s, Enter keeps it]: ' "$key" "$display" >&8
                 IFS= read -r answer <&8 || fail 'Configuration canceled.'
                 stty "$tty_state" <&8
@@ -657,6 +660,15 @@ prompt_settings() {
                 [[ -z $requested_port ]] || ((10#${answer##*:} == 10#$requested_port)) || fail 'Listen port must match --port.'
                 ;;
             CAPTCHA_ENABLED) [[ $answer == true || $answer == false ]] || fail 'Enter true or false.' ;;
+            TELEGRAM_PROXY_URL)
+                if [[ $answer == - ]]; then
+                    answer=""
+                else
+                    local proxy_url_pattern='^(https?|socks5h?)://([A-Za-z0-9._~%:+-]+@)?([A-Za-z0-9.-]+|\[[A-Fa-f0-9:]+\])(:([0-9]{1,5}))?/?$'
+                    [[ $answer =~ $proxy_url_pattern ]] || fail 'Enter an HTTP, HTTPS or SOCKS5 proxy URL (percent-encode credentials).'
+                    local proxy_port=${BASH_REMATCH[5]:-}
+                    [[ -z $proxy_port ]] || ((10#$proxy_port > 0 && 10#$proxy_port <= 65535)) || fail 'Invalid proxy port.'
+                fi ;;
             TELEGRAM_ALLOWED_USERS) valid_ids "$answer" || fail 'Enter comma-separated positive numeric Telegram user IDs.' ;;
             ROUTER_BASE_URL)
                 valid_provider_url "$answer" ||

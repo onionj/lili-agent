@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -eu
+directory=$2
+while [ "$1" != chown ]; do shift; done
+owner=$4
+printf '%s\n' "${owner%:*}" > "$directory/.mock-owner"

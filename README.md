@@ -25,7 +25,7 @@ bash -c '
 '
 ```
 
-The installer starts with the default instance on a fresh server. If Lili is already installed, enter an existing instance name to update it or a new name to create a separate instance. New installs ask for your model, API endpoint and key. For Telegram, enter your bot token and numeric Telegram user ID.
+The installer starts with the default instance on a fresh server. If Lili is already installed, enter an existing instance name to update it or a new name to create a separate instance. New installs ask for your model, API endpoint and key. For Telegram, enter your bot token and numeric Telegram user ID. If the server needs a proxy to reach Telegram, set `TELEGRAM_PROXY_URL` in the installer or instance `.env` (for example, `socks5h://127.0.0.1:1080`). HTTP, HTTPS and SOCKS5 proxies support optional URL-encoded credentials. Restart the service after editing the file. With Docker, use an address reachable from the container and recreate the container.
 
 Choose the panel address during setup. Keep `127.0.0.1:8085` for access from the server, an SSH tunnel or a reverse proxy. Choose `0.0.0.0:8085` to listen on all IPv4 interfaces.
 

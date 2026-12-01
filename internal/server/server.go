@@ -137,7 +137,7 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 	var bot *telegram.Bot
 	if env.TelegramBotToken != "" {
 		var botErr error
-		bot, botErr = telegram.NewBot(env.TelegramBotToken, ag, logger)
+		bot, botErr = telegram.NewBot(env.TelegramBotToken, env.TelegramProxyURL, ag, logger)
 		if botErr != nil {
 			logger.Warn("telegram bot could not be initialized (check token or network)", map[string]any{"error": botErr.Error()})
 		} else {

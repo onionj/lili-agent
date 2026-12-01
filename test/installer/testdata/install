@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -eu
+args=()
+owner=
+while (($#)); do
+    case "$1" in
+       -o) owner=$2; shift 2 ;;
+       -g) shift 2 ;;
+       *) args+=("$1"); shift ;;
+    esac
+done
+"$REAL_INSTALL" "${args[@]}"
+if [[ -n $owner && ( $owner != root || ${args[${#args[@]}-1]} == */data ) ]]; then
+    printf '%s\n' "$owner" > "${args[${#args[@]}-1]}/.mock-owner"
+fi

@@ -59,6 +59,7 @@ type Env struct {
 	WebUploadMaxMiB int `mapstructure:"WEB_UPLOAD_MAX_MIB"`
 
 	// Telegram Bot configuration
+	TelegramProxyURL     string `mapstructure:"TELEGRAM_PROXY_URL"`
 	TelegramBotToken     string `mapstructure:"TELEGRAM_BOT_TOKEN"`
 	TelegramAllowedUsers string `mapstructure:"TELEGRAM_ALLOWED_USERS"` // Comma-separated positive numeric Telegram user IDs
 

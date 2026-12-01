@@ -23,6 +23,6 @@ Keep web turn execution independent of the HTTP request context so reloading a t
 
 ## Testing and review
 
-Place Go tests alongside their packages in `*_test.go` files using `TestBehaviorName` functions. Use Go’s `testing` package and existing Testify assertions. Put cross-package scenarios in `test/integration/`. For installer changes, also run `python3 test/installer/test_install.py`.
+Place Go tests alongside their packages in `*_test.go` files using `TestBehaviorName` functions. Use Go’s `testing` package and existing Testify assertions. Put cross-package scenarios in `test/integration/`. For installer changes, also run `go test -count=1 ./test/installer`.
 
 Use a short, descriptive commit subject such as `Restore tool progress after chat refresh`. In pull requests, describe the user-visible behavior, list verification commands, link relevant issues, and include screenshots for visual changes.

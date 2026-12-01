@@ -53,7 +53,7 @@ func TestTelegramIncomingVoiceReachesConversationWithOriginal(t *testing.T) {
 	}))
 	defer server.Close()
 	log := logger.NewDefault()
-	bot, err := NewBot("101:fixture", nil, log)
+	bot, err := NewBot("101:fixture", "", nil, log)
 	require.NoError(t, err)
 	defer bot.Stop()
 	bot.apiBaseURL, bot.httpClient = server.URL+"/bot101:fixture", server.Client()

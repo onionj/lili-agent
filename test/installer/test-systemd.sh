@@ -30,23 +30,14 @@ for name in "${names[@]}"; do
     if getent passwd "lili-agent-$name" >/dev/null; then echo "Test account already exists" >&2; exit 1; fi
 done
 trap cleanup EXIT
-mapfile -t ports < <(python3 - <<'PY'
-import socket
-from contextlib import ExitStack
-
-with ExitStack() as stack:
-    for _ in range(2):
-        sock = stack.enter_context(socket.socket())
-        sock.bind(("127.0.0.1", 0))
-        print(sock.getsockname()[1])
-PY
-)
 for i in 0 1; do
     name=${names[i]}
     access=()
     if ((i == 1)); then access=(--access isolated); fi
-    bash "$installer" --instance "$name" --install-dir "$root/$name" --port "${ports[i]}" \
+    bash "$installer" --instance "$name" --install-dir "$root/$name" \
         --non-interactive --binary "$binary" "${access[@]}"
+    ports[i]=$(sed -n 's/^SERVER_ADDRESS=127\.0\.0\.1://p' "$root/$name/.env")
+    [[ ${ports[i]} =~ ^[0-9]+$ ]]
     systemctl is-active --quiet "lili-agent-$name.service"
     curl -fsS --retry 5 --retry-connrefused "http://127.0.0.1:${ports[i]}/login" >/dev/null
     test -s "$root/$name/data/lili.db"

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -eu
+case "$2" in
+%u) echo 0 ;;
+%U) cat "$4/.mock-owner" ;;
+*) exec "$REAL_STAT" "$@" ;;
+esac

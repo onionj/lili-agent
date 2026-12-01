@@ -27,13 +27,13 @@ func TestBotConstructionDoesNotContactTelegram(t *testing.T) {
 	})
 	defer func() { http.DefaultTransport = previous }()
 
-	bot, err := NewBot("101:fixture", nil, logger.NewDefault())
+	bot, err := NewBot("101:fixture", "", nil, logger.NewDefault())
 	require.NoError(t, err)
 	bot.Stop()
 }
 
 func TestTelegramPollingDoesNotWaitForCommandRegistration(t *testing.T) {
-	bot, err := NewBot("101:fixture", nil, logger.NewDefault())
+	bot, err := NewBot("101:fixture", "", nil, logger.NewDefault())
 	require.NoError(t, err)
 	defer bot.Stop()
 

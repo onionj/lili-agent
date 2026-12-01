@@ -11,10 +11,12 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -157,19 +159,40 @@ func (b *Bot) isUserAllowed(user *User) bool {
 var botTokenPattern = regexp.MustCompile(`^[1-9][0-9]*:[A-Za-z0-9_-]+$`)
 
 // NewBot prepares a Telegram bot. Start connects it to Telegram.
-func NewBot(token string, agent *agent.Agent, logger *logger.Logger) (*Bot, error) {
+func NewBot(token, proxyURL string, agent *agent.Agent, logger *logger.Logger) (*Bot, error) {
 	token = strings.TrimSpace(token)
 	if !botTokenPattern.MatchString(token) {
 		return nil, fmt.Errorf("invalid Telegram bot token format")
 	}
 
+	client := &http.Client{Timeout: 65 * time.Second}
+	if proxyURL = strings.TrimSpace(proxyURL); proxyURL != "" {
+		u, err := url.Parse(proxyURL)
+		if err != nil || u.Hostname() == "" || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.HasSuffix(u.Host, ":") {
+			return nil, errors.New("invalid TELEGRAM_PROXY_URL: expected a proxy address")
+		}
+		switch u.Scheme {
+		case "http", "https", "socks5", "socks5h":
+		default:
+			return nil, errors.New("TELEGRAM_PROXY_URL supports http, https, socks5 and socks5h")
+		}
+		if port := u.Port(); port != "" {
+			n, err := strconv.ParseUint(port, 10, 16)
+			if err != nil || n == 0 {
+				return nil, errors.New("invalid TELEGRAM_PROXY_URL port")
+			}
+		}
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		transport.Proxy = http.ProxyURL(u)
+		client.Transport = transport
+	}
 	pollCtx, stopPolling := context.WithCancel(context.Background())
 	return &Bot{
 		token:       token,
 		apiBaseURL:  fmt.Sprintf("https://api.telegram.org/bot%s", token),
 		agent:       agent,
 		logger:      logger,
-		httpClient:  &http.Client{Timeout: 65 * time.Second},
+		httpClient:  client,
 		pollCtx:     pollCtx,
 		stopPolling: stopPolling,
 	}, nil

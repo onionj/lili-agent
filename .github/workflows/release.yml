@@ -38,7 +38,6 @@ jobs:
           CAPTCHA_ENABLED: "false"
         run: |
           bash -n scripts/install.sh
-          python3 test/installer/test_install.py
           go test -v -race ./...
 
       - name: Test two independent Linux services

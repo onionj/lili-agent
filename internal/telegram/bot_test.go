@@ -8,7 +8,7 @@ import (
 )
 
 func TestNewBotRejectsEmptyToken(t *testing.T) {
-	_, err := telegram.NewBot("", nil, logger.NewDefault())
+	_, err := telegram.NewBot("", "", nil, logger.NewDefault())
 	if err == nil {
 		t.Errorf("expected error for empty token")
 	}

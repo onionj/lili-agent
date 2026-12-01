@@ -73,7 +73,7 @@ func TestForeignBotCommandIsIgnored(t *testing.T) {
 }
 
 func TestTelegramRefreshMemoryTargetsTheOriginatingTopic(t *testing.T) {
-	bot, err := NewBot("101:fixture", nil, logger.NewDefault())
+	bot, err := NewBot("101:fixture", "", nil, logger.NewDefault())
 	require.NoError(t, err)
 	defer bot.Stop()
 	replies := make(chan sendMessagePayload, 1)
@@ -533,7 +533,7 @@ func TestTelegramRequiresValidNumericAllowlist(t *testing.T) {
 
 func TestMalformedBotTokenRejectedBeforeConnection(t *testing.T) {
 	for _, token := range []string{"fixture", "0:secret", "42:part/path", "42:secret?query", "42:", ":secret"} {
-		_, err := NewBot(token, nil, logger.NewDefault())
+		_, err := NewBot(token, "", nil, logger.NewDefault())
 		require.Error(t, err, "invalid token")
 	}
 }
