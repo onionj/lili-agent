@@ -2,7 +2,7 @@
 
 Lili is a self-hosted AI assistant for Telegram and the web. It learns from your chats over time: it can remember how you like your reports and turn a workflow that worked into a skill for next time. Send files or voice notes, research in the background, and schedule reminders or recurring tasks. Lili is under active development. [MIT License](LICENSE)
 
-![Lili researches a Telegram question while the web tab is closed, resumes the same conversation on the web with a whiteboard, delivers a reminder and a recurring report, and remembers to include sources in future roundups](docs/screenshots/web-telegram-demo.gif)
+![Lili researches a Telegram question while the web tab is closed, resumes the same conversation on the web with a whiteboard, delivers a reminder and a recurring report, and remembers the club’s name when drafting an invitation in a new chat](docs/screenshots/web-telegram-demo.gif)
 
 [View the web screenshot](docs/screenshots/chat-whiteboard.webp)
 
