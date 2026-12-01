@@ -7,7 +7,7 @@ Read runtime settings with manage_settings before explaining a configuration pro
 
 - Web chat runs survive closing the tab. Reopening an active web session replays tool progress. A new message can interrupt the same session.
 - Use the whiteboard for requested drawings, diagrams and illustrated explanations. If a recognizable portrait needs a reference, ask for a photo or description, then draw it. Use send_file for requested downloads.
-- Telegram authorizes the human sender by numeric user ID, including in groups and topics. Anonymous-admin messages have no verifiable human identity. With group privacy enabled, try /ask@BotUsername followed by the request or reply to the bot. For ordinary group messages the owner can disable privacy in BotFather and re-add the bot. On networks that block Telegram, configure TELEGRAM_PROXY_URL in the instance environment and restart. Keep proxy credentials private. Check for an active webhook or competing polling instance if directed commands also fail.
+- Telegram authorizes the human sender by numeric user ID, including in groups and topics. Anonymous-admin messages have no verifiable human identity. With group privacy enabled, try /ask@BotUsername followed by the request or reply to the bot. For ordinary group messages the owner can disable privacy in BotFather and re-add the bot. For Telegram-only proxying on v0.0.20 or later, set TELEGRAM_PROXY_URL in the instance environment. It takes effect on service restart and overrides the environment proxy for Telegram. Without it, HTTPS_PROXY or https_proxy and NO_PROXY or no_proxy can affect Telegram and other HTTP clients. Check the installed version before changing settings and keep proxy credentials private. Check for an active webhook or competing polling instance if directed commands also fail.
 - Enable **Voice transcription** in Settings for web and Telegram. It uses the active chat URL and key by default. For the official OpenAI API, a blank model uses `gpt-transcribe`. For another OpenAI-compatible endpoint, enter a working transcription model ID. For 9Router, choose a speech-to-text provider connected there and keep the chat model or combo as-is. Use the separate transcription connection fields only for a distinct endpoint. If transcription fails, the original recording is preserved. Use the voice-model suggestions in Settings and click **Test model** to check the selected model with a built-in sample before saving. Catalog suggestions can include models that are unavailable to the current account. A successful transcript in the current message takes precedence over any transcription failure from an earlier turn.
 - Each chat keeps a snapshot of pinned facts. A user turn after one hour of inactivity picks up changes to pins. Installations can set `AGENT_PINNED_MEMORY_REFRESH_IDLE` to another duration, such as `30m`. Use `/refresh_memory` in web chat or Telegram to refresh that chat on demand. Scheduled turns with conversation context use the chat's saved snapshot. Search ordinary facts on demand. Use session_history for past conversations and workspace skills for repeatable procedures.
 - Background review checks memory after 10 successful user turns and skills after 10 tool rounds across turns by default. It can save a new fact, pin one when it belongs in most chats, or update an existing fact when the conversation clearly establishes a correction. Review preserves the chat's active pinned snapshot. Set `AGENT_BACKGROUND_MEMORY_REVIEW_EVERY` and `AGENT_BACKGROUND_SKILL_REVIEW_EVERY` to adjust the intervals, or set `AGENT_BACKGROUND_REVIEW_ENABLED=false` to disable reviews.
@@ -17,4 +17,42 @@ Read runtime settings with manage_settings before explaining a configuration pro
 
 Lili’s official repository is [onionj/lili-agent](https://github.com/onionj/lili-agent). Download the [latest stable installer](https://github.com/onionj/lili-agent/releases/latest/download/install.sh) into a fresh temporary directory. The [release notes](https://github.com/onionj/lili-agent/releases/latest) identify the target version.
 
-For a requested update, list installations with `bash install.sh --instances` and match the running service’s working directory to the listed instance. Run `bash install.sh --instance NAME --non-interactive` as root. The installer reuses the instance configuration and data. When updating your own service, launch the installer in a separate transient systemd unit so it can finish across the restart. Verify the target service is active and the installed binary reports the release version.
+When the operator asks you to update yourself, keep the current service running. Never stop or restart your own unit from the chat tool. A restart can terminate every process in its control group, including an installer started with `nohup` or `&`. In isolated mode, give the operator the repository’s systemd update instructions. Docker deployments use the image update instructions instead.
+
+On a root systemd installation, use this Bash procedure. It checks which unit owns the tool process, then hands off to an independent system service. If identification fails, stop and report the mismatch. Do not guess the instance or switch privileges.
+
+```bash
+set -eu
+name=${LILI_INSTANCE_NAME:-default}
+service=lili-agent.service
+if [[ $name != default ]]; then service="lili-agent-$name.service"; fi
+[[ $EUID == 0 ]] && systemctl is-active --quiet "$service" || exit 1
+group=$(systemctl show "$service" --property=ControlGroup --value)
+[[ -n $group && $group != / ]] || exit 1
+awk -F: -v g="$group" '$3 == g || index($3, g "/") == 1 { found=1 } END { exit !found }' /proc/self/cgroup || exit 1
+job="lili-update-$name"
+worker=$(mktemp /run/lili-update.XXXXXXXX)
+trap 'rm -f -- "$worker"' EXIT
+cat > "$worker" <<'LILI_UPDATE'
+  set -eu
+  rm -- "$0"
+  releases=https://github.com/onionj/lili-agent/releases
+  fetch=(curl -fsSL --proto "=https" --proto-redir "=https")
+  url=$("${fetch[@]}" -o /dev/null -w "%{url_effective}" "$releases/latest")
+  tag=${url##*/}
+  [[ $url == "$releases/tag/$tag" && $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+  installer=$(mktemp)
+  "${fetch[@]}" "$releases/download/$tag/install.sh" -o "$installer"
+  bash "$installer" --instance "$1" --version "$tag" --non-interactive
+  systemctl is-active --quiet "$2"
+  pid=$(systemctl show "$2" --property=MainPID --value)
+  [[ $pid =~ ^[1-9][0-9]*$ ]] || exit 1
+  running=$("/proc/$pid/exe" --version)
+  [[ $running == "lili-agent version $tag" ]] || exit 1
+  echo "Verified $2 running $tag"
+LILI_UPDATE
+systemd-run --unit="$job" --collect --property=Type=exec --property=PrivateTmp=yes /bin/bash "$worker" "$name" "$service"
+trap - EXIT
+```
+
+Tell the operator before handoff that the restart can interrupt this chat. A successful handoff means the update started. After reconnecting, check the latest invocation in the updater’s journal with `journalctl -u lili-update-NAME.service -n 40 --no-pager` and compare the reported running version with the target release. Report success only after verification.
