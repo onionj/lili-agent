@@ -28,8 +28,8 @@ func (m *UserManager) OpenLogin(ctx context.Context, user *models.User, session 
 		return err
 	}
 	result, err := tx.ExecContext(ctx, `INSERT INTO login_sessions(user_id,access_hash,refresh_hash,expires)
- SELECT id,?,?,? FROM users WHERE id=? AND password_hash=? AND is_active=1 AND deleted_at IS NULL`,
-		tokenHash(session.Token), tokenHash(session.RefreshToken), time.Now().Add(jwtutil.RefreshTokenTTL).Unix(), user.ID, user.PasswordHash)
+ SELECT id,?,?,? FROM users WHERE id=? AND password_hash=? AND username=? AND is_active=1 AND deleted_at IS NULL`,
+		tokenHash(session.Token), tokenHash(session.RefreshToken), time.Now().Add(jwtutil.RefreshTokenTTL).Unix(), user.ID, user.PasswordHash, user.Username)
 	if err != nil {
 		return err
 	}

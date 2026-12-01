@@ -297,3 +297,30 @@ func (m *UserManager) List(ctx context.Context, page, perPage int, usernameFilte
 
 	return users, total, nil
 }
+
+// ChangeCredentials updates only the verified account and revokes its logins atomically.
+func (m *UserManager) ChangeCredentials(ctx context.Context, user *models.User, username, hash string) error {
+	tx, err := m.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `UPDATE users SET username=?,password_hash=?,updated_at=?
+		WHERE id=? AND username=? AND password_hash=? AND deleted_at IS NULL AND is_active=1
+		AND NOT EXISTS (SELECT 1 FROM users WHERE username=? AND id<>?)`,
+		username, hash, time.Now().UTC(), user.ID, user.Username, user.PasswordHash, username, user.ID)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return sql.ErrNoRows
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM login_sessions WHERE user_id=?", user.ID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

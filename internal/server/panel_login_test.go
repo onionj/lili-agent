@@ -196,3 +196,61 @@ func TestIndependentPanelLogins(t *testing.T) {
 	require.NoError(t, db.Users.Update(ctx, user))
 	get("/settings", c, 303)
 }
+
+func TestChangePanelCredentials(t *testing.T) {
+	ctx := t.Context()
+	data := t.TempDir()
+	cfg := &envs.Env{DataDir: data, WorkspaceDir: filepath.Join(data, "workspace"), InitialAdminUser: "test-user", InitialAdminPass: "local-test-password", JWTSecret: "local-only-test-signing-key"}
+	db, err := database.New(ctx, filepath.Join(data, "lili.db"))
+	require.NoError(t, err)
+	defer db.Close(ctx)
+	log := logger.NewDefault()
+	_, err = database.NewMigrationManager(db.SQL, log).RunMigrations(ctx, cfg)
+	require.NoError(t, err)
+	cache := database.NewCacheManager()
+	defer cache.Close()
+	server, err := New(cfg, db, cache, log, true)
+	require.NoError(t, err)
+	call := func(method, path string, form url.Values, cookies []*http.Cookie, status int) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		for _, cookie := range cookies {
+			r.AddCookie(cookie)
+		}
+		w := httptest.NewRecorder()
+		server.GetRouter().ServeHTTP(w, r)
+		require.Equal(t, status, w.Code)
+		return w
+	}
+	login := func(name, pass string, status int) []*http.Cookie {
+		return call("POST", "/login", url.Values{"username": {name}, "password": {pass}}, nil, status).Result().Cookies()
+	}
+	const page = "/settings/account"
+	first := login(cfg.InitialAdminUser, cfg.InitialAdminPass, 303)
+	other := login(cfg.InitialAdminUser, cfg.InitialAdminPass, 303)
+	require.Contains(t, call("GET", page, nil, first, 200).Body.String(), cfg.InitialAdminUser)
+	form := url.Values{"username": {"renamed"}, "current_password": {"wrong"}}
+	call("POST", page, form, nil, 303)
+	call("POST", page, form, first, 403)
+	form.Set("current_password", cfg.InitialAdminPass)
+	occupied, err := db.Users.GetByUsername(ctx, cfg.InitialAdminUser)
+	require.NoError(t, err)
+	occupied.ID = ""
+	occupied.Username = "occupied-name"
+	require.NoError(t, db.Users.Create(ctx, occupied))
+	form.Set("username", occupied.Username)
+	call("POST", page, form, first, 409)
+	call("GET", page, nil, other, 200)
+	form.Set("username", "renamed")
+	require.Equal(t, "/login", call("POST", page, form, first, 303).Header().Get("Location"))
+	call("GET", page, nil, other, 303)
+	login(cfg.InitialAdminUser, cfg.InitialAdminPass, 401)
+	first = login("renamed", cfg.InitialAdminPass, 303)
+	form.Set("new_password", "updated-test-password")
+	call("POST", page, form, first, 422)
+	form.Set("confirm_password", "updated-test-password")
+	call("POST", page, form, first, 303)
+	call("GET", page, nil, first, 303)
+	login("renamed", cfg.InitialAdminPass, 401)
+	login("renamed", "updated-test-password", 303)
+}

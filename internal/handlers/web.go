@@ -173,6 +173,8 @@ func (h *WebHandler) RegisterRoutes(r *gin.Engine) {
 
 		// System Settings & Dynamic Models
 		mainGroup.GET("/settings", h.SettingsPage)
+		mainGroup.GET("/settings/account", h.PanelAccount)
+		mainGroup.POST("/settings/account", h.PanelAccount)
 		mainGroup.GET("/settings/release", func(c *gin.Context) {
 			c.Header("Cache-Control", "no-store")
 			renderTempl(c, http.StatusOK, templates.ReleaseStatus(release.Current(), h.releases.Latest()))
