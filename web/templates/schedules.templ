@@ -10,10 +10,10 @@ import (
 templ SchedulesPage(jobs []scheduler.Job) {
 	@Layout(T(ctx, "Schedules & Automation", "زمان‌بندی"), "schedules") {
 		<div class="schedules-content">
-			<a href="/schedules" class="btn btn-secondary schedule-refresh">
+			<button type="button" class="btn btn-secondary schedule-refresh" hx-get="/schedules" hx-target="#schedule-list" hx-swap="outerHTML" hx-disabled-elt="this">
 				@Icon("refresh", "svg-icon-sm")
 				<span>{ T(ctx, "Refresh", "به‌روزرسانی") }</span>
-			</a>
+			</button>
 			<details class="schedule-create" open?={ len(jobs) == 0 }>
 				<summary class="btn btn-primary">
 					@Icon("plus", "svg-icon-sm")
@@ -63,29 +63,33 @@ templ SchedulesPage(jobs []scheduler.Job) {
 				</form>
 			</details>
 
-			<section class="schedule-list" aria-label={ T(ctx, "Scheduled tasks", "برنامه‌های زمان‌بندی‌شده") }>
-				<div class="table-container schedule-table-container">
-					<table class="data-table schedule-table" role="table" aria-label={ T(ctx, "Scheduled tasks", "برنامه‌های زمان‌بندی‌شده") }>
-						<thead role="rowgroup">
-							<tr role="row">
-								<th scope="col" role="columnheader">{ T(ctx, "Task", "برنامه") }</th>
-								<th scope="col" role="columnheader">{ T(ctx, "Schedule", "زمان‌بندی") }</th>
-								<th scope="col" role="columnheader">{ T(ctx, "Status", "وضعیت") }</th>
-								<th scope="col" role="columnheader">{ T(ctx, "Last result", "آخرین نتیجه") }</th>
-								<th scope="col" role="columnheader">{ T(ctx, "Actions", "عملیات") }</th>
-							</tr>
-						</thead>
-						<tbody id="schedules-table-body" role="rowgroup">
-							for _, job := range jobs {
-								@ScheduleRow(job)
-							}
-						</tbody>
-					</table>
-				</div>
-				<p class="schedule-empty">{ T(ctx, "No scheduled tasks yet.", "هنوز برنامه‌ای ثبت نشده است.") }</p>
-			</section>
+			@ScheduleList(jobs)
 		</div>
 	}
+}
+
+templ ScheduleList(jobs []scheduler.Job) {
+	<section id="schedule-list" class="schedule-list" aria-label={ T(ctx, "Scheduled tasks", "برنامه‌های زمان‌بندی‌شده") }>
+		<div class="table-container schedule-table-container">
+			<table class="data-table schedule-table" role="table" aria-label={ T(ctx, "Scheduled tasks", "برنامه‌های زمان‌بندی‌شده") }>
+				<thead role="rowgroup">
+					<tr role="row">
+						<th scope="col" role="columnheader">{ T(ctx, "Task", "برنامه") }</th>
+						<th scope="col" role="columnheader">{ T(ctx, "Schedule", "زمان‌بندی") }</th>
+						<th scope="col" role="columnheader">{ T(ctx, "Status", "وضعیت") }</th>
+						<th scope="col" role="columnheader">{ T(ctx, "Last result", "آخرین نتیجه") }</th>
+						<th scope="col" role="columnheader">{ T(ctx, "Actions", "عملیات") }</th>
+					</tr>
+				</thead>
+				<tbody id="schedules-table-body" role="rowgroup">
+					for _, job := range jobs {
+						@ScheduleRow(job)
+					}
+				</tbody>
+			</table>
+		</div>
+		<p class="schedule-empty">{ T(ctx, "No scheduled tasks yet.", "هنوز برنامه‌ای ثبت نشده است.") }</p>
+	</section>
 }
 
 templ ScheduleContextOptions(mode scheduler.ContextMode) {

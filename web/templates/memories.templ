@@ -22,25 +22,25 @@ templ MemoriesPage(items []tools.MemoryItem, pinnedMemoryChars int) {
 					</span>
 				</div>
 			</div>
-			<div style="display: flex; align-items: center; gap: 0.75rem;">
+			<div class="memory-toolbar-actions">
 				<input
 					type="text"
 					id="memory-search"
 					class="form-input"
-					style="padding: 0.45rem 0.85rem; font-size: 0.85rem; min-width: 220px;"
+					style="padding: 0.45rem 0.85rem; font-size: 0.85rem;"
 					placeholder={ T(ctx, "Search memories...", "جستجو در فکت‌ها...") }
 					name="q" hx-get="/memories" hx-trigger="input changed delay:250ms" hx-sync="this:replace" hx-select="#memory-results" hx-target="#memory-results" hx-swap="outerHTML"
 				/>
 				if len(items) > 0 {
 					<button
 						type="button"
-						class="btn btn-danger"
+						class="btn btn-danger memory-clear"
 						style="font-size: 0.8rem; padding: 0.45rem 0.85rem;"
 						hx-delete="/memories/clear"
 						hx-target="body"
 						hx-confirm={ T(ctx, "Are you sure you want to permanently clear all memories?", "⚠️ آیا از پاکسازی تمام فکت‌های حافظه اطمینان کامل دارید؟") }
 					>
-						{ T(ctx, "Clear All Memories", "پاکسازی کل حافظه") }
+						{ T(ctx, "Clear All Memories", "پاک‌سازی کل حافظه") }
 					</button>
 				}
 			</div>
@@ -121,12 +121,11 @@ templ MemoriesPage(items []tools.MemoryItem, pinnedMemoryChars int) {
 templ MemoryCard(it tools.MemoryItem, index int) {
 	<div
 		id={ "mem-card-" + it.ID }
-		class="memory-item-card"
+		class={ "memory-item-card", templ.KV("is-pinned", it.Pinned) }
  hx-on::response-error="LiliDialog.notice(event.detail.xhr.responseText)"
 		data-content={ it.Content }
-		style="background: var(--bg-primary); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.85rem 1rem; transition: border-color 0.15s ease;"
 	>
-		<div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.4rem;">
+		<div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.4rem;">
 			<div style="display: flex; align-items: center; gap: 0.5rem;">
 				<span class="tag tag-accent">{ fmt.Sprintf("#%d", index) }</span>
 				<span dir="ltr" style="font-size: 0.72rem; color: var(--text-muted); font-family: monospace;">
@@ -134,11 +133,19 @@ templ MemoryCard(it tools.MemoryItem, index int) {
 				</span>
 			</div>
 			<div style="display: flex; align-items: center; gap: 0.4rem;">
-				<button type="button" class="btn btn-secondary"
+				<button type="button" class="btn btn-secondary memory-pin"
+					aria-label={ T(ctx, "Pin memory", "سنجاق حافظه") }
+					aria-pressed={ fmt.Sprint(it.Pinned) }
+					if it.Pinned {
+						title={ T(ctx, "Unpin", "برداشتن سنجاق") }
+					} else {
+						title={ T(ctx, "Pin", "سنجاق کردن") }
+					}
 					hx-put={ fmt.Sprintf("/memories/%s/pin?pinned=%t", it.ID, !it.Pinned) }
 					hx-target={ "#mem-card-" + it.ID } hx-swap="outerHTML">
+					@Icon("pin", "svg-icon-sm")
 					if it.Pinned {
-						{ T(ctx, "Unpin", "برداشتن سنجاق") }
+						{ T(ctx, "Pinned", "سنجاق‌شده") }
 					} else {
 						{ T(ctx, "Pin", "سنجاق کردن") }
 					}

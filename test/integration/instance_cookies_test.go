@@ -30,7 +30,7 @@ func TestDashboardsOnSharedHostKeepSeparateCookies(t *testing.T) {
 	t.Setenv("HOST_URL", "http://localhost")
 	var urls []string
 	languages := []string{"fa", "en"}
-	for i, instance := range []string{"default", "second"} {
+	for i, instance := range []string{"default", "default"} {
 		t.Setenv("LILI_INSTANCE_NAME", instance)
 		ts, db, err := testutil.SetupTestServer()
 		require.NoError(t, err)
@@ -55,8 +55,12 @@ func TestDashboardsOnSharedHostKeepSeparateCookies(t *testing.T) {
 		names[cookie.Name] = true
 	}
 	require.Len(t, names, 6, "each instance should have access, refresh and language cookies")
-	for _, name := range []string{"access_token", "refresh_token", "agent_lang"} {
-		require.True(t, names[name])
+	for _, base := range urls {
+		target, err := url.Parse(base)
+		require.NoError(t, err)
+		for _, name := range []string{"access_token", "refresh_token", "agent_lang"} {
+			require.True(t, names[name+"_port_"+target.Port()])
+		}
 	}
 	for _, cookie := range jar.Cookies(target) {
 		if strings.HasPrefix(cookie.Name, "access_token_") {
@@ -67,6 +71,19 @@ func TestDashboardsOnSharedHostKeepSeparateCookies(t *testing.T) {
 		request(base+"/api/v1/users", http.StatusOK)
 		require.Contains(t, request(base+"/settings", http.StatusOK), `<html lang="`+languages[i]+`"`)
 	}
+	resp, err := client.PostForm(urls[0]+"/settings/account", url.Values{
+		"username": {"operator"}, "current_password": {"test-password"},
+		"new_password": {"changed-on-first-panel"}, "confirm_password": {"changed-on-first-panel"},
+	})
+	require.NoError(t, err)
+	resp.Body.Close()
+	require.Equal(t, http.StatusSeeOther, resp.StatusCode)
+	request(urls[0]+"/api/v1/users", http.StatusUnauthorized)
+	request(urls[1]+"/api/v1/users", http.StatusOK)
+	cookies, code, err := testutil.Login(urls[0], "operator", "changed-on-first-panel")
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, code)
+	jar.SetCookies(target, cookies)
 	request(urls[1]+"/logout", http.StatusSeeOther)
 	request(urls[1]+"/api/v1/users", http.StatusUnauthorized)
 	request(urls[0]+"/api/v1/users", http.StatusOK)

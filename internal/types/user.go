@@ -13,7 +13,7 @@ type UserResponseWrapper = APIResponse[UserResponse]
 // CreateUserRequest defines the request body for creating a new user.
 type CreateUserRequest struct {
 	Username    string   `json:"username" binding:"required,min=3,max=100"`
-	Password    string   `json:"password" binding:"required,min=12,max=128"`
+	Password    string   `json:"password" binding:"required,min=8,max=128"`
 	DisplayName string   `json:"displayName" binding:"omitempty,max=200"`
 	Roles       []string `json:"roles" binding:"required,max=20,dive,min=1,max=100"`
 }
@@ -21,7 +21,7 @@ type CreateUserRequest struct {
 // UpdateUserRequest defines the request body for updating a user.
 type UpdateUserRequest struct {
 	Username    *string  `json:"username" binding:"omitempty,min=3,max=100"`
-	Password    *string  `json:"password" binding:"omitempty,min=12,max=128"`
+	Password    *string  `json:"password" binding:"omitempty,min=8,max=128"`
 	DisplayName *string  `json:"displayName" binding:"omitempty,max=200"`
 	Roles       []string `json:"roles" binding:"omitempty,max=20,dive,min=1,max=100"`
 	IsActive    *bool    `json:"isActive"`

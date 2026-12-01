@@ -271,7 +271,7 @@ const docTemplate = `{
                 "password": {
                     "type": "string",
                     "maxLength": 128,
-                    "minLength": 12
+                    "minLength": 8
                 },
                 "roles": {
                     "type": "array",
@@ -361,7 +361,7 @@ const docTemplate = `{
                 "password": {
                     "type": "string",
                     "maxLength": 128,
-                    "minLength": 12
+                    "minLength": 8
                 },
                 "roles": {
                     "type": "array",

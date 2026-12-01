@@ -22,20 +22,20 @@ func (h *WebHandler) PanelAccount(c *gin.Context) {
 	ctx := c.Request.Context()
 	c.Header("Cache-Control", "no-store")
 	if c.Request.Method == http.MethodGet {
-		renderTempl(c, http.StatusOK, templates.PanelAccount(info.Username, ""))
+		renderTempl(c, http.StatusOK, templates.PanelAccount(info.Username, info.Username, ""))
 		return
 	}
 	name := strings.TrimSpace(c.PostForm("username"))
 	newPass := c.PostForm("new_password")
 	fail := func(code int, en, fa string) {
-		renderTempl(c, code, templates.PanelAccount(name, templates.T(ctx, en, fa)))
+		renderTempl(c, code, templates.PanelAccount(name, info.Username, templates.T(ctx, en, fa)))
 	}
 	if n := utf8.RuneCountInString(name); name == "" || (name != info.Username && (n < 3 || n > 100)) {
 		fail(422, "Use 3–100 characters for the username.", "نام کاربری باید بین ۳ تا ۱۰۰ نویسه باشد.")
 		return
 	}
-	if n := utf8.RuneCountInString(newPass); newPass != "" && (n < 12 || n > 128) {
-		fail(422, "Use 12–128 characters for the new password.", "رمز جدید باید بین ۱۲ تا ۱۲۸ نویسه باشد.")
+	if n := utf8.RuneCountInString(newPass); newPass != "" && (n < 8 || n > 128) {
+		fail(422, "Use 8–128 characters for the new password.", "رمز جدید باید بین ۸ تا ۱۲۸ نویسه باشد.")
 		return
 	}
 	if newPass != c.PostForm("confirm_password") {

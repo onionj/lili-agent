@@ -1020,6 +1020,10 @@ func (h *WebHandler) SchedulesPage(c *gin.Context) {
 			h.logger.Error("failed to list schedules", map[string]any{"error": err.Error()})
 		}
 	}
+	if c.GetHeader("HX-Target") == "schedule-list" {
+		renderTempl(c, http.StatusOK, templates.ScheduleList(jobs))
+		return
+	}
 	renderTempl(c, http.StatusOK, templates.SchedulesPage(jobs))
 }
 
@@ -1451,8 +1455,15 @@ func (h *WebHandler) WebAuthMiddleware() gin.HandlerFunc {
 			return
 		}
 
-		// Unauthorized: clear cookies and redirect to login
+		// An expired login must not look like a successful credential change.
 		middleware.ClearTokenCookies(c)
+		if path == "/settings/account" && c.Request.Method == http.MethodPost {
+			h.renderLogin(c, http.StatusUnauthorized, templates.T(c.Request.Context(),
+				"Your sign-in is no longer valid. Your changes were not saved. Sign in and try again.",
+				"نشست ورود معتبر نیست و تغییرات ذخیره نشد. دوباره وارد شوید و مشخصات حساب را تغییر دهید."), "")
+			c.Abort()
+			return
+		}
 		if c.GetHeader("HX-Request") == "true" {
 			c.Header("HX-Redirect", "/login")
 			c.AbortWithStatus(http.StatusUnauthorized)

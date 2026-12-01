@@ -2,6 +2,8 @@ package middleware
 
 import (
 	"encoding/base64"
+	"net"
+	"strconv"
 	"sync"
 
 	"net/http"
@@ -136,7 +138,13 @@ func ConfigureCookies(hostURL, instanceName string) gin.HandlerFunc {
 	}
 	secure := strings.HasPrefix(hostURL, "https://")
 	return func(c *gin.Context) {
-		c.Set(cookieSuffixKey, suffix)
+		scope := suffix
+		if _, port, err := net.SplitHostPort(c.Request.Host); err == nil {
+			if n, err := strconv.ParseUint(port, 10, 16); err == nil {
+				scope += "_port_" + strconv.FormatUint(n, 10)
+			}
+		}
+		c.Set(cookieSuffixKey, scope)
 		c.Set(cookieSecureKey, secure)
 		c.Next()
 	}

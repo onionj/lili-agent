@@ -97,6 +97,7 @@ templ Layout(title string, activeNav string) {
 							<h2 class="nav-group-label" id="nav-configuration">{ T(ctx, "Configuration", "پیکربندی") }</h2>
 							<ul class="nav-group-links">
 								@panelNavLink(activeNav == "settings", "/settings", "settings", "Settings & connections", "تنظیمات و اتصال‌ها")
+								@panelNavLink(activeNav == "account", "/settings/account", "shield", "Username & password", "نام کاربری و رمز عبور")
 							</ul>
 						</section>
 						<section class="nav-group" aria-labelledby="nav-workspace">

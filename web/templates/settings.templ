@@ -115,7 +115,10 @@ templ BuildSummary(build release.Build) {
 templ SettingsPage(st settings.Settings, successMsg string) {
 	@Layout(T(ctx, "Settings", "تنظیمات"), "settings") {
         @BuildSummary(release.Current())
-        <p><a class="btn" href={ panelURL(ctx, "/settings/account", "") }>{ T(ctx,"Change panel username or password","تغییر نام کاربری یا رمز عبور پنل") }</a></p>
+        <p><a class="btn btn-secondary account-settings-action" href={ panelURL(ctx, "/settings/account", "") }>
+            @Icon("shield")
+            { T(ctx,"Change panel username or password","تغییر نام کاربری یا رمز عبور پنل") }
+        </a></p>
 		if successMsg != "" {
 			<div style="background: var(--success-bg); border: 1px solid var(--success); border-radius: var(--radius); padding: 0.85rem 1.25rem; margin-bottom: 1.5rem; display: flex; align-items: center; gap: 0.5rem;">
 				@Icon("check")
@@ -436,21 +439,84 @@ templ SettingsPage(st settings.Settings, successMsg string) {
 	}
 }
 
-templ PanelAccount(username, message string) {
- @Layout(T(ctx,"Panel account","حساب پنل"),"settings") {
+templ PanelAccount(username, savedUsername, message string) {
+ @Layout(T(ctx,"Panel account","حساب پنل"),"account") {
   <section class="card">
    <h2>{ T(ctx,"Panel account","حساب پنل") }</h2>
    <p>{ T(ctx,"Saving signs you out on all devices. Sign in again with your updated credentials.","پس از ذخیره، از همهٔ دستگاه‌ها خارج می‌شوید. با مشخصات جدید دوباره وارد شوید.") }</p>
-   if message != "" {
-    <p role="alert">{ message }</p>
-   }
-   <form action="/settings/account" method="post" hx-boost="false">
-    <div class="form-group"><label class="form-label" for="account-name">{ T(ctx,"Username","نام کاربری") }</label><input class="form-input" id="account-name" name="username" value={ username } autocomplete="username" required/></div>
+   <p class="account-error" role="alert" id="account-server-error" hidden?={ message == "" }>{ message }</p>
+   <form novalidate id="account-form" data-saved-name={ savedUsername }
+    data-current-error={ T(ctx,"Enter your current password.","رمز عبور فعلی را وارد کنید.") }
+    data-name-error={ T(ctx,"Use 3–100 characters for the username.","نام کاربری باید بین ۳ تا ۱۰۰ نویسه باشد.") }
+    data-length-error={ T(ctx,"Use 8–128 characters for the new password.","رمز جدید باید بین ۸ تا ۱۲۸ نویسه باشد.") }
+    data-match-error={ T(ctx,"The new passwords do not match.","رمز جدید و تکرار آن یکسان نیستند.") }
+    data-unchanged-error={ T(ctx,"Enter a different username or password.","نام کاربری یا رمز جدیدی وارد کنید.") }
+    action="/settings/account" method="post" hx-boost="false">
+    <fieldset>
+     <legend>{ T(ctx,"Verify your account","تأیید حساب فعلی") }</legend>
+     <p>{ T(ctx,"Signed in as","حساب فعلی شما") } <bdi>{ savedUsername }</bdi></p>
     <div class="form-group"><label class="form-label" for="account-current">{ T(ctx,"Current password","رمز عبور فعلی") }</label><input class="form-input" id="account-current" name="current_password" type="password" autocomplete="current-password" required/></div>
-    <div class="form-group"><label class="form-label" for="account-new">{ T(ctx,"New password (optional, 12–128 characters)","رمز جدید (اختیاری، ۱۲ تا ۱۲۸ نویسه)") }</label><input class="form-input" id="account-new" name="new_password" type="password" autocomplete="new-password"/></div>
+    </fieldset>
+    <hr/>
+    <fieldset>
+     <legend>{ T(ctx,"New sign-in details","مشخصات ورود جدید") }</legend>
+    <div class="form-group"><label class="form-label" for="account-name">{ T(ctx,"New username","نام کاربری جدید") }</label><input class="form-input" id="account-name" name="username" value={ username } autocomplete="username" required/></div>
+    <div class="form-group"><label class="form-label" for="account-new">{ T(ctx,"New password (optional, 8–128 characters)","رمز جدید (اختیاری، ۸ تا ۱۲۸ نویسه)") }</label><input class="form-input" id="account-new" name="new_password" type="password" autocomplete="new-password"/></div>
     <div class="form-group"><label class="form-label" for="account-confirm">{ T(ctx,"Confirm new password","تکرار رمز جدید") }</label><input class="form-input" id="account-confirm" name="confirm_password" type="password" autocomplete="new-password"/></div>
+    </fieldset>
+    <p id="account-error" class="account-error" role="alert" hidden></p>
     <button class="btn btn-primary" type="submit">{ T(ctx,"Save and sign in again","ذخیره و ورود دوباره") }</button>
    </form>
+   <script>
+    (() => {
+      const form = document.getElementById('account-form');
+      const alert = document.getElementById('account-error');
+      const {username, current_password: current, new_password: next, confirm_password: confirm} = form.elements;
+      let invalidField;
+      function clearError() {
+        invalidField?.removeAttribute('aria-invalid');
+        invalidField?.removeAttribute('aria-describedby');
+        invalidField = null;
+        alert.hidden = true;
+      }
+      function showError(field, message) {
+        clearError();
+        field.after(alert);
+        field.setAttribute('aria-invalid', 'true');
+        field.setAttribute('aria-describedby', alert.id);
+        alert.textContent = message;
+        alert.hidden = false;
+        invalidField = field;
+      }
+      function validate() {
+        const name = username.value.trim();
+        const renamed = name !== form.dataset.savedName;
+        const nameLength = Array.from(name).length;
+        const passwordLength = Array.from(next.value).length;
+        if (!current.value) return [current, form.dataset.currentError];
+        if (!name || (renamed && (nameLength < 3 || nameLength > 100))) return [username, form.dataset.nameError];
+        if (passwordLength && (passwordLength < 8 || passwordLength > 128)) return [next, form.dataset.lengthError];
+        if (next.value !== confirm.value) return [confirm, form.dataset.matchError];
+        if (!renamed && (!next.value || next.value === current.value)) return [next, form.dataset.unchangedError];
+      }
+      form.addEventListener('submit', event => {
+        const error = validate();
+        if (error) {
+          event.preventDefault();
+          showError(...error);
+          error[0].focus();
+        }
+      });
+      form.addEventListener('input', event => {
+        document.getElementById('account-server-error').hidden = true;
+        if (event.target === invalidField) clearError();
+        if (event.target === next || event.target === confirm) {
+          if (confirm.value && confirm.value !== next.value) showError(confirm, form.dataset.matchError);
+          else if (invalidField === confirm) clearError();
+        }
+      });
+    })();
+   </script>
   </section>
  }
 }

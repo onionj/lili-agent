@@ -20,9 +20,21 @@ templ reviewMeter(title, unit string, remaining, interval int) {
 	<div class="review-meter">
 		<strong>{ title }</strong>
 		if interval>0 {
-			<span>{ fmt.Sprintf(T(ctx,"%s %s until review","%s %s تا مرور"),reviewNumber(ctx,remaining),unit) }</span>
+			if GetLang(ctx) == "fa" {
+				<span>{ fmt.Sprintf("در این دوره %s از %s %s ثبت شده است.", reviewNumber(ctx, interval - remaining), reviewNumber(ctx, interval), unit) }</span>
+			} else {
+				<span>{ fmt.Sprintf("%s %s until review", reviewNumber(ctx, remaining), unit) }</span>
+			}
 			<progress aria-label={ title } value={ fmt.Sprint(interval - remaining) } max={ fmt.Sprint(interval) }></progress>
-			<small>{ fmt.Sprintf(T(ctx,"Every %s %s","هر %s %s"),reviewNumber(ctx,interval),unit) }</small>
+			if GetLang(ctx) == "fa" {
+				if remaining > 0 {
+					<small>{ fmt.Sprintf("%s %s دیگر تا بررسی بعدی", reviewNumber(ctx, remaining), unit) }</small>
+				} else {
+					<small>آمادهٔ بررسی</small>
+				}
+			} else {
+				<small>{ fmt.Sprintf("Every %s %s", reviewNumber(ctx, interval), unit) }</small>
+			}
 		} else {
 			<span>{ T(ctx,"Disabled","خاموش") }</span>
 		}
@@ -43,8 +55,8 @@ templ ReviewMonitorPanel(m agent.ReviewMonitor, failed bool, session string) {
 			<p role="status">{ T(ctx,"Review in progress","مرور در حال اجراست") }</p>
 		}
 		<div class="review-meters">
-			@reviewMeter(T(ctx, "Memory", "مموری"), T(ctx, "replies", "پاسخ"), m.MemoryRemaining, m.MemoryEvery)
-			@reviewMeter(T(ctx, "Skills", "اسکیل"), T(ctx, "tool rounds", "دور ابزار"), m.SkillRemaining, m.SkillEvery)
+			@reviewMeter(T(ctx, "Memory", "بررسی حافظه"), T(ctx, "replies", "پاسخ"), m.MemoryRemaining, m.MemoryEvery)
+			@reviewMeter(T(ctx, "Skills", "بررسی اسکیل‌ها"), T(ctx, "tool rounds", "دور اجرای ابزار"), m.SkillRemaining, m.SkillEvery)
 		</div>
 		if failed {
 			<p>{ T(ctx,"Could not load review history.","تاریخچهٔ مرور در دسترس نیست.") }</p>

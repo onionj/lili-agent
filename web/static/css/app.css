@@ -2444,3 +2444,38 @@ body {
 .build-identity bdi, .release-status bdi { font-family: var(--mono-font, monospace); }
 .build-summary a { color: var(--accent); text-underline-offset: .2em; }
 .release-update { font-weight: 600; }
+
+.account-settings-action {
+  min-height: 2.75rem;
+  border: 1px solid var(--border);
+}
+.account-settings-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.memory-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+  max-width: 100%;
+}
+.memory-toolbar-actions .form-input { flex: 1 1 12rem; min-width: 0; }
+.memory-clear, .memory-pin { flex: none; white-space: nowrap; }
+.memory-item-card {
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  border-inline-start-width: 3px;
+  border-radius: var(--radius);
+  padding: .85rem 1rem;
+}
+.memory-item-card.is-pinned { border-inline-start-color: var(--accent); }
+.memory-pin[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.memory-pin[aria-pressed="true"] svg { fill: currentColor; }
+
+#account-form fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+#account-form legend { font-weight: 600; margin-block: 1rem .75rem; }
+#account-form hr { border: 0; border-block-start: 1px solid var(--border); margin-block: 1rem; }
+.account-error { color: var(--danger); font-weight: 600; }
+#account-form .form-input[aria-invalid="true"] { border-color: var(--danger); }
