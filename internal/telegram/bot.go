@@ -423,10 +423,8 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 			return
 
 		case "/compact", "/compress":
-			ctx, cancel := context.WithTimeout(turnCtx, 30*time.Second)
-			defer cancel()
-			_, stopTyping := b.startTyping(ctx, chatID, work.typingThreadID)
-			summary, err := b.agent.CompressSession(ctx, sessionID)
+			_, stopTyping := b.startTyping(turnCtx, chatID, work.typingThreadID)
+			summary, err := b.agent.CompressSession(turnCtx, sessionID)
 			stopTyping()
 			if err != nil {
 				b.sendReply(chatID, threadID, "❌ خطا در فشرده‌سازی تاریخچه: "+err.Error())
@@ -649,6 +647,12 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 	}
 
 	// 2. Progressive status log (only created when tools are actually called, Hermes style)
+	var retryMsgID int
+	defer func() {
+		if retryMsgID != 0 {
+			b.deleteMessage(chatID, retryMsgID)
+		}
+	}()
 	var statusMsgID int
 	var steps []string
 	var lastEditTime time.Time
@@ -658,12 +662,29 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 		}
 	}()
 
-	ctx, cancel := context.WithTimeout(turnCtx, 120*time.Second)
-	defer cancel()
-
-	resp, err := b.agent.ProcessStream(agent.WithBackgroundReview(ctx), sessionID, text, func(ev agent.AgentEvent) error {
+	resp, err := b.agent.ProcessStream(agent.WithBackgroundReview(turnCtx), sessionID, text, func(ev agent.AgentEvent) error {
 		if turnCtx.Err() != nil {
 			return turnCtx.Err()
+		}
+		if ev.Type == agent.EventRetry && ev.Retry != nil {
+			retry := ev.Retry
+			at := retry.NextAt.UTC().Format("15:04:05 UTC")
+			label := fmt.Sprintf("Model connection interrupted. Attempt %d of %d at %s.", retry.Attempt, retry.Limit, at)
+			if strings.EqualFold(b.agent.GetConfig().DefaultLanguage, "fa") {
+				label = fmt.Sprintf("ارتباط با مدل قطع شد. تلاش %d از %d ساعت %s.", retry.Attempt, retry.Limit, at)
+			}
+			if retryMsgID == 0 {
+				retryMsgID = b.sendInitialMessage(turnCtx, chatID, threadID, label)
+			} else {
+				b.editMessageContext(turnCtx, chatID, retryMsgID, label)
+			}
+		}
+		if ev.Type == agent.EventRetryStarted && retryMsgID != 0 {
+			label := "Reconnecting…"
+			if strings.EqualFold(b.agent.GetConfig().DefaultLanguage, "fa") {
+				label = "در حال تلاش مجدد…"
+			}
+			b.editMessageContext(turnCtx, chatID, retryMsgID, label)
 		}
 		if ev.Type == agent.EventToolCall {
 			// Mark previous step as done
@@ -698,7 +719,7 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 			if json.Unmarshal([]byte(ev.ToolResult), &result) == nil && result.ID != "" {
 				if req, ok := b.safetyMgr.Get(result.ID); ok && req.Status == safety.StatusPending &&
 					req.Execution.Session == sessionID && !req.Execution.Web && req.ToolName == ev.ToolName {
-					if b.sendApprovalPrompt(ctx, chatID, threadID, req) {
+					if b.sendApprovalPrompt(turnCtx, chatID, threadID, req) {
 						resumeTyping()
 					}
 				}

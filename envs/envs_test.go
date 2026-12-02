@@ -65,10 +65,10 @@ func TestNewEnvBackgroundReviewCadence(t *testing.T) {
 		wantEnabled                  bool
 		wantMemory, wantSkill        int
 	}{
-		{"default", "", "", "", true, 10, 10},
+		{"default", "", "", "", true, 10, 15},
 		{"memory disabled", "", "0", "12", true, 0, 12},
 		{"skill disabled", "", "15", "0", true, 15, 0},
-		{"automatic reviews disabled", "false", "", "", false, 10, 10},
+		{"automatic reviews disabled", "false", "", "", false, 10, 15},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("AGENT_BACKGROUND_REVIEW_ENABLED", tc.enabled)

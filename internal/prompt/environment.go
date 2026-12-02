@@ -13,6 +13,7 @@ import (
 type Environment struct {
 	CreatedAt time.Time
 	Language  string
+	Origin    string
 }
 
 func (e Environment) persian() bool {
@@ -27,7 +28,11 @@ func (e Environment) description() string {
 		date = jalali.FormatDateOnly(e.CreatedAt, true)
 		zone = "Tehran, Jalali"
 	}
-	return fmt.Sprintf("Session start date (%s): %s | System: %s/%s", zone, date, runtime.GOOS, runtime.GOARCH)
+	description := fmt.Sprintf("Session start date (%s): %s | System: %s/%s", zone, date, runtime.GOOS, runtime.GOARCH)
+	if e.Origin != "" {
+		description += " | Session origin: " + e.Origin
+	}
+	return description
 }
 
 func (e Environment) MessageTimePrefix(at time.Time) string {

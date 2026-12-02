@@ -132,6 +132,7 @@ func (h *WebHandler) RegisterRoutes(r *gin.Engine) {
 		mainGroup.POST("/chat/session/rename", h.ChatSessionRename)
 		mainGroup.POST("/chat/session/rename-ai", h.ChatSessionRenameAI)
 		mainGroup.POST("/chat/stop", h.ChatStop)
+		mainGroup.GET("/chat/history", h.ChatOlderHistory)
 		mainGroup.GET("/chat/sync", h.ChatSync)
 		mainGroup.GET("/chat/live", h.chatLive)
 		mainGroup.GET("/chat/file", h.ChatDownloadFile)
@@ -191,7 +192,11 @@ func (h *WebHandler) ChatPage(c *gin.Context) {
 	sessionID := c.DefaultQuery("session_id", "web-default")
 	sessions, _ := h.agent.GetSessionStore().ListSessions(c.Request.Context())
 	totalCount, _ := h.agent.GetSessionStore().GetHistoryCount(c.Request.Context(), sessionID)
-	history, _ := h.agent.GetSessionStore().GetHistory(c.Request.Context(), sessionID, 60)
+	history, cursor, err := h.agent.GetSessionStore().ChatHistoryPage(c.Request.Context(), sessionID, "", "")
+	if err != nil {
+		c.Status(http.StatusServiceUnavailable)
+		return
+	}
 	if _, live := h.liveTurns.Load(sessionID); live {
 		// The live bubble replays the current tool exchange itself.
 		for len(history) > 0 {
@@ -203,7 +208,7 @@ func (h *WebHandler) ChatPage(c *gin.Context) {
 			totalCount = -1
 		}
 	}
-	renderTempl(c, http.StatusOK, templates.ChatPage(sessionID, sessions, history, totalCount, sidebarRevision(sessions), h.webUploadMiB(), h.agent.IsSessionRunning(sessionID), h.webSafetyRequests(c, sessionID)))
+	renderTempl(c, http.StatusOK, templates.ChatPage(sessionID, sessions, history, cursor, totalCount, sidebarRevision(sessions), h.webUploadMiB(), h.agent.IsSessionRunning(sessionID), h.webSafetyRequests(c, sessionID)))
 }
 
 func (h *WebHandler) ChatNewSession(c *gin.Context) {
@@ -281,6 +286,26 @@ func (h *WebHandler) ChatStop(c *gin.Context) {
 	})
 }
 
+func (h *WebHandler) ChatOlderHistory(c *gin.Context) {
+	before := c.Query("before")
+	if before == "" {
+		c.Status(http.StatusBadRequest)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	history, cursor, err := h.agent.GetSessionStore().ChatHistoryPage(c.Request.Context(), c.DefaultQuery("session_id", "web-default"), before, "")
+	if err != nil {
+		c.Status(http.StatusServiceUnavailable)
+		return
+	}
+	var buf bytes.Buffer
+	if err := templates.ChatHistoryItems(history).Render(c.Request.Context(), &buf); err != nil {
+		c.Status(http.StatusInternalServerError)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"html": buf.String(), "cursor": cursor})
+}
+
 func (h *WebHandler) ChatSync(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	ctx := c.Request.Context()
@@ -315,7 +340,7 @@ func (h *WebHandler) ChatSync(c *gin.Context) {
 		result["sidebar_html"] = buf.String()
 	}
 	if !running && total != afterCount {
-		history, err := store.GetHistory(ctx, sessionID, 60)
+		history, cursor, err := store.ChatHistoryPage(ctx, sessionID, "", c.Query("from"))
 		if err != nil {
 			c.Status(http.StatusServiceUnavailable)
 			return
@@ -326,6 +351,7 @@ func (h *WebHandler) ChatSync(c *gin.Context) {
 			return
 		}
 		result["html"] = buf.String()
+		result["cursor"] = cursor
 	}
 	c.JSON(http.StatusOK, result)
 }
@@ -496,6 +522,9 @@ func (h *WebHandler) ChatSend(c *gin.Context) {
 
 		var call agent.ToolExecutionRecord
 		resp, err := h.agent.ProcessStream(turnCtx, sessionID, message, func(ev agent.AgentEvent) error {
+			if ev.Type == agent.EventRetry || ev.Type == agent.EventRetryStarted {
+				sendSSE(string(ev.Type), ev.Retry)
+			}
 			if ev.Type == agent.EventToolCall || ev.Type == agent.EventToolResult {
 				complete := ev.Type == agent.EventToolResult
 				if complete {
@@ -778,8 +807,7 @@ func (h *WebHandler) ChatClear(c *gin.Context) {
 		c.String(http.StatusInternalServerError, templates.T(c.Request.Context(), "Could not clear the conversation.", "پاک‌کردن پیام‌های گفتگو انجام نشد."))
 		return
 	}
-	msg := templates.T(c.Request.Context(), "Conversation messages cleared.", "پیام‌های گفتگو پاک شدند.")
-	c.String(http.StatusOK, fmt.Sprintf(`<div class="bubble-assistant" style="text-align: center; margin: 2rem auto; max-width: 400px;">%s</div><div id="new-messages"></div>`, msg))
+	renderTempl(c, http.StatusOK, templates.ChatClearedTranscript())
 }
 
 func (h *WebHandler) PromptPage(c *gin.Context) {

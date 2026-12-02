@@ -16,6 +16,7 @@ func TestLiveReviewRecognizesMilestone(t *testing.T) {
 	if os.Getenv("LILI_TEST_LIVE_ROUTER") != "1" {
 		t.Skip("requires configured router")
 	}
+	t.Chdir("../..")
 	cfg := envs.NewEnv()
 	client := llm.NewRouterClient(cfg.RouterBaseURL, cfg.RouterAPIKey, cfg.RouterModel, nil)
 	ag, db := setupTestAgent(t, nil)
@@ -23,7 +24,7 @@ func TestLiveReviewRecognizesMilestone(t *testing.T) {
 	ctx := t.Context()
 	const message = "I finished the placement assessment for my sailing course yesterday. The instructor recommended six weeks of practice before joining the advanced class."
 	ag.toolsRegistry.Register(tools.NewMemoryTool(ag.memoryManager))
-	turn := reviewCandidate{stream: true, request: llm.ChatRequest{Tools: ag.toolsRegistry.Definitions()}, user: message, answer: "How did the assessment go?", client: client}
+	turn := reviewCandidate{stream: true, request: llm.ChatRequest{Messages: []llm.Message{{Role: llm.RoleUser, Content: message}}, Tools: ag.toolsRegistry.Definitions()}, user: message, final: llm.Message{Role: llm.RoleAssistant, Content: "How did the assessment go?"}, client: client}
 	ag.runBackgroundReview(ctx, "synthetic-milestone", &turn, memoryReview, nil)
 	facts, err := ag.memoryManager.ListItems(ctx, 10)
 	require.NoError(t, err)

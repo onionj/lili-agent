@@ -245,7 +245,7 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 	}
 
 	if env.AgentBackgroundReviewEnabled {
-		ag.EnableBackgroundReviewCadence(env.AgentBackgroundMemoryReviewEvery, env.AgentBackgroundSkillReviewEvery, func(ctx context.Context, message string) error {
+		ag.EnableBackgroundReviewCadence(env.AgentBackgroundMemoryReviewEvery, env.AgentBackgroundSkillReviewEvery, 30*time.Second, func(ctx context.Context, message string) error {
 			_, chatID, threadID := scheduler.DestinationFromContext(ctx)
 			if bot == nil || chatID == 0 {
 				return nil

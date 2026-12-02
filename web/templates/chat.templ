@@ -79,7 +79,7 @@ templ ChatSessionRows(sessionID string, sessions []agent.SessionSummary) {
 					<button type="button" class="chat-session-menu-item" data-clear-session
 						hx-delete={ "/chat/clear?session_id=" + url.QueryEscape(s.ID) }
 						if s.ID == sessionID {
-							hx-target="#chat-messages" hx-swap="innerHTML"
+							hx-target="#chat-tail" hx-swap="innerHTML"
 						} else {
 							hx-swap="none"
 						}
@@ -104,7 +104,7 @@ templ ChatSessionRows(sessionID string, sessions []agent.SessionSummary) {
 	}
 }
 
-templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.Message, totalCount int, sidebarRevision string, uploadMiB int, running bool, requests []*safety.ApprovalRequest) {
+templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.Message, cursor string, totalCount int, sidebarRevision string, uploadMiB int, running bool, requests []*safety.ApprovalRequest) {
 	@Layout(T(ctx, "AI Chat & Sessions", "چت هوشمند"), "chat") {
 		<div class="chat-window" id="chat-window" data-session-id={ sessionID } data-history-count={ fmt.Sprintf("%d", totalCount) }>
 			<div class="chat-sidebar-scrim" aria-hidden="true" onclick="LiliChat.setChatSidebarOpen(false)"></div>
@@ -223,7 +223,11 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 				</div>
 
 				<div class="chat-messages" id="chat-messages">
-					@ChatTranscript(history, running)
+					<button type="button" class="btn chat-history-button" id="older-history" data-retry={ T(ctx,"Retry loading older messages","تلاش دوباره برای نمایش پیام‌های قدیمی‌تر") } data-before={ cursor } hidden?={ cursor=="" }>{ T(ctx,"Load older messages","نمایش پیام‌های قدیمی‌تر") }</button>
+					<div id="older-messages" style="display:contents"></div>
+					<div id="chat-tail" style="display:contents">
+						@ChatTranscript(history, running)
+					</div>
 				</div>
 
 
@@ -407,7 +411,39 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 				if (menu) menu.classList.remove('show');
 			}
 
-			let syncInProgress = false;
+			const older = document.getElementById('older-history');
+			const olderMessages = document.getElementById('older-messages');
+			const olderLabel = older.textContent;
+            let tailCursor = '';
+            let readingHistory = false;
+            older.addEventListener('click', async () => {
+                if (older.disabled || !older.dataset.before) return;
+                readingHistory = true;
+                const before = older.dataset.before;
+                older.disabled = true;
+                try {
+                    const params = new URLSearchParams({session_id:getSessionId(), before});
+                    const response = await fetch('/chat/history?' + params, {signal});
+                    if (!response.ok) throw new Error();
+                    const page = await response.json();
+                    if (!older.isConnected || older.dataset.before !== before) return;
+                    const pane = older.parentElement;
+                    const anchor = [...pane.querySelectorAll('.chat-bubble')].find(el => el.getBoundingClientRect().bottom > pane.getBoundingClientRect().top);
+                    const top = anchor?.getBoundingClientRect().top;
+                    const height = pane.scrollHeight;
+                    const offset = pane.scrollTop;
+                    olderMessages.insertAdjacentHTML('afterbegin', page.html);
+                    older.textContent = olderLabel;
+                    older.dataset.before = page.cursor;
+                    older.hidden = !page.cursor;
+                    tailCursor ||= before;
+                    if (anchor) pane.scrollTop += anchor.getBoundingClientRect().top - top;
+                    else pane.scrollTop = offset + pane.scrollHeight - height;
+                } catch (err) {
+                    if (!signal.aborted) older.textContent = older.dataset.retry;
+                } finally {older.disabled = false;}
+            },{signal});
+            let syncInProgress = false;
 			let chatRevision = 0;
 			const workingStatus = document.getElementById('session-working-status');
             let serverRunning = !workingStatus.hidden;
@@ -859,7 +895,14 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 								}
 							}
 
-							if (eventType === 'attachments_received') {
+							if (eventType === 'retry' || eventType === 'retry_started') {
+                                const label = thinkingBubble.querySelector('#thinking-status-label');
+                                if (eventType === 'retry') {
+                                    const retry = JSON.parse(dataStr);
+                                    const clock = new Date(retry.next_at).toLocaleTimeString(isRtl ? 'fa' : 'en', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+                                    label.textContent = isRtl ? 'ارتباط با مدل قطع شد. تلاش ' + retry.attempt + ' از ' + retry.limit + ' ساعت ' + clock : 'Model connection interrupted. Attempt ' + retry.attempt + ' of ' + retry.limit + ' at ' + clock;
+                                } else label.textContent = isRtl ? 'در حال تلاش مجدد…' : 'Reconnecting…';
+                            } else if (eventType === 'attachments_received') {
 								const label = thinkingBubble.querySelector('#thinking-status-label');
 								if (label) label.textContent = isRtl ? 'در حال بررسی پیوست‌ها…' : 'Processing attachments…';
 							} else if (eventType === 'steps') {
@@ -1103,11 +1146,12 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 				if (signal.aborted || syncInProgress) return;
 				const sessionId = getSessionId();
 				if (!sessionId) return;
-				const revision = chatRevision;
+				const requestedTail = tailCursor;
+                const revision = chatRevision;
 				const requestedSidebarRevision = sidebarRevision;
 				const requestedSafetyRevision = safetyRevision;
 				syncInProgress = true;
-				fetch('/chat/sync?session_id=' + encodeURIComponent(sessionId) + '&after_count=' + currentHistoryCount + '&sidebar=' + encodeURIComponent(requestedSidebarRevision), {signal})
+				fetch('/chat/sync?session_id=' + encodeURIComponent(sessionId) + '&after_count=' + currentHistoryCount + '&from=' + encodeURIComponent(requestedTail) + '&sidebar=' + encodeURIComponent(requestedSidebarRevision), {signal})
 					.then(function(r) { return r.json(); })
 					.then(function(data) {
 						if (revision !== chatRevision || !Number.isInteger(data.total_count)) return;
@@ -1117,11 +1161,20 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 							safetyHTML = data.safety_html;
 							updateSafetyTimers();
 						}
-						if (!isStreamingActive && typeof data.html === 'string') {
+						if (!isStreamingActive && typeof data.html === 'string' && requestedTail === tailCursor) {
 							const transcript = document.getElementById('chat-messages');
 							const nearBottom = transcript.scrollHeight - transcript.clientHeight - transcript.scrollTop <= 180;
 							const previousOffset = transcript.scrollTop;
-							transcript.innerHTML = data.html;
+							const tail = document.getElementById('chat-tail');
+                            if (tailCursor && data.cursor !== tailCursor && older.isConnected) {
+                                olderMessages.replaceChildren();
+                                tailCursor = '';
+                            }
+                            if (!tailCursor && older.isConnected) {
+                                older.dataset.before = data.cursor || '';
+                                older.hidden = !data.cursor;
+                            }
+                            tail.innerHTML = data.html;
 							currentHistoryCount = data.total_count;
 							if (nearBottom) scrollChatToBottom(true);
 							else transcript.scrollTop = previousOffset;
@@ -1210,13 +1263,23 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 
 			// Multi-stage scroll to bottom on load (ensuring fonts, cards & SVGs have rendered)
 			scrollChatToBottom(true);
-			setTimeout(function() { scrollChatToBottom(true); }, 60);
-			setTimeout(function() { scrollChatToBottom(true); }, 250);
-			setTimeout(function() { scrollChatToBottom(true); }, 600);
+			setTimeout(function() { if (!readingHistory) scrollChatToBottom(true); }, 60);
+			setTimeout(function() { if (!readingHistory) scrollChatToBottom(true); }, 250);
+			setTimeout(function() { if (!readingHistory) scrollChatToBottom(true); }, 600);
 
 			// Only scroll on HTMX swaps when the chat feed itself is updated (never on heartbeat)
 			document.body.addEventListener('htmx:afterSwap', function(evt) {
-				if (evt.detail.target && (evt.detail.target.id === 'new-messages' || evt.detail.target.id === 'chat-messages')) {
+				if (evt.detail.target?.id === 'chat-tail') {
+					chatRevision++;
+					currentHistoryCount = 0;
+					tailCursor = '';
+					older.dataset.before = '';
+					older.textContent = olderLabel;
+					older.hidden = true;
+					olderMessages.replaceChildren();
+					readingHistory = false;
+				}
+				if (evt.detail.target && (evt.detail.target.id === 'new-messages' || evt.detail.target.id === 'chat-tail')) {
 					scrollChatToBottom(true);
 				}
 			}, { signal });
@@ -1390,6 +1453,24 @@ templ ChatTranscript(history []llm.Message, running ...bool) {
 			</div>
 		</section>
 	}
+	@ChatHistoryItems(history)
+	@ChatTranscriptEnd(len(running) > 0 && running[0])
+}
+
+templ ChatClearedTranscript() {
+	<div class="bubble-assistant" style="text-align: center; margin: 2rem auto; max-width: 400px;">{ T(ctx, "Conversation messages cleared.", "پیام‌های گفتگو پاک شدند.") }</div>
+	@ChatTranscriptEnd(false)
+}
+
+templ ChatTranscriptEnd(running bool) {
+	<div id="new-messages"></div>
+    <div id="session-working-status" class="chat-bubble session-working" role="status" hidden?={ !running }>
+      @Icon("robot", "svg-icon-sm")
+      { T(ctx,"Lili is working…","لیلی در حال کار است…") }
+    </div>
+}
+
+templ ChatHistoryItems(history []llm.Message) {
 	for _, item := range BuildChatDisplayItems(history) {
 		if item.Role == "user" {
 			@ChatUserMessage(item.Content, item.Attachments)
@@ -1397,11 +1478,6 @@ templ ChatTranscript(history []llm.Message, running ...bool) {
 			@ChatMessageItem(item.Role, item.Content, item.ToolCalls)
 		}
 	}
-	<div id="new-messages"></div>
-    <div id="session-working-status" class="chat-bubble session-working" role="status" hidden?={ len(running)==0 || !running[0] }>
-      @Icon("robot", "svg-icon-sm")
-      { T(ctx,"Lili is working…","لیلی در حال کار است…") }
-    </div>
 }
 
 templ ChatSafetyRequests(sessionID string, requests []*safety.ApprovalRequest) {

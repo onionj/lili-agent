@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -148,6 +149,13 @@ func TestWebClearHistoryControlEncodesSessionID(t *testing.T) {
 	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/chat?session_id="+url.QueryEscape(session), nil))
 	require.Equal(t, http.StatusOK, response.Code)
 	require.Contains(t, response.Body.String(), `hx-delete="/chat/clear?session_id=Research+%26+Development"`)
+	require.Contains(t, response.Body.String(), `hx-target="#chat-tail"`)
+	cleared := httptest.NewRecorder()
+	router.ServeHTTP(cleared, httptest.NewRequest(http.MethodDelete, "/chat/clear?session_id="+url.QueryEscape(session), nil))
+	require.Equal(t, http.StatusOK, cleared.Code)
+	require.Contains(t, cleared.Body.String(), `id="new-messages"`)
+	require.Contains(t, cleared.Body.String(), `id="session-working-status"`)
+
 }
 
 func TestWebRefreshMemoryUpdatesOnlyTheSelectedChat(t *testing.T) {
@@ -324,6 +332,41 @@ func TestWebBackupDoesNotRequireModelCredentials(t *testing.T) {
 	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/backup", nil))
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.Contains(t, recorder.Body.String(), "Database backup")
+}
+
+func TestOlderChatPagesKeepCursorAcrossNewArrivals(t *testing.T) {
+	ag, router, done := setupTestAgent(t)
+	defer done()
+	handlers.NewWebHandler(ag, nil, nil, nil, nil, logger.NewDefault()).RegisterRoutes(router)
+	store := ag.GetSessionStore()
+	for i := 1; i <= 145; i++ {
+		require.NoError(t, store.AddMessage(t.Context(), "pages", llm.Message{Role: "user", Content: fmt.Sprintf("fixture-%03d", i)}))
+	}
+	messages, cursor, err := store.ChatHistoryPage(t.Context(), "pages", "", "")
+	require.NoError(t, err)
+	require.Len(t, messages, 60)
+	require.Equal(t, "fixture-086", messages[0].Content)
+	require.NoError(t, store.AddMessage(t.Context(), "pages", llm.Message{Role: "user", Content: "new arrival"}))
+	read := func(path string) (string, string) {
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		require.Equal(t, 200, rec.Code)
+		var page struct{ HTML, Cursor string }
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &page))
+		return page.HTML, page.Cursor
+	}
+	html, older := read("/chat/history?session_id=pages&before=" + cursor)
+	require.Contains(t, html, "fixture-026")
+	require.Contains(t, html, "fixture-085")
+	require.NotContains(t, html, "fixture-086")
+	html, end := read("/chat/history?session_id=pages&before=" + older)
+	require.Empty(t, end)
+	require.Contains(t, html, "fixture-001")
+	require.NotContains(t, html, "fixture-026")
+	html, same := read("/chat/sync?session_id=pages&after_count=145&from=" + cursor)
+	require.Equal(t, cursor, same)
+	require.Contains(t, html, "fixture-086")
+	require.Contains(t, html, "new arrival")
 }
 
 func TestWebChatSyncRendersOneCompletedToolTurn(t *testing.T) {

@@ -2,15 +2,25 @@ package agent
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"fmt"
 	"time"
 )
 
 type ReviewChange struct{ Target, Before, After string }
+type ReviewRequestUsage struct {
+	Input, Output int
+	Cached        *int
+}
 type ReviewTrace struct {
-	UserExcerpt string
-	Tools       []string
-	Proposal    string
+	UnmatchedEvidence int                  `json:",omitempty"`
+	Requests          []ReviewRequestUsage `json:",omitempty"`
+	ReusedPrefix      bool                 `json:",omitempty"`
+	UserExcerpt       string
+	Tools             []string
+	Failure           string `json:",omitempty"`
+	Proposal          string
 }
 
 type ReviewRun struct {
@@ -113,4 +123,30 @@ func (s *SessionStore) finishReview(ctx context.Context, id int64, sessionID str
 		return err
 	}
 	return tx.Commit()
+}
+
+// reviewResultPrefix reports completed work to its own conversation on the next
+// user turn. That turn persists its prefix, keeping subsequent replays stable.
+func (s *SessionStore) reviewResultPrefix(ctx context.Context, sessionID string) (string, error) {
+	var scope int
+	var outcome string
+	var count int
+	err := s.db.QueryRowContext(ctx, `SELECT scope,outcome,COALESCE(json_array_length(changes),0) FROM agent_review_runs
+ WHERE session_id=? AND outcome NOT IN ('unfinished','interrupted')
+ AND created_at >= (SELECT MAX(created_at) FROM agent_chat_messages WHERE session_id=? AND role='user')
+ ORDER BY id DESC LIMIT 1`, sessionID, sessionID).Scan(&scope, &outcome, &count)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	kind := "memory and skills"
+	switch reviewMode(scope) {
+	case memoryReview:
+		kind = "memory"
+	case skillReview:
+		kind = "skills"
+	}
+	return fmt.Sprintf("[Background %s review: %s, %d changes.]\n", kind, outcome, count), nil
 }

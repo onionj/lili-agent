@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -182,4 +184,57 @@ func TestStreamToolCallsKeepTheirIndexes(t *testing.T) {
 	require.JSONEq(t, `{"a":1}`, result[0].Function.Arguments)
 	require.Equal(t, "b", result[1].ID)
 	require.JSONEq(t, `{"b":2}`, result[1].Function.Arguments)
+}
+
+func TestCallerOwnedReconnectPreservesRetryAfter(t *testing.T) {
+	attempts := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		attempts++
+		w.Header().Set("Retry-After", "12")
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer server.Close()
+	client := NewRouterClient(server.URL, "", "test", server.Client())
+	_, err := client.ChatStream(WithoutInternalRetries(t.Context()), ChatRequest{}, nil)
+	var status *HTTPError
+	require.ErrorAs(t, err, &status)
+	require.Equal(t, 12*time.Second, status.RetryAfter)
+	require.Equal(t, 1, attempts)
+}
+
+func TestStreamReadsTerminalFrameWithoutTrailingNewline(t *testing.T) {
+	for _, end := range []string{"data:[DONE]", `data:{"choices":[{"finish_reason":"stop"}]}`, ""} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/event-stream")
+			fmt.Fprint(w, "data:{\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\n"+end)
+		}))
+		client := NewRouterClient(server.URL, "", "test", server.Client())
+		resp, err := client.ChatStream(t.Context(), ChatRequest{}, nil)
+		server.Close()
+		if end == "" {
+			require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+			continue
+		}
+		require.NoError(t, err)
+		require.Equal(t, "Hello", resp.Choices[0].Message.Content)
+	}
+}
+
+func TestStreamRequestsUsageAndReadsFinalUsageChunk(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			StreamOptions map[string]bool `json:"stream_options"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || !body.StreamOptions["include_usage"] {
+			http.Error(w, "missing stream usage option", http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: {\"choices\":[],\"usage\":{\"total_tokens\":23}}\n\ndata: [DONE]\n\n")
+	}))
+	defer server.Close()
+	client := NewRouterClient(server.URL, "", "test", server.Client())
+	resp, err := client.ChatStream(t.Context(), ChatRequest{}, nil)
+	require.NoError(t, err)
+	require.EqualValues(t, 23, resp.Usage.TotalTokens)
 }

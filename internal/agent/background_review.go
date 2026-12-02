@@ -19,11 +19,11 @@ import (
 var reviewSecret = regexp.MustCompile(`(?i)(?:gh[pousr]_[a-z0-9]{20,}|github_pat_[a-z0-9_]{20,}|sk-[a-z0-9_-]{16,}|[0-9]{8,}:[a-z0-9_-]{28,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|bearer\s+[a-z0-9._~+/=-]{10,}|(?:api[_ -]?key|password|passwd|jwt[_ -]?secret|bot[_ -]?token|secret)\s*[:=]\s*["']?[a-z0-9_./+~-]{8,})`)
 
 type reviewFact struct {
-	Action   string `json:"action"`
-	ID       string `json:"id,omitempty"`
-	Text     string `json:"text"`
-	Evidence string `json:"evidence"`
-	Pinned   *bool  `json:"pinned,omitempty"`
+	Action string `json:"action"`
+	ID     string `json:"id,omitempty"`
+	Text   string `json:"text"`
+
+	Pinned *bool `json:"pinned,omitempty"`
 }
 
 type reviewSkillPlan struct {
@@ -36,15 +36,9 @@ type reviewPlan struct {
 	Skill *reviewSkillPlan `json:"skill,omitempty"`
 }
 
-type reviewLine struct {
-	Role string `json:"role"`
-	Text string `json:"text"`
-}
-
 type reviewInput struct {
-	Conversation  []reviewLine                       `json:"conversation"`
-	ToolEvidence  []string                           `json:"tool_evidence,omitempty"`
-	ExistingFacts []tools.MemoryItem                 `json:"existing_facts,omitempty"`
+	CurrentPins   *[]string                          `json:"current_pinned_facts,omitempty"`
+	ExistingFacts []tools.MemoryItem                 `json:"-"`
 	Skills        map[string][]tools.ReviewSkillFile `json:"skills_read_during_chat,omitempty"`
 }
 
@@ -129,11 +123,6 @@ func foregroundReviewWrites(records []ToolExecutionRecord) (memory, skill bool) 
 
 func (a *Agent) gatherReviewInput(ctx context.Context, turn *reviewCandidate, mode reviewMode, files *tools.FileOpsTool) reviewInput {
 	input := reviewInput{Skills: make(map[string][]tools.ReviewSkillFile)}
-	appendLine := func(role, text string) {
-		if excerpt := reviewExcerpt(text, 650); excerpt != "" {
-			input.Conversation = append(input.Conversation, reviewLine{Role: role, Text: excerpt})
-		}
-	}
 	var skills []string
 	for _, record := range turn.tools {
 		if name := reviewFileRead(record.Name, record.Arguments, record.Result); name != "" {
@@ -144,8 +133,6 @@ func (a *Agent) gatherReviewInput(ctx context.Context, turn *reviewCandidate, mo
 	results := make(map[string]string)
 	for _, msg := range history {
 		switch msg.Role {
-		case llm.RoleUser, llm.RoleAssistant:
-			appendLine(msg.Role, msg.Content)
 		case llm.RoleTool:
 			results[msg.ToolCallID] = msg.Content
 		}
@@ -156,26 +143,6 @@ func (a *Agent) gatherReviewInput(ctx context.Context, turn *reviewCandidate, mo
 				skills = append(skills, name)
 			}
 		}
-	}
-	appendLine(llm.RoleUser, turn.user)
-	appendLine(llm.RoleAssistant, turn.answer)
-	for _, record := range turn.tools[max(0, len(turn.tools)-12):] {
-		status := "returned output"
-		var result struct {
-			Error   *json.RawMessage `json:"error"`
-			Success *bool            `json:"success"`
-			Status  string           `json:"status"`
-		}
-		if json.Unmarshal([]byte(record.Result), &result) == nil {
-			if result.Error != nil || (result.Success != nil && !*result.Success) || result.Status == "requires_user_approval" {
-				status = "failed or needs approval"
-			}
-		}
-		input.ToolEvidence = append(input.ToolEvidence, record.Name+": "+status)
-	}
-	if mode&memoryReview != 0 {
-		facts, _ := a.memoryManager.ListItems(ctx, 20)
-		input.ExistingFacts = reviewVisibleFacts(facts)
 	}
 	if files != nil && mode&skillReview != 0 {
 		budget := 12000
@@ -232,6 +199,10 @@ func (a *Agent) runBackgroundReview(ctx context.Context, sessionID string, turn 
 				a.logger.Warn("could not record background review result", map[string]any{"session_id": sessionID})
 			}
 		}
+		if run.Trace != nil {
+			fields["requests"] = run.Trace.Requests
+			fields["reused_prefix"] = run.Trace.ReusedPrefix
+		}
 		fields["outcome"] = outcome
 		fields["duration_ms"] = time.Since(start).Milliseconds()
 		a.logger.Info("background review finished", fields)
@@ -239,12 +210,43 @@ func (a *Agent) runBackgroundReview(ctx context.Context, sessionID string, turn 
 	tool, _ := a.toolsRegistry.Get("file_ops")
 	files, _ := tool.(*tools.FileOpsTool)
 	input := a.gatherReviewInput(ctx, turn, mode, files)
-	if len(input.Conversation) == 0 || ctx.Err() != nil {
+	if ctx.Err() != nil {
 		return
+	}
+	if mode&memoryReview != 0 {
+		current, err := a.memoryManager.CurrentPinnedFacts(ctx)
+		if err != nil {
+			outcome = "review_failed"
+			run.Trace.Failure = "memory_read_failed"
+			return
+		}
+		if !slices.Equal(current, turn.pinnedFacts) {
+			current = slices.DeleteFunc(current, reviewSecret.MatchString)
+			input.CurrentPins = &current
+		}
 	}
 	plan, err := a.reviewFork(ctx, turn, mode, &input, files, &run)
 	if err != nil {
 		outcome = "review_failed"
+		var status *llm.HTTPError
+		switch {
+		case errors.As(err, &status):
+			fields["failure"] = fmt.Sprintf("provider_http_%d", status.Status)
+		case errors.Is(err, context.DeadlineExceeded):
+			fields["failure"] = "timeout"
+		case errors.Is(err, context.Canceled):
+			fields["failure"] = "canceled"
+		case errors.Is(err, errReviewInvalidProposal), errors.Is(err, errReviewInvalidTools), errors.Is(err, errReviewNoChoice):
+			fields["failure"] = err.Error()
+
+		case errors.Is(err, errReviewFinalToolCall):
+			fields["failure"] = "missing_final_proposal"
+		default:
+			fields["failure"] = "model_request_failed"
+		}
+		if run.Trace != nil {
+			run.Trace.Failure = fields["failure"].(string)
+		}
 		return
 	}
 	// Retain the structured decision only. Raw model responses and reasoning are never persisted here.
@@ -256,14 +258,11 @@ func (a *Agent) runBackgroundReview(ctx context.Context, sessionID string, turn 
 	fields["proposed_skill"] = plan.Skill != nil
 	saved, pinned, updated := 0, 0, 0
 	for _, fact := range plan.Facts {
-		evidence := strings.TrimSpace(fact.Evidence)
+
 		if mode&memoryReview == 0 || ctx.Err() != nil {
 			break
 		}
-		if reviewSecret.MatchString(fact.Text) || len([]rune(evidence)) < 8 ||
-			!slices.ContainsFunc(input.Conversation, func(line reviewLine) bool {
-				return line.Role == llm.RoleUser && strings.Contains(line.Text, evidence)
-			}) {
+		if reviewSecret.MatchString(fact.Text) {
 			continue
 		}
 		switch fact.Action {

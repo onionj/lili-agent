@@ -92,7 +92,7 @@ func NewEnv() *Env {
 	config.AddConfigPath("../../..")
 	config.SetDefault("AGENT_BACKGROUND_REVIEW_ENABLED", true)
 	config.SetDefault("AGENT_BACKGROUND_MEMORY_REVIEW_EVERY", 10)
-	config.SetDefault("AGENT_BACKGROUND_SKILL_REVIEW_EVERY", 10)
+	config.SetDefault("AGENT_BACKGROUND_SKILL_REVIEW_EVERY", 15)
 
 	// Allow environment variables to override .env
 	config.AutomaticEnv()

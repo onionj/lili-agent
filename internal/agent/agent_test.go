@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/onionj/lili-agent/internal/prompt"
 	"github.com/onionj/lili-agent/internal/settings"
@@ -141,22 +142,23 @@ func TestSecondTurnPreservesModelPrefix(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte("private guide body"), 0600))
 	ag.toolsRegistry.Register(tools.NewFileOpsTool(root))
 	ctx := context.Background()
-	require.NoError(t, ag.sessionStore.SetSessionTitle(ctx, "cache", "cache"))
-	_, err = ag.Process(ctx, "cache", "first")
+	require.NoError(t, ag.sessionStore.SetSessionTitle(ctx, "tg:-123", "tg:-123"))
+	_, err = ag.Process(WithSessionOrigin(ctx, "Telegram (supergroup, chat_id=-123, topic_id=7)"), "tg:-123", "first")
 	require.NoError(t, err)
-	_, err = ag.Process(ctx, "cache", "second")
+	_, err = ag.Process(ctx, "tg:-123", "second")
 	require.NoError(t, err)
 	requests := ag.llmClient.(*mockLLMClient).requests
 	require.Len(t, requests, 2)
 	first := requests[0].Messages
 	require.Equal(t, first, requests[1].Messages[:len(first)])
+	require.Contains(t, first[0].Content, "Session origin: Telegram (supergroup, chat_id=-123, topic_id=7)")
 	require.NotContains(t, first[1].Content, "skills/گزارش-محلی/SKILL.md")
 	require.Contains(t, first[0].Content, "list `skills/` with `file_ops`")
 	preview, err := ag.InspectSessionPrompt(ctx, "new-preview", "hello")
 	require.NoError(t, err)
 	require.NotContains(t, preview.RawMessages[len(preview.RawMessages)-1].Content, "Workspace guides")
 	require.NotContains(t, first[1].Content, "private guide body")
-	history, err := ag.sessionStore.GetHistory(ctx, "cache", 20)
+	history, err := ag.sessionStore.GetHistory(ctx, "tg:-123", 20)
 	require.NoError(t, err)
 	require.Equal(t, "first", history[0].Content)
 }
@@ -368,6 +370,64 @@ func TestCompressSessionPreservesTranscript(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, summary)
 
+	// If the provider fails, the previous summary and active messages survive.
+	require.NoError(t, ag.sessionStore.AddMessage(ctx, "test", llm.Message{Role: llm.RoleUser, Content: "fourth"}))
+	before, err := ag.sessionStore.GetModelHistory(ctx, "test", 20)
+	require.NoError(t, err)
+	_, err = ag.CompressSession(ctx, "test")
+	require.ErrorContains(t, err, "no mock response")
+	after, err := ag.sessionStore.GetModelHistory(ctx, "test", 20)
+	require.NoError(t, err)
+	require.Equal(t, before, after)
+	history, err = ag.sessionStore.GetHistory(ctx, "test", 20)
+	require.NoError(t, err)
+	require.Len(t, history, 7)
+
+}
+
+func TestCompactionRetriesUnusableSummary(t *testing.T) {
+	for _, tc := range []struct{ name, second string }{{"recovery", "Summary"}, {"still empty", " "}} {
+		t.Run(tc.name, func(t *testing.T) {
+			ag, db := setupTestAgent(t, []*llm.ChatResponse{{Choices: []llm.Choice{{Message: llm.Message{Content: " "}}}}, {Choices: []llm.Choice{{Message: llm.Message{Content: tc.second}}}}})
+			defer db.Close()
+			for _, text := range []string{"first", "second", "third"} {
+				require.NoError(t, ag.sessionStore.AddMessage(t.Context(), "s", llm.Message{Role: llm.RoleUser, Content: text}))
+			}
+			summary, err := ag.CompressSession(t.Context(), "s")
+			if strings.TrimSpace(tc.second) == "" {
+				require.Error(t, err)
+				require.Empty(t, summary)
+			} else {
+				require.NoError(t, err)
+				require.Equal(t, tc.second, summary)
+			}
+			require.Equal(t, 2, ag.llmClient.(*mockLLMClient).callCount)
+			history, err := ag.sessionStore.GetHistory(t.Context(), "s", 10)
+			require.NoError(t, err)
+			require.Len(t, history, 3)
+		})
+	}
+}
+
+func TestAutomaticCompactionAfterThreshold(t *testing.T) {
+	ag, db := setupTestAgent(t, []*llm.ChatResponse{{Choices: []llm.Choice{{Message: llm.Message{Content: "Earlier decisions"}}}}})
+	defer db.Close()
+	ctx := context.Background()
+	const id = "auto-compact"
+	db.SetMaxOpenConns(1)
+	for _, topic := range []string{"first", "second", "third"} {
+		require.NoError(t, ag.sessionStore.AddMessage(ctx, id, llm.Message{Role: llm.RoleUser, Content: topic}))
+		require.NoError(t, ag.sessionStore.AddMessage(ctx, id, llm.Message{Role: llm.RoleAssistant, Content: topic + " answer"}))
+	}
+	require.NoError(t, ag.sessionStore.SetSessionTitle(ctx, id, id))
+	cfg := ag.GetConfig()
+	cfg.AutoCompressTokens = 1
+	ag.UpdateConfig(cfg)
+	ag.refreshSessionMetadata(id)
+	require.Eventually(t, func() bool {
+		messages, err := ag.sessionStore.GetModelHistory(ctx, id, 20)
+		return err == nil && len(messages) == 5 && strings.Contains(messages[0].Content, "Earlier decisions")
+	}, 3*time.Second, 10*time.Millisecond)
 }
 
 func TestCompactionRejectsStaleSnapshot(t *testing.T) {

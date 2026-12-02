@@ -95,7 +95,32 @@ templ ReviewMonitorPanel(m agent.ReviewMonitor, failed bool, session string) {
 					</summary>
 					<p>{ fmt.Sprintf(T(ctx,"%s model requests · %s reported tokens","%s درخواست مدل · %s توکن گزارش‌شده"),reviewNumber(ctx,run.Calls),reviewNumber(ctx,run.Tokens)) }</p>
 					if run.Trace!=nil {
-						if run.Trace.UserExcerpt!="" {
+						if len(run.Trace.Requests)>0 {
+                            <details><summary>{ T(ctx,"Model request breakdown","جزئیات درخواست‌های مدل") }</summary>
+                            if run.Trace.ReusedPrefix {
+ <p>{ T(ctx,"Conversation prefix reused","پیشوند مکالمه دوباره ارسال شد") }</p>
+ } else {
+ <p>{ T(ctx,"Conversation digest","چکیدهٔ مکالمه") }</p>
+ }
+                            <ol>
+                            for _,request:=range run.Trace.Requests {
+                                <li>{ fmt.Sprintf(T(ctx,"Input %d · output %d","ورودی %d · خروجی %d"),request.Input,request.Output) }
+                                if request.Cached!=nil {
+ { fmt.Sprintf(T(ctx," · cached %d"," · از کش %d"),*request.Cached) }
+ } else {
+ { T(ctx," · cache usage unreported"," · آمار کش گزارش نشده") }
+ }
+                                </li>
+                            }
+                            </ol></details>
+                        }
+                        if run.Trace.UnmatchedEvidence>0 {
+                            <p>{ fmt.Sprintf(T(ctx,"%d proposed facts skipped because their evidence could not be matched to the user’s message.","برای %d پیشنهاد، نقل‌قول با پیام کاربر تطبیق نداشت و ذخیره نشد."),run.Trace.UnmatchedEvidence) }</p>
+                        }
+                        if run.Trace.Failure!="" {
+                            <p>{ T(ctx,"Failure reason","دلیل خطا") } · <code dir="ltr">{ run.Trace.Failure }</code></p>
+                        }
+                        if run.Trace.UserExcerpt!="" {
 							<h4>{ T(ctx,"User message excerpt","بخشی از پیام کاربر") }</h4>
 							<blockquote dir="auto">{ run.Trace.UserExcerpt }</blockquote>
 						}

@@ -24,6 +24,10 @@ func (a *Agent) forgetBackgroundReview(sessionID string) {
 	if r := a.backgroundReview; r != nil {
 		r.mu.Lock()
 		if session := r.sessions[sessionID]; session != nil {
+			if session.timer != nil {
+				session.timer.Stop()
+				session.timer = nil
+			}
 			if session.cancel != nil {
 				session.cancel()
 			}
@@ -53,8 +57,9 @@ func WithBackgroundReview(ctx context.Context) context.Context {
 }
 
 type reviewCandidate struct {
+	pinnedFacts    []string
 	turn           uint64
-	user, answer   string
+	user           string
 	history        []llm.Message
 	tools          []ToolExecutionRecord
 	toolIterations int
@@ -70,6 +75,7 @@ type reviewSession struct {
 	turn, delivered uint64
 	memoryTurns     int
 	skillIterations int
+	timer           *time.Timer
 	cancel          context.CancelFunc
 }
 
@@ -81,20 +87,16 @@ type backgroundReviewer struct {
 	running     int
 	memoryEvery int
 	skillEvery  int
+	idleDelay   time.Duration
 	stopped     bool
 	notify      func(context.Context, string) error
 }
 
-// EnableBackgroundReview applies the same interval to both review types.
-func (a *Agent) EnableBackgroundReview(interval int, notify func(context.Context, string) error) {
-	a.EnableBackgroundReviewCadence(interval, interval, notify)
-}
-
 // EnableBackgroundReviewCadence configures independent memory and skill review intervals at startup.
-func (a *Agent) EnableBackgroundReviewCadence(memoryEvery, skillEvery int, notify func(context.Context, string) error) {
+func (a *Agent) EnableBackgroundReviewCadence(memoryEvery, skillEvery int, idleDelay time.Duration, notify func(context.Context, string) error) {
 	if memoryEvery > 0 || skillEvery > 0 {
 		a.backgroundReview = &backgroundReviewer{
-			sessions: make(map[string]*reviewSession), memoryEvery: memoryEvery, skillEvery: skillEvery, notify: notify,
+			idleDelay: idleDelay, sessions: make(map[string]*reviewSession), memoryEvery: memoryEvery, skillEvery: skillEvery, notify: notify,
 		}
 	}
 }
@@ -145,14 +147,21 @@ func (r *backgroundReviewer) beginTurn(sessionID string) uint64 {
 			var oldestID string
 			var oldest uint64 = r.sequence + 1
 			for id, entry := range r.sessions {
-				if entry.cancel == nil && entry.turn < oldest {
+				if entry.cancel == nil && entry.timer == nil && entry.turn < oldest {
 					oldestID, oldest = id, entry.turn
 				}
+			}
+			if oldestID == "" {
+				return 0
 			}
 			delete(r.sessions, oldestID)
 		}
 		session = &reviewSession{}
 		r.sessions[sessionID] = session
+	}
+	if session.timer != nil {
+		session.timer.Stop()
+		session.timer = nil
 	}
 	if session.cancel != nil {
 		session.cancel()
@@ -188,27 +197,37 @@ func (a *Agent) CompleteBackgroundReview(ctx context.Context, resp *AgentRespons
 	}
 	fields["memory_due"] = mode&memoryReview != 0
 	fields["skill_due"] = mode&skillReview != 0
-	if session.cancel != nil || r.running >= maxReviewWorkers {
-		a.logger.Debug("background review deferred while workers busy", fields)
-		return
-	}
-	reviewCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 45*time.Second)
-	session.cancel = cancel
-	r.running++
-	a.logger.Info("background review started", fields)
-	r.workers.Add(1)
-	go func() {
-		defer r.workers.Done()
-		defer cancel()
-		a.runBackgroundReview(reviewCtx, resp.SessionID, candidate, mode, r.notify)
+	var start func()
+	start = func() {
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		session.cancel = nil
-		r.running--
-		if session.turn == candidate.turn && reviewCtx.Err() == nil {
-			session.completeReview(mode)
+		if r.stopped || r.sessions[resp.SessionID] != session || session.turn != candidate.turn {
+			return
 		}
-	}()
+		if session.cancel != nil || r.running >= maxReviewWorkers {
+			session.timer = time.AfterFunc(time.Second, start)
+			return
+		}
+		session.timer = nil
+		reviewCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+		session.cancel = cancel
+		r.running++
+		a.logger.Info("background review started", fields)
+		r.workers.Add(1)
+		go func() {
+			defer r.workers.Done()
+			defer cancel()
+			a.runBackgroundReview(reviewCtx, resp.SessionID, candidate, mode, r.notify)
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			session.cancel = nil
+			r.running--
+			if session.turn == candidate.turn && reviewCtx.Err() == nil {
+				session.completeReview(mode)
+			}
+		}()
+	}
+	session.timer = time.AfterFunc(r.idleDelay, start)
 }
 
 // StopBackgroundReview cancels reviews before the session database closes.
@@ -220,6 +239,10 @@ func (a *Agent) StopBackgroundReview() {
 	r.mu.Lock()
 	r.stopped = true
 	for _, session := range r.sessions {
+		if session.timer != nil {
+			session.timer.Stop()
+			session.timer = nil
+		}
 		if session.cancel != nil {
 			session.cancel()
 		}

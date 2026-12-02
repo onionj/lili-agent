@@ -194,7 +194,7 @@ func (*steeringModel) Chat(context.Context, llm.ChatRequest) (*llm.ChatResponse,
 }
 
 func (m *steeringModel) ChatStream(ctx context.Context, req llm.ChatRequest, _ func(*llm.StreamChunk) error) (*llm.ChatResponse, error) {
-	if strings.HasSuffix(req.Messages[len(req.Messages)-1].Content, "] Draft an email") {
+	if strings.HasSuffix(req.Messages[len(req.Messages)-1].Content, "Draft an email") {
 		close(m.started)
 		<-ctx.Done()
 		return nil, ctx.Err()

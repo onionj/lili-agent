@@ -2479,3 +2479,6 @@ body {
 #account-form hr { border: 0; border-block-start: 1px solid var(--border); margin-block: 1rem; }
 .account-error { color: var(--danger); font-weight: 600; }
 #account-form .form-input[aria-invalid="true"] { border-color: var(--danger); }
+
+.chat-history-button { align-self: center; flex: none; margin-block-end: 1rem; }
+.chat-history-button[hidden] { display: none; }

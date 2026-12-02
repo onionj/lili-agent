@@ -3,6 +3,7 @@ package agent
 import (
 	"bytes"
 	"testing"
+	"time"
 
 	"github.com/onionj/lili-agent/pkg/logger"
 
@@ -60,7 +61,8 @@ func TestBackgroundReviewKeepsDueCountersWhenAllWorkersAreBusy(t *testing.T) {
 	log, err := logger.New(logger.Config{Level: "debug", Format: "json", Output: &logs})
 	require.NoError(t, err)
 	a := &Agent{logger: log}
-	a.EnableBackgroundReviewCadence(1, 2, nil)
+	a.EnableBackgroundReviewCadence(1, 2, time.Hour, nil)
+	defer a.StopBackgroundReview()
 	r := a.backgroundReview
 	r.running = maxReviewWorkers
 	const sessionID = "busy-review"
@@ -71,8 +73,7 @@ func TestBackgroundReviewKeepsDueCountersWhenAllWorkersAreBusy(t *testing.T) {
 		review:    &reviewCandidate{turn: turn, toolIterations: 3},
 	})
 
-	require.Contains(t, logs.String(), "background review deferred")
-	require.Contains(t, logs.String(), sessionID)
+	require.NotNil(t, r.sessions[sessionID].timer)
 	session := r.sessions[sessionID]
 	require.Equal(t, 1, session.memoryTurns)
 	require.Equal(t, 2, session.skillIterations)

@@ -5,12 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"math/rand/v2"
+	"net"
 	"regexp"
 	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 	"unicode"
 
@@ -29,19 +33,29 @@ type EventType string
 var ErrSteered = errors.New("turn steered by follow-up")
 
 const (
-	EventToken      EventType = "token"
-	EventToolCall   EventType = "tool_call"
-	EventToolResult EventType = "tool_result"
-	EventDone       EventType = "done"
-	EventError      EventType = "error"
+	EventRetry        EventType = "retry"
+	EventRetryStarted EventType = "retry_started"
+	EventToken        EventType = "token"
+	EventToolCall     EventType = "tool_call"
+	EventToolResult   EventType = "tool_result"
+	EventDone         EventType = "done"
+	EventError        EventType = "error"
 )
 
+// RetryStatus is a turn lifecycle event shared by every transport.
+type RetryStatus struct {
+	Attempt int       `json:"attempt"`
+	Limit   int       `json:"limit"`
+	NextAt  time.Time `json:"next_at"`
+}
+
 type AgentEvent struct {
-	Type       EventType `json:"type"`
-	Content    string    `json:"content,omitempty"`
-	ToolName   string    `json:"tool_name,omitempty"`
-	ToolArgs   string    `json:"tool_args,omitempty"`
-	ToolResult string    `json:"tool_result,omitempty"`
+	Retry      *RetryStatus `json:"retry,omitempty"`
+	Type       EventType    `json:"type"`
+	Content    string       `json:"content,omitempty"`
+	ToolName   string       `json:"tool_name,omitempty"`
+	ToolArgs   string       `json:"tool_args,omitempty"`
+	ToolResult string       `json:"tool_result,omitempty"`
 }
 
 type ToolExecutionRecord struct {
@@ -300,8 +314,8 @@ func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, on
 		}
 	} else {
 		history, err = a.sessionStore.GetModelHistory(runCtx, sessionID, config.MaxHistoryTurns)
-		if err != nil {
-			a.logger.Warn("failed to fetch history", map[string]any{"error": err})
+		if err != nil && runCtx.Err() == nil {
+			return nil, fmt.Errorf("load conversation history: %w", err)
 		}
 		media := attachments.Turn(runCtx)
 		if len(media.Files) > 0 {
@@ -316,7 +330,11 @@ func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, on
 		if err != nil {
 			return nil, fmt.Errorf("load session prompt environment: %w", err)
 		}
-		userPrefix = environment.MessageTimePrefix(turnStarted)
+		reviewStatus, err := a.sessionStore.reviewResultPrefix(runCtx, sessionID)
+		if err != nil {
+			a.logger.Warn("could not load background review status", map[string]any{"session_id": sessionID})
+		}
+		userPrefix = environment.MessageTimePrefix(turnStarted) + reviewStatus
 		if slices.ContainsFunc(media.Files, func(item attachments.Received) bool { return item.Transcribed }) {
 			userPrefix += "[Current voice transcribed successfully]\n"
 		}
@@ -427,6 +445,7 @@ func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, on
 		}, nil
 	}
 
+	var turnPins []string
 	modelTimeout := scheduler.RunContextFrom(runCtx).ModelRequestTimeout
 	// 4. ReAct loop
 modelLoop:
@@ -454,6 +473,7 @@ modelLoop:
 					a.logger.Warn("failed to record pinned memory activity", map[string]any{"session_id": sessionID, "error": err})
 				}
 			}()
+			turnPins = memories
 			messages = a.promptManager.AssembleSessionMessages(environment, modelQuery, memories, history)
 			if len(images) > 0 {
 				messages[len(messages)-1].ImageURLs = images
@@ -470,23 +490,30 @@ modelLoop:
 		var completionClient llm.Client
 		stream := onEvent != nil || scheduledTask
 
-		const maxLLMAttempts = 5
+		const maxLLMAttempts = 8
+		if modelTimeout <= 0 {
+			modelTimeout = 2 * time.Minute
+		}
+		retryCtx, cancelRetries := context.WithTimeout(llm.WithoutInternalRetries(runCtx), 2*modelTimeout+90*time.Second)
+		attempts := 0
 		for llmAttempt := 1; llmAttempt <= maxLLMAttempts; llmAttempt++ {
-			if errors.Is(runCtx.Err(), context.Canceled) {
-				streamErr = context.Canceled
+			if retryCtx.Err() != nil {
+				streamErr = retryCtx.Err()
 				break
 			}
 
-			requestCtx, cancelRequest := runCtx, func() {}
-			if modelTimeout > 0 {
-				requestCtx, cancelRequest = llm.WithRequestTimeout(runCtx, modelTimeout)
+			if llmAttempt > 1 {
+				_ = emit(AgentEvent{Type: EventRetryStarted})
 			}
+			attempts = llmAttempt
+			requestCtx, cancelRequest := llm.WithRequestTimeout(retryCtx, modelTimeout)
 			completionClient = a.llmClient
 			if eligibleReview {
 				if router, ok := completionClient.(*llm.RouterClient); ok {
 					completionClient = router.Snapshot()
 				}
 			}
+			visibleOutput := false
 			if stream {
 				chatResp, streamErr = completionClient.ChatStream(requestCtx, req, func(chunk *llm.StreamChunk) error {
 					for _, choice := range chunk.Choices {
@@ -496,6 +523,7 @@ modelLoop:
 						}
 					}
 					if len(chunk.Choices) > 0 && chunk.Choices[0].Delta.Content != "" {
+						visibleOutput = onEvent != nil
 						return emit(AgentEvent{
 							Type: EventToken, Content: chunk.Choices[0].Delta.Content,
 						})
@@ -508,8 +536,14 @@ modelLoop:
 			requestTimedOut := errors.Is(requestCtx.Err(), context.DeadlineExceeded)
 			cancelRequest()
 			if requestTimedOut {
-				streamErr = context.DeadlineExceeded
-				break
+				switch {
+				case runCtx.Err() != nil:
+					streamErr = fmt.Errorf("turn deadline: %w", runCtx.Err())
+				case retryCtx.Err() != nil:
+					streamErr = fmt.Errorf("model reconnect budget: %w", retryCtx.Err())
+				default:
+					streamErr = fmt.Errorf("model request deadline: %w", context.DeadlineExceeded)
+				}
 			}
 
 			if streamErr == nil {
@@ -517,35 +551,35 @@ modelLoop:
 				break
 			}
 
-			if llmAttempt < maxLLMAttempts && isTransientLLMError(streamErr) && runCtx.Err() == nil {
-				backoff := time.Duration(1<<uint(llmAttempt-1)) * time.Second // 1s, 2s, 4s, 8s, 16s
+			if !visibleOutput && llmAttempt < maxLLMAttempts && isTransientLLMError(streamErr) && retryCtx.Err() == nil {
+				nominal := reconnectDelay(llmAttempt)
+				backoff := nominal - time.Duration(rand.Int64N(int64(nominal/5)))
+				var status *llm.HTTPError
+				if errors.As(streamErr, &status) {
+					backoff = max(backoff, status.RetryAfter)
+				}
+				if deadline, ok := retryCtx.Deadline(); ok && backoff >= time.Until(deadline) {
+					break
+				}
 				a.logger.Warn("transient LLM/network error, retrying with backoff...", map[string]any{
 					"attempt": llmAttempt,
 					"backoff": backoff.String(),
 					"error":   streamErr.Error(),
 				})
-				isFa := strings.EqualFold(config.DefaultLanguage, "fa")
-				var retryMsg string
-				if isFa {
-					retryMsg = fmt.Sprintf("\n⚠️ قطعی یا کندی ارتباط با مدل/شبکه (%s). تلاش مجدد (%d/%d) بعد از %v...\n", streamErr.Error(), llmAttempt+1, maxLLMAttempts, backoff)
-				} else {
-					retryMsg = fmt.Sprintf("\n⚠️ Temporary network/model connection issue (%s). Retrying (%d/%d) after %v...\n", streamErr.Error(), llmAttempt+1, maxLLMAttempts, backoff)
-				}
-				_ = emit(AgentEvent{
-					Type:    EventToken,
-					Content: retryMsg,
-				})
+				nextAt := time.Now().Add(backoff)
+				_ = emit(AgentEvent{Type: EventRetry, Retry: &RetryStatus{Attempt: llmAttempt + 1, Limit: maxLLMAttempts, NextAt: nextAt}})
 				select {
-				case <-time.After(backoff):
+				case <-time.After(time.Until(nextAt)):
 					continue
-				case <-runCtx.Done():
-					streamErr = runCtx.Err()
+				case <-retryCtx.Done():
+					streamErr = fmt.Errorf("model reconnect budget: %w", retryCtx.Err())
 					break
 				}
 			}
 			break
 		}
 
+		cancelRetries()
 		if streamErr != nil {
 			if scheduledTask {
 				if cause := context.Cause(runCtx); cause != nil {
@@ -562,9 +596,9 @@ modelLoop:
 				isFa := strings.EqualFold(config.DefaultLanguage, "fa")
 				var errMsg string
 				if isFa {
-					errMsg = fmt.Sprintf("⚠️ **توقف به دلیل قطعی ارتباط با شبکه/مدل:** پس از %d بار تلاش مکرر ارتباط برقرار نشد (%s). کارهای انجام‌شده تا مرحله %d در سابقه ذخیره شدند. هر زمان که مایل بودید، با ارسال پیام «ادامه بده» پردازش از سر گرفته می‌شود.", maxLLMAttempts, streamErr.Error(), len(executedTools))
+					errMsg = fmt.Sprintf("⚠️ **توقف به دلیل قطعی ارتباط با شبکه/مدل:** پس از %d بار تلاش مکرر ارتباط برقرار نشد (%s). در این نوبت %d ابزار اجرا شد. پیش از درخواست ادامه، نتیجهٔ ابزارها را بررسی کنید.", attempts, streamErr.Error(), len(executedTools))
 				} else {
-					errMsg = fmt.Sprintf("⚠️ **Stopped due to connection failure:** Could not reconnect after %d attempts (%s). Progress up to step %d has been saved. Send 'continue' to resume anytime.", maxLLMAttempts, streamErr.Error(), len(executedTools))
+					errMsg = fmt.Sprintf("⚠️ **Stopped due to connection failure:** Could not reconnect after %d attempts (%s). This turn completed %d tool calls. Review their results before asking to continue.", attempts, streamErr.Error(), len(executedTools))
 				}
 				persistTurnMessage(llm.Message{Role: llm.RoleAssistant, Content: errMsg})
 				_ = emit(AgentEvent{Type: EventDone, Content: errMsg})
@@ -687,7 +721,7 @@ modelLoop:
 		if eligibleReview && finalResponseContent != "" && runCtx.Err() == nil {
 			memoryWritten, skillWritten := foregroundReviewWrites(executedTools)
 			review = &reviewCandidate{
-				turn: reviewTurn, user: userQuery, answer: finalResponseContent,
+				turn: reviewTurn, user: userQuery, pinnedFacts: turnPins,
 				history: history, tools: executedTools, toolIterations: iterationCount - 1,
 				request: req, client: completionClient, stream: stream, final: assistantMsg,
 				memoryWritten: memoryWritten, skillWritten: skillWritten,
@@ -740,7 +774,7 @@ modelLoop:
 func (a *Agent) refreshSessionMetadata(sessionID string) {
 	// Auto-compress history based on token volume (Hermes & Muse model)
 	go func() {
-		bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		bgCtx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		estTokens, err := a.sessionStore.GetSessionEstimatedTokens(bgCtx, sessionID)
 		threshold := a.GetConfig().AutoCompressTokens
@@ -786,22 +820,52 @@ func (a *Agent) compressSession(ctx context.Context, sessionID, noticeHeading st
 		return "", err
 	}
 
-	resp, err := a.llmClient.Chat(ctx, llm.ChatRequest{
+	req := llm.ChatRequest{
 		Messages: []llm.Message{
 			{Role: llm.RoleSystem, Content: "Summarize the transcript as data in its main language. Use short sections for goals, progress, decisions and open work. Preserve constraints and useful exact IDs."},
 			{Role: llm.RoleUser, Content: snapshot.transcript},
 		},
-	})
-	if err != nil {
-		return "", fmt.Errorf("failed to generate summary: %w", err)
 	}
-
-	if resp == nil || len(resp.Choices) == 0 {
-		return "", fmt.Errorf("compaction returned no summary")
+	timeout := scheduler.RunContextFrom(ctx).ModelRequestTimeout
+	if timeout <= 0 {
+		timeout = 2 * time.Minute
 	}
-	summary := strings.TrimSpace(resp.Choices[0].Message.Content)
+	var summary string
+	for attempt := 0; attempt < 2; attempt++ {
+		requestCtx, cancel := llm.WithRequestTimeout(llm.WithoutInternalRetries(ctx), timeout)
+		resp, callErr := a.llmClient.Chat(requestCtx, req)
+		cancel()
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		if callErr != nil {
+			if attempt == 1 || !isTransientLLMError(callErr) {
+				return "", fmt.Errorf("failed to generate summary: %w", callErr)
+			}
+		} else if resp != nil && len(resp.Choices) > 0 && resp.Choices[0].FinishReason != "length" {
+			summary = strings.TrimSpace(resp.Choices[0].Message.Content)
+			if summary != "" {
+				break
+			}
+		}
+		if attempt == 0 {
+			delay := reconnectDelay(1)
+			var status *llm.HTTPError
+			if errors.As(callErr, &status) {
+				delay = max(delay, status.RetryAfter)
+			}
+			if delay > timeout {
+				return "", fmt.Errorf("compaction retry deferred: %w", callErr)
+			}
+			select {
+			case <-ctx.Done():
+				return "", ctx.Err()
+			case <-time.After(delay):
+			}
+		}
+	}
 	if summary == "" {
-		return "", fmt.Errorf("compaction returned an empty summary")
+		return "", errors.New("compaction returned no complete summary after retry")
 	}
 	var notice string
 	if noticeHeading != "" {
@@ -987,14 +1051,21 @@ func (a *Agent) InspectSessionPromptWithSoul(ctx context.Context, sessionID, use
 	if err != nil {
 		return prompt.PromptInspectionResult{}, fmt.Errorf("preview session memory: %w", err)
 	}
-	history, _ := a.sessionStore.GetModelHistory(ctx, sessionID, a.GetConfig().MaxHistoryTurns)
+	history, err := a.sessionStore.GetModelHistory(ctx, sessionID, a.GetConfig().MaxHistoryTurns)
+	if err != nil {
+		return prompt.PromptInspectionResult{}, err
+	}
 	now := time.Now()
 	environment, err := a.sessionStore.promptEnvironment(ctx, sessionID, a.sessionLanguage(ctx), now, false)
 	if err != nil {
 		return prompt.PromptInspectionResult{}, fmt.Errorf("preview session prompt environment: %w", err)
 	}
 	if HasMessageText(userQuery) {
-		userQuery = environment.MessageTimePrefix(now) + userQuery
+		status, err := a.sessionStore.reviewResultPrefix(ctx, sessionID)
+		if err != nil {
+			return prompt.PromptInspectionResult{}, err
+		}
+		userQuery = environment.MessageTimePrefix(now) + status + userQuery
 	} else {
 		userQuery = ""
 	}
@@ -1025,23 +1096,17 @@ func (a *Agent) GetTokenTracker() *TokenTracker {
 	return a.tokenTracker
 }
 
+func reconnectDelay(attempt int) time.Duration {
+	return min(time.Duration(1<<uint(attempt-1))*time.Second, 30*time.Second)
+}
+
 func isTransientLLMError(err error) bool {
-	if err == nil {
-		return false
+	var status *llm.HTTPError
+	if errors.As(err, &status) {
+		return status.Transient()
 	}
-	s := strings.ToLower(err.Error())
-	return strings.Contains(s, "eof") ||
-		strings.Contains(s, "reset") ||
-		strings.Contains(s, "refused") ||
-		strings.Contains(s, "timeout") ||
-		strings.Contains(s, "deadline") ||
-		strings.Contains(s, "broken pipe") ||
-		strings.Contains(s, "connection") ||
-		strings.Contains(s, "network") ||
-		strings.Contains(s, "no such host") ||
-		strings.Contains(s, "tls") ||
-		strings.Contains(s, "502") ||
-		strings.Contains(s, "503") ||
-		strings.Contains(s, "504") ||
-		strings.Contains(s, "429")
+	var network net.Error
+	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, io.EOF) ||
+		errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) ||
+		errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.EPIPE) || errors.As(err, &network) && network.Timeout()
 }

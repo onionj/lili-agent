@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -77,6 +78,32 @@ func (c *RouterClient) clientForCompletion(ctx context.Context) *http.Client {
 	return c.httpClient
 }
 
+type retryOwnerKey struct{}
+
+func WithoutInternalRetries(ctx context.Context) context.Context {
+	return context.WithValue(ctx, retryOwnerKey{}, true)
+}
+
+type HTTPError struct {
+	Status     int
+	RetryAfter time.Duration
+	Body       string
+}
+
+func (e *HTTPError) Error() string   { return fmt.Sprintf("API error (status %d): %s", e.Status, e.Body) }
+func (e *HTTPError) Transient() bool { return isRetryableError(nil, e.Status) }
+
+func completionHTTPError(resp *http.Response, body []byte) *HTTPError {
+	var delay time.Duration
+	value := resp.Header.Get("Retry-After")
+	if seconds, err := strconv.ParseUint(value, 10, 32); err == nil {
+		delay = time.Duration(seconds) * time.Second
+	} else if date, err := http.ParseTime(value); err == nil {
+		delay = max(0, time.Until(date))
+	}
+	return &HTTPError{Status: resp.StatusCode, RetryAfter: delay, Body: string(body)}
+}
+
 // isRetryableError checks whether an HTTP error or status code is transient and can be retried
 func isRetryableError(err error, statusCode int) bool {
 	if statusCode == http.StatusTooManyRequests ||
@@ -119,7 +146,10 @@ func (c *RouterClient) Chat(ctx context.Context, req ChatRequest) (*ChatResponse
 
 	url := baseURL + "/chat/completions"
 
-	const maxAttempts = 3
+	maxAttempts := 3
+	if ctx.Value(retryOwnerKey{}) == true {
+		maxAttempts = 1
+	}
 	var lastErr error
 
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
@@ -169,7 +199,7 @@ func (c *RouterClient) Chat(ctx context.Context, req ChatRequest) (*ChatResponse
 		}
 
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			lastErr = fmt.Errorf("API error (status %d): %s", resp.StatusCode, string(bodyBytes))
+			lastErr = completionHTTPError(resp, bodyBytes)
 			if attempt < maxAttempts && isRetryableError(nil, resp.StatusCode) {
 				backoff := time.Duration(1<<(attempt-1)) * time.Second
 				select {
@@ -313,14 +343,20 @@ func (c *RouterClient) ChatStream(ctx context.Context, req ChatRequest, onChunk 
 	}
 	req.Stream = true
 
-	payload, err := json.Marshal(req)
+	payload, err := json.Marshal(struct {
+		ChatRequest
+		StreamOptions map[string]bool `json:"stream_options"`
+	}{req, map[string]bool{"include_usage": true}})
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal chat request: %w", err)
 	}
 
 	url := baseURL + "/chat/completions"
 
-	const maxAttempts = 3
+	maxAttempts := 3
+	if ctx.Value(retryOwnerKey{}) == true {
+		maxAttempts = 1
+	}
 	var resp *http.Response
 	var lastErr error
 
@@ -358,7 +394,7 @@ func (c *RouterClient) ChatStream(ctx context.Context, req ChatRequest, onChunk 
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 			errBody, _ := io.ReadAll(resp.Body)
 			resp.Body.Close()
-			lastErr = fmt.Errorf("API stream error (status %d): %s", resp.StatusCode, string(errBody))
+			lastErr = completionHTTPError(resp, errBody)
 			if attempt < maxAttempts && isRetryableError(nil, resp.StatusCode) {
 				backoff := time.Duration(1<<(attempt-1)) * time.Second
 				select {
@@ -396,8 +432,11 @@ func (c *RouterClient) ChatStream(ctx context.Context, req ChatRequest, onChunk 
 
 	for {
 		line, err := reader.ReadString('\n')
-		if err != nil {
+		if err != nil && !(errors.Is(err, io.EOF) && len(line) > 0) {
 			if errors.Is(err, io.EOF) {
+				if finishReason == "" {
+					return nil, io.ErrUnexpectedEOF
+				}
 				break
 			}
 			return nil, fmt.Errorf("stream read error: %w", err)

@@ -23,7 +23,7 @@ type telegramReviewModel struct {
 func (telegramReviewModel) Chat(_ context.Context, req llm.ChatRequest) (*llm.ChatResponse, error) {
 	for _, msg := range req.Messages {
 		if strings.HasPrefix(msg.Content, strings.TrimSpace(prompts.BackgroundReview)) {
-			return telegramModelResponse(`{"facts":[{"text":"User prefers UTC for all reports.","evidence":"use UTC for all my reports"}]}`), nil
+			return telegramModelResponse(`{"facts":[{"text":"User prefers UTC for all reports."}]}`), nil
 		}
 	}
 	return telegramModelResponse("Report ready."), nil
@@ -45,7 +45,7 @@ func TestTelegramBackgroundReviewFollowsReplyInSameTopic(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, sessions.SetSessionTitle(t.Context(), "tg:-123:topic:77", "Review fixture"))
 	bot.agent = agent.NewAgent(telegramReviewModel{}, tools.NewRegistry(), prompt.NewManager(""), memories, sessions, bot.logger)
-	bot.agent.EnableBackgroundReview(1, func(ctx context.Context, text string) error {
+	bot.agent.EnableBackgroundReviewCadence(1, 1, 0, func(ctx context.Context, text string) error {
 		_, chatID, threadID := scheduler.DestinationFromContext(ctx)
 		return bot.SendMessageContext(ctx, chatID, threadID, text)
 	})

@@ -90,6 +90,10 @@ func decodeFacts(row *sql.Row) ([]string, error) {
 	return facts, err
 }
 
+func (m *MemoryManager) CurrentPinnedFacts(ctx context.Context) ([]string, error) {
+	return decodeFacts(m.db.QueryRowContext(ctx, livePinnedFacts))
+}
+
 // PreviewSessionFacts projects the first turn when the session has no saved snapshot.
 func (m *MemoryManager) PreviewSessionFacts(ctx context.Context, sessionID string) ([]string, error) {
 	return decodeFacts(m.db.QueryRowContext(ctx, `SELECT COALESCE(

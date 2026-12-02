@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -59,9 +60,9 @@ func TestBackgroundReviewLearnsAfterDeliveryAndKeepsModelHistoryClean(t *testing
 		return testReviewResponse("Foreground answer")
 	}, review: func(_ context.Context, req llm.ChatRequest) (*llm.ChatResponse, error) {
 		requests <- req
-		return testReviewResponse(`{"facts":[{"text":"User prefers UTC in reports.","evidence":"always use UTC"},{"text":"Unverified statement.","evidence":"Foreground answer"}]}`), nil
+		return testReviewResponse(`{"facts":[{"text":"User prefers UTC in reports."},{"id":"invalid-on-add","text":"Invalid proposal."}]}`), nil
 	}}
-	ag.EnableBackgroundReview(2, func(ctx context.Context, text string) error {
+	ag.EnableBackgroundReviewCadence(2, 2, 0, func(ctx context.Context, text string) error {
 		_, chatID, threadID := scheduler.DestinationFromContext(ctx)
 		if chatID == -123 && threadID == 77 {
 			notices <- text
@@ -105,11 +106,45 @@ func TestBackgroundReviewLearnsAfterDeliveryAndKeepsModelHistoryClean(t *testing
 	require.Len(t, facts, 1)
 	require.False(t, facts[0].Pinned)
 	require.Equal(t, chat, facts[0].SourceSession)
+	status, err := ag.sessionStore.reviewResultPrefix(ctx, chat)
+	require.NoError(t, err)
+	require.Contains(t, status, "partially_applied, 1 changes")
 	history, err := ag.sessionStore.GetModelHistory(ctx, chat, 50)
 	require.NoError(t, err)
 	require.Len(t, history, 4)
 	for _, msg := range history {
 		require.NotContains(t, msg.Content, "Self-improvement review")
+	}
+}
+
+func TestBackgroundReviewWaitsForQuietAfterLatestReply(t *testing.T) {
+	ag, db := setupTestAgent(t, nil)
+	db.SetMaxOpenConns(1)
+	defer db.Close()
+	ctx := WithBackgroundReview(t.Context())
+	require.NoError(t, ag.sessionStore.SetSessionTitle(ctx, "quiet-session", "Quiet test"))
+	started := make(chan llm.ChatRequest, 3)
+	ag.llmClient = reviewTestModel{review: func(_ context.Context, req llm.ChatRequest) (*llm.ChatResponse, error) {
+		started <- req
+		return testReviewResponse(`{"facts":[]}`), nil
+	}}
+	ag.EnableBackgroundReviewCadence(1, 0, 150*time.Millisecond, nil)
+	defer ag.StopBackgroundReview()
+	for _, msg := range []string{"first reply", "second reply", "latest reply"} {
+		resp, err := ag.Process(ctx, "quiet-session", msg)
+		require.NoError(t, err)
+		ag.CompleteBackgroundReview(ctx, resp)
+		select {
+		case <-started:
+			t.Fatal("review started during burst")
+		case <-time.After(60 * time.Millisecond):
+		}
+	}
+	select {
+	case req := <-started:
+		require.Contains(t, fmt.Sprint(req.Messages), "latest reply")
+	case <-time.After(2 * time.Second):
+		t.Fatal("quiet session was not reviewed")
 	}
 }
 
@@ -125,9 +160,9 @@ func TestBackgroundReviewDropsPlanWhenNewMessageArrives(t *testing.T) {
 	ag.llmClient = reviewTestModel{review: func(_ context.Context, req llm.ChatRequest) (*llm.ChatResponse, error) {
 		close(started)
 		<-unblock // Simulate a provider returning a response despite cancellation.
-		return testReviewResponse(`{"facts":[{"text":"User prefers UTC.","evidence":"prefer UTC"}]}`), nil
+		return testReviewResponse(`{"facts":[{"text":"User prefers UTC."}]}`), nil
 	}}
-	ag.EnableBackgroundReview(1, nil)
+	ag.EnableBackgroundReviewCadence(1, 1, 0, nil)
 	resp, err := ag.Process(ctx, chat, "I prefer UTC.")
 	require.NoError(t, err)
 	ag.CompleteBackgroundReview(ctx, resp)
@@ -188,7 +223,7 @@ func TestBackgroundReviewPatchesSkillAfterToolIterations(t *testing.T) {
 			return testReviewResponse(`{"skill":{"name":"news-post","edits":[{"path":"SKILL.md","before":"Send headline first.","after":"Put the headline in the photo caption. See references/photo-posts.md."},{"path":"references/photo-posts.md","after":"Check that the caption starts with the headline and retains the image credit.\n"}]}}`), nil
 		},
 	}
-	ag.EnableBackgroundReview(2, func(_ context.Context, text string) error { notices <- text; return nil })
+	ag.EnableBackgroundReviewCadence(2, 2, 0, func(_ context.Context, text string) error { notices <- text; return nil })
 	defer ag.StopBackgroundReview()
 	resp, err := ag.Process(ctx, chat, "For future photo posts, the headline goes in the photo caption.")
 	require.NoError(t, err)
@@ -203,9 +238,9 @@ func TestBackgroundReviewPatchesSkillAfterToolIterations(t *testing.T) {
 	}
 	req := <-requests
 	require.NotEmpty(t, req.Tools)
-	require.Contains(t, req.Messages[1].Content, "skills_read_during_chat")
-	require.Contains(t, req.Messages[1].Content, "Keep the original image credit.")
-	require.NotContains(t, req.Messages[1].Content, secret)
+	require.Contains(t, req.Messages[len(req.Messages)-1].Content, "skills_read_during_chat")
+	require.Contains(t, req.Messages[len(req.Messages)-1].Content, "Keep the original image credit.")
+	require.NotContains(t, req.Messages[len(req.Messages)-1].Content, secret)
 	content, err := os.ReadFile(filepath.Join(skill, "SKILL.md"))
 	require.NoError(t, err)
 	require.Contains(t, string(content), "Put the headline in the photo caption.")
@@ -245,8 +280,8 @@ func TestBackgroundReviewAppliesCorrectionAndKeepsRunningSnapshot(t *testing.T) 
 	ag.llmClient = reviewTestModel{review: func(_ context.Context, req llm.ChatRequest) (*llm.ChatResponse, error) {
 		last := req.Messages[len(req.Messages)-1]
 		reviewRequests <- req
-		if last.Role != llm.RoleTool {
-			return &llm.ChatResponse{Choices: []llm.Choice{{Message: llm.Message{
+		if req.ToolChoice != "none" && last.Role != llm.RoleTool {
+			return &llm.ChatResponse{Usage: llm.Usage{PromptTokens: 16524}, Choices: []llm.Choice{{Message: llm.Message{
 				Role: llm.RoleAssistant,
 				ToolCalls: []llm.ToolCall{
 					{ID: "forbidden", Type: "function", Function: llm.ToolCallFunction{Name: "run_code", Arguments: string(toolConfig)}},
@@ -255,11 +290,11 @@ func TestBackgroundReviewAppliesCorrectionAndKeepsRunningSnapshot(t *testing.T) 
 			}}}}, nil
 		}
 		return testReviewResponse(`{"facts":[{"action":"update","id":"` + old.ID +
-			`","text":"The user prefers UTC for reports.","evidence":"Use UTC for every report"},{"action":"add","text":"` + newFact +
-			`","pinned":true,"evidence":"always address me as River"}]}`), nil
+			`","text":"The user prefers UTC for reports."},{"action":"add","text":"` + newFact +
+			`","pinned":true}]}`), nil
 	}}
 	notices := make(chan string, 1)
-	ag.EnableBackgroundReviewCadence(1, 0, func(_ context.Context, text string) error {
+	ag.EnableBackgroundReviewCadence(1, 0, 0, func(_ context.Context, text string) error {
 		notices <- text
 		return nil
 	})
@@ -277,6 +312,7 @@ func TestBackgroundReviewAppliesCorrectionAndKeepsRunningSnapshot(t *testing.T) 
 	first, next := <-reviewRequests, <-reviewRequests
 	require.Equal(t, first.Tools, next.Tools)
 	require.Equal(t, first.Messages, next.Messages[:len(first.Messages)])
+	require.NotEqual(t, "none", next.ToolChoice)
 	require.Contains(t, next.Messages[len(next.Messages)-2].Content, "Only scoped memory and skill reads")
 	require.Contains(t, next.Messages[len(next.Messages)-1].Content, old.Content)
 	require.NoFileExists(t, forbidden)
@@ -292,27 +328,18 @@ func TestBackgroundReviewAppliesCorrectionAndKeepsRunningSnapshot(t *testing.T) 
 	require.ElementsMatch(t, []string{updated.Content, newFact}, current)
 }
 
-func TestBackgroundReviewUsesDigestInsteadOfReplayingSensitivePrefix(t *testing.T) {
-	for _, msg := range []llm.Message{
-		{Role: llm.RoleUser, Content: "password = fixture-secret"},
-		{Role: llm.RoleUser, Content: "Look at this.", ImageURLs: []string{"data:image/png;base64,fixture"}},
-		{Role: llm.RoleTool, Content: strings.Repeat("long content ", reviewInputBudget)},
-	} {
-		turn := &reviewCandidate{request: llm.ChatRequest{Messages: []llm.Message{msg}}}
-		input := reviewInput{Conversation: []reviewLine{{Role: llm.RoleUser, Text: "Use a compact, safe digest."}}}
-		req, warm, err := reviewRequest(turn, memoryReview, input)
-		require.NoError(t, err)
-		require.False(t, warm)
-		require.Len(t, req.Messages, 2)
-		require.NotEqual(t, msg, req.Messages[0])
-		require.Contains(t, req.Messages[1].Content, "Use a compact, safe digest.")
-	}
+func TestReviewReplaysLargeConversation(t *testing.T) {
+	turn := reviewCandidate{request: llm.ChatRequest{Messages: []llm.Message{{Role: llm.RoleUser, Content: strings.Repeat(" word", 100000)}}}, final: llm.Message{Role: llm.RoleAssistant, Content: "Done"}}
+	req, _, err := reviewRequest(&turn, memoryReview, reviewInput{})
+	require.NoError(t, err)
+	require.Equal(t, turn.request.Messages, req.Messages[:1])
+	require.Equal(t, turn.final, req.Messages[1])
 }
 
 func TestReviewMonitorRecordsEmptyRejectedAndFailedRuns(t *testing.T) {
 	for _, tc := range []struct{ name, reply, want string }{
 		{"temporary", "{}", "no_change"},
-		{"unsupported proposal", `{"facts":[{"action":"add","text":"Invented fact","evidence":"never said this"}]}`, "no_edits_applied"},
+		{"unsupported proposal", `{"facts":[{"action":"add","text":""}]}`, "no_edits_applied"},
 		{"malformed response", "invalid", "review_failed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -325,7 +352,7 @@ func TestReviewMonitorRecordsEmptyRejectedAndFailedRuns(t *testing.T) {
 				result.Usage = llm.Usage{PromptTokens: 19, CompletionTokens: 2, TotalTokens: 21}
 				return result, nil
 			}}
-			ag.EnableBackgroundReviewCadence(1, 10, nil)
+			ag.EnableBackgroundReviewCadence(1, 10, 0, nil)
 			defer ag.StopBackgroundReview()
 			resp, err := ag.Process(ctx, "monitor", "Only for this reply, answer briefly.")
 			require.NoError(t, err)
@@ -342,10 +369,10 @@ func TestReviewMonitorRecordsEmptyRejectedAndFailedRuns(t *testing.T) {
 				if tc.want == "no_change" && r.Trace.Proposal != "{}" {
 					return false
 				}
-				if tc.want == "review_failed" && r.Trace.Proposal != "" {
+				if tc.want == "review_failed" && (r.Trace.Proposal != "" || r.Trace.Failure != "invalid_proposal") {
 					return false
 				}
-				return r.Outcome == tc.want && r.Memory && !r.Skill && r.Calls == 1 && r.Tokens == 21 && len(r.Changes) == 0 && m.MemoryRemaining == 1
+				return len(r.Trace.Requests) == 1 && r.Trace.Requests[0].Input == 19 && r.Trace.Requests[0].Output == 2 && r.Trace.Requests[0].Cached == nil && r.Outcome == tc.want && r.Memory && !r.Skill && r.Calls == 1 && r.Tokens == 21 && len(r.Changes) == 0 && m.MemoryRemaining == 1
 			}, 3*time.Second, 5*time.Millisecond)
 			other, err := ag.ReviewMonitor(ctx, "other")
 			require.NoError(t, err)
@@ -379,7 +406,7 @@ func TestReviewHistoryPagesIncludeOlderRuns(t *testing.T) {
 
 func TestReviewInstructionsMatchTrigger(t *testing.T) {
 	for _, mode := range []reviewMode{memoryReview, skillReview, memoryReview | skillReview} {
-		for _, warm := range []bool{false, true} {
+		for _, warm := range []bool{true} {
 			turn := reviewCandidate{}
 			if warm {
 				turn.request.Messages = []llm.Message{{Role: llm.RoleUser, Content: "Hello"}}
@@ -409,4 +436,72 @@ func TestReviewInterruptedAtStartIsRecorded(t *testing.T) {
 	var outcome string
 	require.NoError(t, db.QueryRow("SELECT outcome FROM agent_review_runs WHERE session_id='interrupted-at-start'").Scan(&outcome))
 	require.Equal(t, "interrupted", outcome)
+}
+
+func TestReviewOnlyAppendsChangedPins(t *testing.T) {
+	ag, db := setupTestAgent(t, nil)
+	defer db.Close()
+	ctx := t.Context()
+	item, err := ag.memoryManager.SaveNew(ctx, "First pinned fact")
+	require.NoError(t, err)
+	require.NoError(t, ag.memoryManager.SetPinned(ctx, item.ID, true))
+	_, err = ag.memoryManager.SaveNew(ctx, "Unrelated unpinned fact")
+	require.NoError(t, err)
+	parent := llm.ChatRequest{Messages: []llm.Message{{Role: llm.RoleSystem, Content: "Original system prompt"}}}
+	turn := reviewCandidate{request: parent, final: llm.Message{Role: llm.RoleAssistant, Content: "Done"}, pinnedFacts: []string{item.Content}}
+	check := func(expected string) {
+		t.Helper()
+		var called bool
+		turn.client = reviewTestModel{review: func(_ context.Context, req llm.ChatRequest) (*llm.ChatResponse, error) {
+			called = true
+			require.Equal(t, parent.Messages, req.Messages[:len(parent.Messages)])
+			content := req.Messages[len(req.Messages)-1].Content
+			var payload map[string]json.RawMessage
+			_, body, _ := strings.Cut(content, "\n{")
+			require.NoError(t, json.Unmarshal([]byte("{"+body), &payload))
+			if expected == "" {
+				require.NotContains(t, payload, "current_pinned_facts")
+			} else {
+				require.JSONEq(t, expected, string(payload["current_pinned_facts"]))
+			}
+			require.NotContains(t, content, "Unrelated unpinned fact")
+			return testReviewResponse("{}"), nil
+		}}
+		ag.runBackgroundReview(ctx, "original-session", &turn, memoryReview, nil)
+		require.True(t, called)
+	}
+	check("")
+	second, err := ag.memoryManager.SaveNew(ctx, "New pin from another chat")
+	require.NoError(t, err)
+	require.NoError(t, ag.memoryManager.SetPinned(ctx, second.ID, true))
+	check(`["First pinned fact","New pin from another chat"]`)
+	require.NoError(t, ag.memoryManager.SetPinned(ctx, item.ID, false))
+	require.NoError(t, ag.memoryManager.SetPinned(ctx, second.ID, false))
+	check("[]")
+}
+
+func TestReviewForkRejectsLateProposal(t *testing.T) {
+	ag, db := setupTestAgent(t, nil)
+	defer db.Close()
+	ctx := scheduler.WithRunContext(t.Context(), scheduler.RunContext{ModelRequestTimeout: time.Millisecond})
+	turn := reviewCandidate{client: reviewTestModel{review: func(ctx context.Context, _ llm.ChatRequest) (*llm.ChatResponse, error) {
+		<-ctx.Done()
+		return testReviewResponse(`{"facts":[{"text":"Late fact."}]}`), nil
+	}}}
+	plan, err := ag.reviewFork(ctx, &turn, memoryReview, &reviewInput{}, nil, &ReviewRun{})
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.Empty(t, plan.Facts)
+}
+
+func TestReviewForkCountsUsageWithoutChoice(t *testing.T) {
+	ag, db := setupTestAgent(t, nil)
+	defer db.Close()
+	turn := reviewCandidate{client: reviewTestModel{review: func(context.Context, llm.ChatRequest) (*llm.ChatResponse, error) {
+		return &llm.ChatResponse{Usage: llm.Usage{PromptTokens: 17}}, nil
+	}}}
+	run := ReviewRun{Trace: &ReviewTrace{}}
+	_, err := ag.reviewFork(t.Context(), &turn, memoryReview, &reviewInput{}, nil, &run)
+	require.ErrorIs(t, err, errReviewNoChoice)
+	require.Equal(t, 17, run.Tokens)
+	require.Equal(t, 17, run.Trace.Requests[0].Input)
 }

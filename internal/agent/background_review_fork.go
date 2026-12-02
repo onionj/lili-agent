@@ -14,11 +14,11 @@ import (
 	"github.com/onionj/lili-agent/prompts"
 )
 
-const (
-	reviewInputBudget = 48000
-	reviewOutputLimit = 2000
-	reviewCallLimit   = 3
-)
+var errReviewFinalToolCall = errors.New("background review requested a tool instead of a final proposal")
+
+var errReviewNoChoice = errors.New("empty_model_response")
+var errReviewInvalidProposal = errors.New("invalid_proposal")
+var errReviewInvalidTools = errors.New("invalid_tool_calls")
 
 func reviewVisibleFacts(facts []tools.MemoryItem) []tools.MemoryItem {
 	return slices.DeleteFunc(facts, func(item tools.MemoryItem) bool {
@@ -28,10 +28,6 @@ func reviewVisibleFacts(facts []tools.MemoryItem) []tools.MemoryItem {
 
 func reviewRequest(turn *reviewCandidate, mode reviewMode, input reviewInput) (llm.ChatRequest, bool, error) {
 	req := turn.request
-	// These settings can be read by the router independently of prompt tokenization.
-	if req.MaxTokens == nil || *req.MaxTokens > reviewOutputLimit {
-		req.MaxTokens = new(reviewOutputLimit)
-	}
 	sections := []string{strings.TrimSpace(prompts.BackgroundReview)}
 	if mode&memoryReview != 0 {
 		sections = append(sections, strings.TrimSpace(prompts.BackgroundMemory))
@@ -40,100 +36,96 @@ func reviewRequest(turn *reviewCandidate, mode reviewMode, input reviewInput) (l
 		sections = append(sections, strings.TrimSpace(prompts.BackgroundSkills))
 	}
 	instructions := strings.Join(sections, "\n\n")
-	warm := len(req.Messages) != 0 && reviewSafePrefix(req.Messages) &&
-		reviewSafePrefix([]llm.Message{turn.final})
-	if warm {
-		// Reuse the actual earlier request, including original tool definitions and
-		// message boundaries. The answer and the review instruction extend that prefix.
-		suffix := input
-		suffix.Conversation, suffix.ToolEvidence = nil, nil
-		data, err := json.Marshal(suffix)
-		if err != nil {
-			return req, false, err
-		}
-		req.Messages = append(slices.Clone(req.Messages), turn.final, llm.Message{
-			Role: llm.RoleUser, Content: instructions + "\n" + string(data),
-		})
-		size, err := reviewRequestCost(req)
-		if err != nil || size <= reviewInputBudget {
-			return req, true, err
-		}
-	}
 	data, err := json.Marshal(input)
-	req.Messages = []llm.Message{{Role: llm.RoleSystem, Content: instructions}, {Role: llm.RoleUser, Content: string(data)}}
-	return req, false, err
-}
-
-func reviewSafePrefix(messages []llm.Message) bool {
-	size := 0
-	for _, message := range messages {
-		size += len(message.Content)
-		if size > 3*reviewInputBudget || len(message.ImageURLs) > 0 || reviewSecret.MatchString(message.Content) {
-			return false
-		}
-		for _, call := range message.ToolCalls {
-			size += len(call.Function.Arguments)
-			if size > 3*reviewInputBudget || reviewSecret.MatchString(call.Function.Arguments) {
-				return false
-			}
-		}
+	if err != nil {
+		return req, false, err
 	}
-	return true
-}
-
-func reviewRequestCost(req llm.ChatRequest) (int, error) {
-	data, err := json.Marshal(req)
-	return (len(data) + 2) / 3, err
+	req.Messages = append(slices.Clone(req.Messages), turn.final, llm.Message{Role: llm.RoleUser, Content: instructions + "\n" + string(data)})
+	return req, true, nil
 }
 
 func (a *Agent) reviewFork(ctx context.Context, turn *reviewCandidate, mode reviewMode, input *reviewInput, files *tools.FileOpsTool, run *ReviewRun) (reviewPlan, error) {
-	req, _, err := reviewRequest(turn, mode, *input)
+	req, reused, err := reviewRequest(turn, mode, *input)
 	if err != nil {
 		return reviewPlan{}, err
 	}
+	if run.Trace != nil {
+		run.Trace.ReusedPrefix = reused
+	}
 	client := turn.client
-	remaining := reviewInputBudget
-	for step := 0; step < reviewCallLimit; step++ {
+	limit := a.GetConfig().MaxIterations
+	timeout := scheduler.RunContextFrom(ctx).ModelRequestTimeout
+	if timeout <= 0 {
+		timeout = 2 * time.Minute
+	}
+	for step := 0; step < limit; step++ {
 		if err := ctx.Err(); err != nil {
 			return reviewPlan{}, err
 		}
-		cost, err := reviewRequestCost(req)
-		if err != nil || cost > remaining {
-			break
+		finalStep := step+1 == limit
+		if finalStep {
+			req.ToolChoice = "none"
 		}
 		start := time.Now()
 		run.Calls++
+		var usage *ReviewRequestUsage
+		if run.Trace != nil {
+			run.Trace.Requests = append(run.Trace.Requests, ReviewRequestUsage{})
+			usage = &run.Trace.Requests[len(run.Trace.Requests)-1]
+		}
 		var resp *llm.ChatResponse
+		requestCtx, cancelRequest := llm.WithRequestTimeout(ctx, timeout)
 		if turn.stream {
-			resp, err = client.ChatStream(ctx, req, nil)
+			resp, err = client.ChatStream(requestCtx, req, nil)
 		} else {
-			resp, err = client.Chat(ctx, req)
+			resp, err = client.Chat(requestCtx, req)
+		}
+		requestErr := requestCtx.Err()
+		cancelRequest()
+		if requestErr != nil {
+			return reviewPlan{}, requestErr
 		}
 		if err != nil {
 			return reviewPlan{}, err
 		}
-		if resp == nil || len(resp.Choices) == 0 {
-			break
+		if usage != nil && resp != nil {
+			usage.Input, usage.Output = resp.Usage.PromptTokens, resp.Usage.CompletionTokens
+			if details := resp.Usage.PromptTokensDetails; details != nil {
+				usage.Cached = &details.CachedTokens
+			}
+		}
+		if resp == nil {
+			return reviewPlan{}, errReviewNoChoice
 		}
 		run.Tokens += max(resp.Usage.TotalTokens, resp.Usage.PromptTokens+resp.Usage.CompletionTokens)
-		remaining -= max(cost, resp.Usage.PromptTokens)
+
 		if a.tokenTracker != nil {
 			_ = a.tokenTracker.RecordLog(ctx, scheduler.SessionFromContext(ctx), resp.Model, "[Self-improvement review]", resp.Usage, time.Since(start).Milliseconds(), step+1)
 		}
 		if err := ctx.Err(); err != nil {
 			return reviewPlan{}, err
 		}
+		if len(resp.Choices) == 0 {
+			return reviewPlan{}, errReviewNoChoice
+		}
 		answer := resp.Choices[0].Message
 		if len(answer.ToolCalls) == 0 {
-			return decodeReviewPlan(answer.Content)
+			plan, err := decodeReviewPlan(answer.Content)
+			if err != nil {
+				return reviewPlan{}, errReviewInvalidProposal
+			}
+			return plan, nil
 		}
-		if len(answer.ToolCalls) > 4 || step+1 == reviewCallLimit {
-			break
+		if finalStep {
+			return reviewPlan{}, errReviewFinalToolCall
+		}
+		if len(answer.ToolCalls) > 4 {
+			return reviewPlan{}, errReviewInvalidTools
 		}
 		req.Messages = append(req.Messages, answer)
 		for _, call := range answer.ToolCalls {
 			if call.ID == "" {
-				return reviewPlan{}, errors.New("review tool call has no ID")
+				return reviewPlan{}, errReviewInvalidTools
 			}
 			result := a.reviewRead(ctx, mode, input, files, call.Function)
 			if run.Trace != nil {
@@ -160,7 +152,7 @@ func (a *Agent) reviewFork(ctx context.Context, turn *reviewCandidate, mode revi
 			})
 		}
 	}
-	return reviewPlan{}, errors.New("background review exceeded its request budget")
+	return reviewPlan{}, errReviewFinalToolCall
 }
 
 func (a *Agent) reviewRead(ctx context.Context, mode reviewMode, input *reviewInput, files *tools.FileOpsTool, call llm.ToolCallFunction) any {

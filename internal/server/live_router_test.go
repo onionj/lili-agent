@@ -475,7 +475,7 @@ func TestLiveRouter(t *testing.T) {
 		const original = "---\nname: review-news-demo\ndescription: How to format synthetic Telegram news photo posts\n---\nPut the headline in a separate message.\nAlways keep the photo credit.\n"
 		require.NoError(t, os.WriteFile(file, []byte(original), 0600))
 		notice := make(chan string, 1)
-		s.agent.EnableBackgroundReview(1, func(_ context.Context, text string) error {
+		s.agent.EnableBackgroundReviewCadence(1, 1, 0, func(_ context.Context, text string) error {
 			notice <- text
 			return nil
 		})
@@ -523,7 +523,7 @@ func TestLiveRouter(t *testing.T) {
 			file := filepath.Join(dir, "SKILL.md")
 			guide := "---\nname: " + name + "\ndescription: Format " + name + " parcel labels.\n---\nPut the route on the last line.\nAlways include the parcel ID.\n"
 			require.NoError(t, os.WriteFile(file, []byte(guide), 0600))
-			s.agent.EnableBackgroundReviewCadence(scenario.memoryEvery, 1, nil)
+			s.agent.EnableBackgroundReviewCadence(scenario.memoryEvery, 1, 0, nil)
 			defer s.agent.StopBackgroundReview()
 			require.NoError(t, s.agent.GetSessionStore().SetSessionTitle(ctx, name, "Parcel label exercise"))
 			reply, err := s.agent.Process(ctx, name, "Please consult the "+name+" guide and draft a label for parcel K88, route X29. Our packing team verified the permanent format correction this morning: the route goes on the first line."+scenario.lesson)
@@ -600,7 +600,7 @@ func TestLiveRouter(t *testing.T) {
 		ctx = agent.WithBackgroundReview(ctx)
 		require.NoError(t, s.agent.GetSessionStore().SetSessionTitle(ctx, session, "Synthetic cache review"))
 		notice := make(chan string, 1)
-		s.agent.EnableBackgroundReviewCadence(1, 0, func(_ context.Context, text string) error {
+		s.agent.EnableBackgroundReviewCadence(1, 0, 0, func(_ context.Context, text string) error {
 			notice <- text
 			return nil
 		})

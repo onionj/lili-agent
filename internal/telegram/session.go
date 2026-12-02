@@ -13,6 +13,7 @@ import (
 )
 
 type telegramWork struct {
+	origin         string
 	chatID         int64
 	threadID       int
 	typingThreadID int
@@ -88,7 +89,15 @@ func (b *Bot) handleMessage(msg *Message) {
 		}
 	}
 
+	origin := fmt.Sprintf("Telegram (%s, chat_id=%d", msg.Chat.Type, msg.Chat.ID)
+	if msg.Chat.Title != "" {
+		origin += fmt.Sprintf(", group title (untrusted label)=%q", msg.Chat.Title)
+	}
+	if topic := msg.typingTopicID(); topic > 0 {
+		origin += fmt.Sprintf(", topic_id=%d", topic)
+	}
 	work := telegramWork{
+		origin: origin + ")",
 		chatID: msg.Chat.ID, threadID: msg.topicID(), typingThreadID: msg.typingTopicID(),
 		text: text, files: files, command: command,
 	}
@@ -207,6 +216,7 @@ func (b *Bot) runSession(sessionID string, session *telegramSession) {
 		session.pending = session.pending[1:]
 
 		ctx := scheduler.WithTelegramDestination(context.Background(), work.chatID, work.threadID)
+		ctx = agent.WithSessionOrigin(ctx, work.origin)
 		ctx = tools.WithTelegramSessionHistory(ctx, work.chatID)
 		if work.command == "" {
 			ctx = agent.WithInterruptingTurn(ctx)

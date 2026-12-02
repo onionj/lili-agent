@@ -29,25 +29,8 @@ const RoleReviewNotice = "review_notice"
 const modelHistoryRole = `role NOT IN ('` + RoleCompactionNotice + `', '` + RoleReviewNotice + `')`
 
 func NewSessionStore(db *sql.DB) (*SessionStore, error) {
-	query := migrations.ReviewRunsSchema + migrations.ReviewTraceSchema + memoryindex.SnapshotSchema + migrations.SessionPromptContextSchema + `
-	CREATE TABLE IF NOT EXISTS agent_chat_messages (
-		id TEXT PRIMARY KEY,
-		session_id TEXT NOT NULL,
-		role TEXT NOT NULL,
-		content TEXT NOT NULL,
-		tool_calls TEXT DEFAULT '',
-		tool_call_id TEXT DEFAULT '',
-		created_at DATETIME NOT NULL
-	);
+	query := migrations.ReviewRunsSchema + migrations.ReviewTraceSchema + memoryindex.SnapshotSchema + migrations.CurrentSessionContextSchema + migrations.CurrentMessageSchema + `
 	CREATE INDEX IF NOT EXISTS idx_agent_messages_session ON agent_chat_messages(session_id, created_at);
-	CREATE TABLE IF NOT EXISTS agent_message_attachments (
-		message_id TEXT PRIMARY KEY REFERENCES agent_chat_messages(id) ON DELETE CASCADE,
-		files TEXT NOT NULL
-	);
-	CREATE TABLE IF NOT EXISTS agent_message_prefixes (
-		message_id TEXT PRIMARY KEY REFERENCES agent_chat_messages(id) ON DELETE CASCADE,
-		prefix TEXT NOT NULL
-	);
 	CREATE TABLE IF NOT EXISTS agent_context_summaries (
 		session_id TEXT PRIMARY KEY,
 		through_id TEXT NOT NULL,
@@ -74,18 +57,7 @@ func NewSessionStore(db *sql.DB) (*SessionStore, error) {
 }
 
 func (s *SessionStore) AddMessage(ctx context.Context, sessionID string, msg llm.Message) error {
-	if len(msg.Attachments) == 0 && msg.ModelPrefix == "" {
-		return addMessage(ctx, s.db, sessionID, msg)
-	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err := addMessage(ctx, tx, sessionID, msg); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return addMessage(ctx, s.db, sessionID, msg)
 }
 
 // SaveReviewNotice appends a background review update to an existing transcript.
@@ -116,22 +88,15 @@ func addMessage(ctx context.Context, db interface {
 		toolCallsJSON = string(b)
 	}
 
-	query := `
-	INSERT INTO agent_chat_messages (id, session_id, role, content, tool_calls, tool_call_id, created_at)
-	VALUES (?, ?, ?, ?, ?, ?, ?)`
-
-	_, err := db.ExecContext(ctx, query, id, sessionID, msg.Role, msg.Content, toolCallsJSON, msg.ToolCallID, time.Now().UTC())
-	if err == nil && msg.ModelPrefix != "" {
-		_, err = db.ExecContext(ctx, "INSERT INTO agent_message_prefixes (message_id,prefix) VALUES (?,?)", id, msg.ModelPrefix)
+	var files string
+	if len(msg.Attachments) > 0 {
+		encoded, err := json.Marshal(msg.Attachments)
+		if err != nil {
+			return err
+		}
+		files = string(encoded)
 	}
-	if err != nil || len(msg.Attachments) == 0 {
-		return err
-	}
-	files, err := json.Marshal(msg.Attachments)
-	if err != nil {
-		return err
-	}
-	_, err = db.ExecContext(ctx, "INSERT INTO agent_message_attachments(message_id, files) VALUES (?, ?)", id, string(files))
+	_, err := db.ExecContext(ctx, `INSERT INTO agent_chat_messages(id,session_id,role,content,tool_calls,tool_call_id,created_at,files,prefix) VALUES(?,?,?,?,?,?,?,?,?)`, id, sessionID, msg.Role, msg.Content, toolCallsJSON, msg.ToolCallID, time.Now().UTC(), files, msg.ModelPrefix)
 	return err
 }
 
@@ -145,14 +110,14 @@ func (s *SessionStore) getHistory(ctx context.Context, sessionID string, limit i
 	}
 
 	query := `
-	SELECT role, content, tool_calls, tool_call_id, COALESCE(a.files, '')
+	SELECT role, content, tool_calls, tool_call_id, files
 	FROM (
-		SELECT id, role, content, tool_calls, tool_call_id, created_at
+		SELECT id, role, content, tool_calls, tool_call_id, created_at, files
 		FROM agent_chat_messages
 		WHERE session_id = @session AND (@include_notices OR ` + modelHistoryRole + `)
 		ORDER BY created_at DESC
 		LIMIT @limit
-	) sub LEFT JOIN agent_message_attachments a ON a.message_id = sub.id
+	) sub
 	ORDER BY created_at ASC`
 
 	rows, err := s.db.QueryContext(ctx, query, sql.Named("session", sessionID), sql.Named("limit", limit),
@@ -182,6 +147,52 @@ func (s *SessionStore) getHistory(ctx context.Context, sessionID string, limit i
 	}
 
 	return messages, rows.Err()
+}
+
+// ChatHistoryPage reads older turns before an exclusive cursor. A live refresh
+// can retain the first turn of the latest page while older pages stay in the DOM.
+func (s *SessionStore) ChatHistoryPage(ctx context.Context, sessionID, before, from string) ([]llm.Message, string, error) {
+	const query = `WITH eligible AS (
+ SELECT rowid AS seq,id,role FROM agent_chat_messages WHERE session_id=@session
+ AND (@before='' OR rowid < (SELECT rowid FROM agent_chat_messages WHERE session_id=@session AND id=@before))
+ ), cutoff AS (
+ SELECT COALESCE((SELECT seq FROM eligible WHERE id=@from),
+ (SELECT MIN(seq) FROM (SELECT seq FROM eligible ORDER BY seq DESC LIMIT 60))) AS seq
+ ), boundary AS (
+ SELECT COALESCE((SELECT MAX(seq) FROM eligible WHERE role='user' AND seq<=(SELECT seq FROM cutoff)),(SELECT MIN(seq) FROM eligible)) AS seq
+ )
+ SELECT m.id,m.role,m.content,m.tool_calls,m.tool_call_id,m.files,EXISTS(SELECT 1 FROM eligible WHERE seq<(SELECT seq FROM boundary))
+ FROM eligible e JOIN agent_chat_messages m ON m.rowid=e.seq WHERE e.seq>=(SELECT seq FROM boundary) ORDER BY e.seq`
+	rows, err := s.db.QueryContext(ctx, query, sql.Named("session", sessionID), sql.Named("before", before), sql.Named("from", from))
+	if err != nil {
+		return nil, "", err
+	}
+	defer rows.Close()
+	var messages []llm.Message
+	var cursor string
+	for rows.Next() {
+		var msg llm.Message
+		var id, calls, files string
+		var more bool
+		if err := rows.Scan(&id, &msg.Role, &msg.Content, &calls, &msg.ToolCallID, &files, &more); err != nil {
+			return nil, "", err
+		}
+		if more && len(messages) == 0 {
+			cursor = id
+		}
+		if calls != "" {
+			if err := json.Unmarshal([]byte(calls), &msg.ToolCalls); err != nil {
+				return nil, "", err
+			}
+		}
+		if files != "" {
+			if err := json.Unmarshal([]byte(files), &msg.Attachments); err != nil {
+				return nil, "", err
+			}
+		}
+		messages = append(messages, msg)
+	}
+	return messages, cursor, rows.Err()
 }
 
 func (s *SessionStore) ClearSession(ctx context.Context, sessionID string) error {
@@ -218,9 +229,6 @@ func (s *SessionStore) clearSession(ctx context.Context, sessionID string, delet
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM agent_context_summaries WHERE session_id = ?", sessionID); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM agent_message_attachments WHERE message_id IN (SELECT id FROM agent_chat_messages WHERE session_id = ?)", sessionID); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM agent_chat_messages WHERE session_id = ?", sessionID); err != nil {
@@ -292,9 +300,8 @@ func (s *SessionStore) GetModelHistory(ctx context.Context, sessionID string, li
 	UNION ALL
 	SELECT 0, 'system', content, '', '', '', '' FROM legacy_summary WHERE NOT EXISTS (SELECT 1 FROM snapshot)
 	UNION ALL
-	SELECT m.rowid, role, content, tool_calls, tool_call_id, COALESCE(a.files, ''), COALESCE(p.prefix, '')
-	FROM agent_chat_messages m LEFT JOIN agent_message_attachments a ON a.message_id = m.id
-	LEFT JOIN agent_message_prefixes p ON p.message_id = m.id
+	SELECT m.rowid, role, content, tool_calls, tool_call_id, files, prefix
+	FROM agent_chat_messages m
 	WHERE session_id = @session AND ` + modelHistoryRole + ` AND m.rowid >= COALESCE((SELECT start FROM first_turn), (SELECT MIN(rowid) FROM tail))
 	  AND NOT (role = 'system' AND content LIKE '[Conversation Context Summary]: %')
 	ORDER BY 1`
@@ -398,10 +405,10 @@ type compactionSnapshot struct {
 func (s *SessionStore) snapshotForCompaction(ctx context.Context, sessionID string) (compactionSnapshot, error) {
 	// Keep the latest two user turns intact, including any in-progress tool calls.
 	query := activeContext + `
-		SELECT m.id, role, content, tool_calls, COALESCE(a.files, ''),
+		SELECT m.id, role, content, tool_calls, files,
 			COALESCE((SELECT through_id FROM snapshot), ''),
 			COALESCE((SELECT content FROM snapshot), (SELECT content FROM legacy_summary), '')
-		FROM agent_chat_messages m LEFT JOIN agent_message_attachments a ON a.message_id = m.id
+		FROM agent_chat_messages m
 		WHERE session_id = @session
 			AND ` + modelHistoryRole + `
 			AND NOT (role = 'system' AND content LIKE '[Conversation Context Summary]: %')
