@@ -31,7 +31,8 @@ func TestWebPanel_Endpoints(t *testing.T) {
 	defer cleanup()
 
 	log, _ := logger.New(logger.Config{Level: "info", Format: "console"})
-	webHandler := handlers.NewWebHandler(ag, nil, nil, nil, nil, log)
+	env := &envs.Env{AgentDefaultLanguage: "en", RouterBaseURL: "http://example.test", RouterAPIKey: "fixture"}
+	webHandler := handlers.NewWebHandler(ag, nil, nil, nil, env, log)
 	webHandler.RegisterRoutes(router)
 
 	// 0. GET / -> directly renders ChatPage (200 OK)
@@ -74,12 +75,14 @@ func TestWebPanel_Endpoints(t *testing.T) {
 	assert.Equal(t, http.StatusOK, wTools.Code)
 	assert.Contains(t, wTools.Body.String(), "Active Agent Tools")
 
-	reqToolsFa, _ := http.NewRequest(http.MethodGet, "/tools?lang=fa", nil)
+	env.AgentDefaultLanguage = "fa"
+	reqToolsFa, _ := http.NewRequest(http.MethodGet, "/tools", nil)
 	wToolsFa := httptest.NewRecorder()
 	router.ServeHTTP(wToolsFa, reqToolsFa)
 	assert.Equal(t, http.StatusOK, wToolsFa.Code)
 	assert.Contains(t, wToolsFa.Body.String(), "ابزارهای فعال")
 
+	env.AgentDefaultLanguage = "en"
 	// 6. GET /memories
 	reqMem, _ := http.NewRequest(http.MethodGet, "/memories", nil)
 	wMem := httptest.NewRecorder()
@@ -599,7 +602,8 @@ func TestWebChatRejectsInvisibleOnlyMessage(t *testing.T) {
 func TestWebNewConversationKeepsCreationCalendar(t *testing.T) {
 	ag, router, cleanup := setupTestAgent(t)
 	defer cleanup()
-	handlers.NewWebHandler(ag, nil, nil, nil, nil, logger.NewDefault()).RegisterRoutes(router)
+	env := &envs.Env{RouterBaseURL: "http://example.test", RouterAPIKey: "fixture"}
+	handlers.NewWebHandler(ag, nil, nil, nil, env, logger.NewDefault()).RegisterRoutes(router)
 
 	for _, test := range []struct{ createdWith, viewedWith, calendar string }{
 		{"fa", "en", "Tehran, Jalali"},
@@ -607,6 +611,7 @@ func TestWebNewConversationKeepsCreationCalendar(t *testing.T) {
 		{"ar", "fa", "UTC"},
 	} {
 		t.Run(test.createdWith, func(t *testing.T) {
+			env.AgentDefaultLanguage = test.createdWith
 			newChat := httptest.NewRecorder()
 			router.ServeHTTP(newChat, httptest.NewRequest(http.MethodPost, "/chat/new?lang="+test.createdWith, nil))
 			require.Equal(t, http.StatusSeeOther, newChat.Code)
@@ -614,6 +619,7 @@ func TestWebNewConversationKeepsCreationCalendar(t *testing.T) {
 			require.NoError(t, err)
 			sessionID := target.Query().Get("session_id")
 			require.NotEmpty(t, sessionID)
+			env.AgentDefaultLanguage = test.viewedWith
 			inspect := httptest.NewRecorder()
 			router.ServeHTTP(inspect, httptest.NewRequest(http.MethodGet, "/prompt?session_id="+url.QueryEscape(sessionID)+"&lang="+test.viewedWith, nil))
 			require.Equal(t, http.StatusOK, inspect.Code)
@@ -624,8 +630,8 @@ func TestWebNewConversationKeepsCreationCalendar(t *testing.T) {
 
 func TestSettingsSavePreservesPanelLanguage(t *testing.T) {
 	for _, tc := range []struct{ name, initial, pref, posted, want, wantDefault string }{
-		{"Persian panel English default", "en", "fa", "en", "fa", "en"},
-		{"English panel Persian default", "fa", "en", "fa", "en", "fa"},
+		{"Persian panel English default", "en", "fa", "en", "en", "en"},
+		{"English panel Persian default", "fa", "en", "fa", "fa", "fa"},
 		{"missing language field", "fa", "", "", "fa", "fa"},
 		{"new default without override", "en", "", "fa", "fa", "fa"},
 	} {

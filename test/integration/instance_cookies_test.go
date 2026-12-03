@@ -45,7 +45,10 @@ func TestDashboardsOnSharedHostKeepSeparateCookies(t *testing.T) {
 		target, err := url.Parse(ts.URL)
 		require.NoError(t, err)
 		jar.SetCookies(target, cookies)
-		request(ts.URL+"/settings?lang="+languages[i], http.StatusOK)
+		saved, err := client.PostForm(ts.URL+"/settings/save", url.Values{"default_language": {languages[i]}, "router_base_url": {"https://example.org/v1"}, "router_api_key": {"fixture"}})
+		require.NoError(t, err)
+		saved.Body.Close()
+		require.Equal(t, http.StatusOK, saved.StatusCode)
 		urls = append(urls, ts.URL)
 	}
 
@@ -54,11 +57,11 @@ func TestDashboardsOnSharedHostKeepSeparateCookies(t *testing.T) {
 	for _, cookie := range jar.Cookies(target) {
 		names[cookie.Name] = true
 	}
-	require.Len(t, names, 6, "each instance should have access, refresh and language cookies")
+	require.Len(t, names, 4, "each instance should have separate authentication cookies")
 	for _, base := range urls {
 		target, err := url.Parse(base)
 		require.NoError(t, err)
-		for _, name := range []string{"access_token", "refresh_token", "agent_lang"} {
+		for _, name := range []string{"access_token", "refresh_token"} {
 			require.True(t, names[name+"_port_"+target.Port()])
 		}
 	}

@@ -1,6 +1,5 @@
 package templates
 
-import "strings"
 import "github.com/onionj/lili-agent/internal/locale"
 
 templ Layout(title string, activeNav string) {
@@ -35,40 +34,32 @@ templ Layout(title string, activeNav string) {
 					const next = current === 'whiteboard-light' ? 'whiteboard-dark' : 'whiteboard-light';
 					document.documentElement.setAttribute('data-theme', next);
 					localStorage.setItem('lili_theme', next);
-					updateThemeButton(next);
 				}
-				function updateThemeButton(theme) {
-					const labels = document.querySelectorAll('.theme-toggle-label');
-					const isLight = theme === 'whiteboard-light';
-					labels.forEach(function(el) {
-						el.textContent = isLight ? el.dataset.light : el.dataset.dark;
-					});
-				}
+				const compactNavigation = window.matchMedia('(max-width: 680px), (pointer: coarse) and (max-width: 960px)');
 				function toggleMainSidebar() {
 					const sidebar = document.getElementById('main-sidebar');
 					if (!sidebar) return;
 					const isCollapsed = sidebar.classList.toggle('collapsed');
 					sidebar.querySelector('.sidebar-toggle-btn').setAttribute('aria-expanded', String(!isCollapsed));
-					localStorage.setItem('lili_sidebar_collapsed', String(isCollapsed));
+					if (!compactNavigation.matches) localStorage.setItem('lili_sidebar_collapsed', String(isCollapsed));
 				}
 				function updatePanelChrome() {
-					const current = document.documentElement.getAttribute('data-theme') || 'whiteboard-dark';
-					updateThemeButton(current);
-					if (window.matchMedia('(max-width: 680px)').matches) {
-						document.querySelector('.panel-shell .nav-item.active')?.scrollIntoView({block: 'nearest', inline: 'nearest'});
-					}
 					const sidebar = document.getElementById('main-sidebar');
 					if (sidebar) {
-						const collapsed = localStorage.getItem('lili_sidebar_collapsed') === 'true';
+						const collapsed = compactNavigation.matches || localStorage.getItem('lili_sidebar_collapsed') === 'true';
 						sidebar.classList.toggle('collapsed', collapsed);
 						sidebar.querySelector('.sidebar-toggle-btn').setAttribute('aria-expanded', String(!collapsed));
 					}
 				}
 				document.addEventListener('DOMContentLoaded', updatePanelChrome);
+                compactNavigation.addEventListener('change', updatePanelChrome);
 			</script>
 		</head>
 		<body class={ templ.KV("panel-shell", activeNav != "chat") } data-lili-panel>
-			<div id="panel-navigation-status" role="status" aria-live="polite"
+			<div
+				id="panel-navigation-status"
+				role="status"
+				aria-live="polite"
 				data-loading={ T(ctx, locale.LayoutLoading) }
 				data-error={ T(ctx, locale.LayoutCouldNotOpenThePageTryAgain) }
 			></div>
@@ -77,15 +68,25 @@ templ Layout(title string, activeNav string) {
 				<!-- Navigation Sidebar for Settings/Tools pages -->
 				<aside class="sidebar" id="main-sidebar">
 					<div class="sidebar-header" style="justify-content: space-between;">
-						<a data-panel-link href={ panelChatURL(ctx) } class="panel-chat-link"
-							aria-label={ T(ctx, locale.LayoutBackToChat) } title={ T(ctx, locale.LayoutBackToChat) }>
+						<a
+							data-panel-link
+							href={ panelChatURL(ctx) }
+							class="panel-chat-link"
+							aria-label={ T(ctx, locale.LayoutBackToChat) }
+							title={ T(ctx, locale.LayoutBackToChat) }
+						>
 							@Icon("arrow-left", "svg-icon-sm")
 							<span>{ T(ctx, locale.LayoutBackToChat) }</span>
 						</a>
-						<button type="button" class="chat-sidebar-toggle sidebar-toggle-btn" onclick="toggleMainSidebar()"
+						<button
+							type="button"
+							class="chat-sidebar-toggle sidebar-toggle-btn"
+							onclick="toggleMainSidebar()"
 							title={ T(ctx, locale.LayoutToggleNavigationSidebar) }
 							aria-label={ T(ctx, locale.LayoutToggleNavigationSidebar) }
-							aria-controls="main-sidebar-navigation" aria-expanded="true">
+							aria-controls="main-sidebar-navigation"
+							aria-expanded="true"
+						>
 							@Icon("sidebar", "svg-icon-sm")
 						</button>
 					</div>
@@ -124,28 +125,10 @@ templ Layout(title string, activeNav string) {
 				if activeNav != "chat" {
 					<header class="top-bar">
 						<div class="panel-heading">
-
 							<h1 class="page-title" style="margin: 0;">{ title }</h1>
 						</div>
 						<div class="panel-actions">
-							<!-- Language Switcher Pill -->
-							<div class="language-switcher">
-								for _, lang := range locale.Languages() {
- <a data-panel-link href={ panelURL(ctx,"",lang.Code) } class={ "language-option", templ.KV("selected",GetLang(ctx)==lang.Code) }>{ strings.ToUpper(lang.Code) }</a>
- }
- </div>
-							<!-- Theme Switcher (Dark / Light) -->
-							<button
-								type="button"
-								class="btn btn-secondary theme-toggle-btn"
-								style="font-size: 0.8rem; display: flex; align-items: center; gap: 0.35rem;"
-								onclick="toggleWhiteboardTheme()"
-								title={ T(ctx, locale.LayoutToggleDarkLightTheme) }
-							>
-								@Icon("moon", "svg-icon-sm", "theme-icon-dark")
-								@Icon("sun", "svg-icon-sm", "theme-icon-light")
-								<span class="theme-toggle-label" data-light={ T(ctx, locale.ThemeLight) } data-dark={ T(ctx, locale.LayoutDarkMode) }>{ T(ctx, locale.LayoutDarkMode) }</span>
-							</button>
+							@ThemeToggle()
 							<a href="/logout" class="btn btn-secondary panel-logout" style="font-size: 0.8rem; color: #f87171; display: flex; align-items: center; gap: 0.35rem;" title={ T(ctx, locale.LayoutSignOutOfLili) }>
 								@Icon("logout")
 								<span>{ T(ctx, locale.LayoutSignOut) }</span>
@@ -161,11 +144,13 @@ templ Layout(title string, activeNav string) {
 	</html>
 }
 
-
 templ panelNavLink(active bool, path, icon string, label *locale.Message) {
 	<li class={ templ.KV("active", active), "nav-item" }>
-		<a data-panel-link href={ panelURL(ctx, path, "") }
-			title={ T(ctx, label) } aria-label={ T(ctx, label) }
+		<a
+			data-panel-link
+			href={ panelURL(ctx, path, "") }
+			title={ T(ctx, label) }
+			aria-label={ T(ctx, label) }
 			if active {
 				aria-current="page"
 			}
@@ -174,4 +159,17 @@ templ panelNavLink(active bool, path, icon string, label *locale.Message) {
 			<span>{ T(ctx, label) }</span>
 		</a>
 	</li>
+}
+
+templ ThemeToggle() {
+	<button
+		type="button"
+		class="theme-toggle-btn"
+		onclick="toggleWhiteboardTheme()"
+		title={ T(ctx, locale.LayoutToggleDarkLightTheme) }
+		aria-label={ T(ctx, locale.LayoutToggleDarkLightTheme) }
+	>
+		@Icon("sun", "theme-icon-dark")
+		@Icon("moon", "theme-icon-light")
+	</button>
 }

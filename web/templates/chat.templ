@@ -50,9 +50,11 @@ templ ChatSessionRows(sessionID string, sessions []agent.SessionSummary) {
 			>
 				<span class="chat-session-source">
 					if strings.HasPrefix(s.ID, "tg:") {
-						<span title={ T(ctx, locale.ChatTelegram) } aria-label={ T(ctx, locale.ChatTelegram) }>@Icon("telegram", "svg-icon-sm")</span>
+						<span title={ T(ctx, locale.ChatTelegram) } aria-label={ T(ctx, locale.ChatTelegram) }>@Icon("telegram", "svg-icon-sm")
+</span>
 					} else {
-						<span title={ T(ctx, locale.ChatWeb) } aria-label={ T(ctx, locale.ChatWeb) }>@Icon("chat", "svg-icon-sm")</span>
+						<span title={ T(ctx, locale.ChatWeb) } aria-label={ T(ctx, locale.ChatWeb) }>@Icon("chat", "svg-icon-sm")
+</span>
 					}
 				</span>
 				<span class="chat-session-copy">
@@ -64,29 +66,46 @@ templ ChatSessionRows(sessionID string, sessions []agent.SessionSummary) {
 				<span class="chat-unread" hidden title={ T(ctx, locale.ChatUnreadMessages) } aria-label={ T(ctx, locale.ChatUnreadMessages) }></span>
 			</a>
 			<div class="chat-session-actions">
-				<span class="chat-session-pin" data-pinned-marker hidden aria-hidden="true">@Icon("pin", "svg-icon-sm")</span>
-				<button type="button" class="chat-session-icon" data-session-menu-button
+				<span class="chat-session-pin" data-pinned-marker hidden aria-hidden="true">@Icon("pin", "svg-icon-sm")
+</span>
+				<button
+					type="button"
+					class="chat-session-icon"
+					data-session-menu-button
 					popovertarget={ "session-actions-" + s.ID }
-					aria-label={ T(ctx, locale.ChatConversationActions) } title={ T(ctx, locale.ChatConversationActions) }>
+					aria-label={ T(ctx, locale.ChatConversationActions) }
+					title={ T(ctx, locale.ChatConversationActions) }
+				>
 					<svg viewBox="0 0 24 24" class="svg-icon svg-icon-sm" fill="currentColor" aria-hidden="true">
-						<circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/>
+						<circle cx="5" cy="12" r="1.7"></circle><circle cx="12" cy="12" r="1.7"></circle><circle cx="19" cy="12" r="1.7"></circle>
 					</svg>
 				</button>
 				<div popover="auto" class="chat-session-menu" id={ "session-actions-" + s.ID } data-session-menu>
-					<button type="button" class="chat-session-menu-item" data-pin-session aria-pressed="false"
-						data-pin-label={ T(ctx, locale.ChatPinConversation) } data-unpin-label={ T(ctx, locale.ChatUnpinConversation) }>
+					<button
+						type="button"
+						class="chat-session-menu-item"
+						data-pin-session
+						aria-pressed="false"
+						data-pin-label={ T(ctx, locale.ChatPinConversation) }
+						data-unpin-label={ T(ctx, locale.ChatUnpinConversation) }
+					>
 						@Icon("pin", "svg-icon-sm")
 						<span>{ T(ctx, locale.ChatPinConversation) }</span>
 					</button>
-					<button type="button" class="chat-session-menu-item" data-clear-session
+					<button
+						type="button"
+						class="chat-session-menu-item"
+						data-clear-session
 						hx-delete={ "/chat/clear?session_id=" + url.QueryEscape(s.ID) }
 						if s.ID == sessionID {
-							hx-target="#chat-tail" hx-swap="innerHTML"
+							hx-target="#chat-tail"
+							hx-swap="innerHTML"
 						} else {
 							hx-swap="none"
 						}
 						hx-confirm={ T(ctx, locale.ChatClearAllMessagesInThisConversation) }
-						hx-on::response-error="LiliDialog.notice(event.detail.xhr.responseText)">
+						hx-on::response-error="LiliDialog.notice(event.detail.xhr.responseText)"
+					>
 						@Icon("broom", "svg-icon-sm")
 						<span>{ T(ctx, locale.ChatClearMessages) }</span>
 					</button>
@@ -108,33 +127,44 @@ templ ChatSessionRows(sessionID string, sessions []agent.SessionSummary) {
 
 templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.Message, cursor string, totalCount int, sidebarRevision string, uploadMiB int, running bool, requests []*safety.ApprovalRequest) {
 	@Layout(T(ctx, locale.ChatAiChatSessions), "chat") {
-		<div class="chat-window" id="chat-window"
-data-could-not-submit-the-decision={ T(ctx, locale.BrowserCouldNotSubmitTheDecision) }
-data-continue-with-a-new-message={ T(ctx, locale.BrowserContinueWithANewMessage) }
-data-send-message={ T(ctx, locale.BrowserSendMessage) }
-data-remove={ T(ctx, locale.BrowserRemove) }
-data-remove-an-attachment-before-recording={ T(ctx, locale.BrowserRemoveAnAttachmentBeforeRecording) }
-data-no-voice-was-recorded-try-again={ T(ctx, locale.BrowserNoVoiceWasRecordedTryAgain) }
-data-could-not-access-the-microphone={ T(ctx, locale.BrowserCouldNotAccessTheMicrophone) }
-data-lili={ T(ctx, locale.BrowserLili) }
-data-uploading-attachments={ T(ctx, locale.BrowserUploadingAttachments) }
-data-processing={ T(ctx, locale.BrowserProcessing) }
-data-the-file-exceeds-the-server-upload={ T(ctx, locale.BrowserTheFileExceedsTheServerUpload) }
-data-reconnecting={ T(ctx, locale.BrowserReconnecting) }
-data-processing-attachments={ T(ctx, locale.BrowserProcessingAttachments) }
-data-close={ T(ctx, locale.BrowserClose) }
-data-attachment-limits={ T(ctx, locale.BrowserAttachmentLimits) }
-data-voice-idle={ T(ctx, locale.BrowserVoiceIdle) }
-data-voice-opening={ T(ctx, locale.BrowserVoiceOpening) }
-data-voice-recording={ T(ctx, locale.BrowserVoiceRecording) }
-data-voice-finishing={ T(ctx, locale.BrowserVoiceFinishing) }
-data-voice-stop={ T(ctx, locale.BrowserVoiceStop) }
-data-retry-at={ T(ctx, locale.BrowserRetryAt) }
- data-session-id={ sessionID } data-history-count={ fmt.Sprintf("%d", totalCount) }>
+		<div
+			class="chat-window"
+			id="chat-window"
+			data-could-not-submit-the-decision={ T(ctx, locale.BrowserCouldNotSubmitTheDecision) }
+			data-continue-with-a-new-message={ T(ctx, locale.BrowserContinueWithANewMessage) }
+			data-send-message={ T(ctx, locale.BrowserSendMessage) }
+			data-remove={ T(ctx, locale.BrowserRemove) }
+			data-remove-an-attachment-before-recording={ T(ctx, locale.BrowserRemoveAnAttachmentBeforeRecording) }
+			data-no-voice-was-recorded-try-again={ T(ctx, locale.BrowserNoVoiceWasRecordedTryAgain) }
+			data-could-not-access-the-microphone={ T(ctx, locale.BrowserCouldNotAccessTheMicrophone) }
+			data-lili={ T(ctx, locale.BrowserLili) }
+			data-uploading-attachments={ T(ctx, locale.BrowserUploadingAttachments) }
+			data-processing={ T(ctx, locale.BrowserProcessing) }
+			data-the-file-exceeds-the-server-upload={ T(ctx, locale.BrowserTheFileExceedsTheServerUpload) }
+			data-reconnecting={ T(ctx, locale.BrowserReconnecting) }
+			data-processing-attachments={ T(ctx, locale.BrowserProcessingAttachments) }
+			data-close={ T(ctx, locale.BrowserClose) }
+			data-attachment-limits={ T(ctx, locale.BrowserAttachmentLimits) }
+			data-voice-idle={ T(ctx, locale.BrowserVoiceIdle) }
+			data-voice-opening={ T(ctx, locale.BrowserVoiceOpening) }
+			data-voice-recording={ T(ctx, locale.BrowserVoiceRecording) }
+			data-voice-finishing={ T(ctx, locale.BrowserVoiceFinishing) }
+			data-voice-stop={ T(ctx, locale.BrowserVoiceStop) }
+			data-retry-at={ T(ctx, locale.BrowserRetryAt) }
+			data-session-id={ sessionID }
+			data-history-count={ fmt.Sprintf("%d", totalCount) }
+		>
 			<div class="chat-sidebar-scrim" aria-hidden="true" onclick="LiliChat.setChatSidebarOpen(false)"></div>
 			<div class="chat-sessions-sidebar" id="chat-sessions-sidebar">
-				<div class="chat-sidebar-resize" id="chat-sidebar-resize" role="separator" tabindex="0" aria-orientation="vertical"
-					aria-controls="chat-sessions-sidebar" aria-label={ T(ctx, locale.ChatResizeConversationList) }></div>
+				<div
+					class="chat-sidebar-resize"
+					id="chat-sidebar-resize"
+					role="separator"
+					tabindex="0"
+					aria-orientation="vertical"
+					aria-controls="chat-sessions-sidebar"
+					aria-label={ T(ctx, locale.ChatResizeConversationList) }
+				></div>
 				<div class="chat-sessions-header">
 					<div style="font-weight: 700; font-size: 0.95rem; display: flex; align-items: center; gap: 0.4rem;">
 						<span class="sidebar-logo" style="display: flex; align-items: center; gap: 0.35rem; font-size: 1.15rem;">
@@ -153,9 +183,16 @@ data-retry-at={ T(ctx, locale.BrowserRetryAt) }
 				</div>
 				<div class="chat-session-toolbar">
 					<span>{ T(ctx, locale.ChatConversations) }</span>
-					<button type="button" class="chat-session-filter" id="chat-telegram-filter" aria-pressed="true" title={ T(ctx, locale.ChatTelegramConversations) }
+					<button
+						type="button"
+						class="chat-session-filter"
+						id="chat-telegram-filter"
+						aria-pressed="true"
+						title={ T(ctx, locale.ChatTelegramConversations) }
 						aria-label={ T(ctx, locale.ChatTelegramConversations) }
-						data-visible={ T(ctx, locale.ChatTelegramShown) } data-hidden={ T(ctx, locale.ChatTelegramHidden) }>
+						data-visible={ T(ctx, locale.ChatTelegramShown) }
+						data-hidden={ T(ctx, locale.ChatTelegramHidden) }
+					>
 						@Icon("telegram", "svg-icon-sm")
 						<span data-telegram-label>{ T(ctx, locale.ChatTelegramShown) }</span>
 						<span class="chat-filter-dot" hidden aria-hidden="true"></span>
@@ -165,36 +202,14 @@ data-retry-at={ T(ctx, locale.BrowserRetryAt) }
 					@ChatSessionRows(sessionID, sessions)
 					<p id="chat-no-telegram" class="chat-no-telegram" role="status" hidden>{ T(ctx, locale.ChatNoTelegramConversationsFound) }</p>
 				</div>
-
 				<div class="chat-sidebar-footer">
 					@HeartbeatMount()
 					<a data-panel-link href={ settingsFromChatURL(sessionID) } class="chat-settings-link">
 						@Icon("settings", "svg-icon-sm")
 						<span>{ T(ctx, locale.ChatSettings) }</span>
 					</a>
-
-					<!-- Language & Theme Row -->
-					<div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding-top: 0.2rem;">
-						<div class="language-switcher">
-							for _, lang := range locale.Languages() {
- <a data-panel-link href={templ.SafeURL("/chat?session_id="+url.QueryEscape(sessionID)+"&lang="+url.QueryEscape(lang.Code))} class={"language-option",templ.KV("selected",GetLang(ctx)==lang.Code)}>{ strings.ToUpper(lang.Code) }</a>
- }
- </div>
-						<button
-							type="button"
-							class="btn btn-secondary theme-toggle-btn"
-							style="font-size: 0.75rem; padding: 0.2rem 0.55rem; display: flex; align-items: center; gap: 0.3rem;"
-							onclick="toggleWhiteboardTheme()"
-							title={ T(ctx, locale.ChatToggleDarkLightTheme) }
-						>
-							@Icon("moon", "svg-icon-sm", "theme-icon-dark")
-								@Icon("sun", "svg-icon-sm", "theme-icon-light")
-							<span class="theme-toggle-label" data-light={ T(ctx,locale.ThemeLight) } data-dark={ T(ctx,locale.ChatDarkMode) }>{ T(ctx, locale.ChatDarkMode) }</span>
-						</button>
-					</div>
 				</div>
 			</div>
-
 			<!-- Center Area: Chat Feed & Floating Input -->
 			<div class="chat-main-area" id="chat-main-area">
 				<div class="chat-header-bar">
@@ -232,9 +247,8 @@ data-retry-at={ T(ctx, locale.BrowserRetryAt) }
 							</details>
 						</div>
 					</div>
-
+					@ThemeToggle()
 				</div>
-
 				<div class="chat-messages" id="chat-messages">
 					<button type="button" class="btn chat-history-button" id="older-history" data-retry={ T(ctx, locale.ChatRetryLoadingOlderMessages) } data-before={ cursor } hidden?={ cursor=="" }>{ T(ctx, locale.ChatLoadOlderMessages) }</button>
 					<div id="older-messages" style="display:contents"></div>
@@ -242,10 +256,7 @@ data-retry-at={ T(ctx, locale.BrowserRetryAt) }
 						@ChatTranscript(history, running)
 					</div>
 				</div>
-
-
-
-                <!-- Claude-style Floating Input Card -->
+				<!-- Claude-style Floating Input Card -->
 				<div class="chat-input-bar">
 					<div class="claude-input-wrapper">
 						<div id="chat-safety-requests">
@@ -324,7 +335,6 @@ data-retry-at={ T(ctx, locale.BrowserRetryAt) }
 								</button>
 							</div>
 						</div>
-
 						<div id="chat-selected-files" class="chat-selected-files" hidden></div>
 						<div id="chat-upload-error" class="chat-upload-error" role="alert" hidden></div>
 						<div id="chat-recording-status" class="chat-recording-status" hidden>
@@ -348,23 +358,33 @@ data-retry-at={ T(ctx, locale.BrowserRetryAt) }
 								/
 							</button>
 							<input type="file" id="chat-file-input" data-limit-mib={ fmt.Sprint(uploadMiB) } multiple hidden/>
-							<button type="button" class="chat-media-button" onclick="document.getElementById('chat-file-input').click()"
+							<button
+								type="button"
+								class="chat-media-button"
+								onclick="document.getElementById('chat-file-input').click()"
 								title={ T(ctx, locale.ChatAttachFiles) }
-								aria-label={ T(ctx, locale.ChatAttachFiles) }>
+								aria-label={ T(ctx, locale.ChatAttachFiles) }
+							>
 								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-									<path d="m8 16 8.5-8.5a2 2 0 0 0-2.8-2.8l-9 9a4 4 0 0 0 5.7 5.7l9.1-9.1"/>
+									<path d="m8 16 8.5-8.5a2 2 0 0 0-2.8-2.8l-9 9a4 4 0 0 0 5.7 5.7l9.1-9.1"></path>
 								</svg>
 							</button>
-							<button type="button" class="chat-media-button" id="chat-record-voice" onclick="LiliChat.toggleChatRecording()"
+							<button
+								type="button"
+								class="chat-media-button"
+								id="chat-record-voice"
+								onclick="LiliChat.toggleChatRecording()"
 								title={ T(ctx, locale.ChatRecordVoice) }
-								aria-label={ T(ctx, locale.ChatRecordVoice) } aria-pressed="false" hidden>
+								aria-label={ T(ctx, locale.ChatRecordVoice) }
+								aria-pressed="false"
+								hidden
+							>
 								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-									<path id="chat-record-icon" d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6"/>
+									<path id="chat-record-icon" d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6"></path>
 								</svg>
 							</button>
 							<textarea
 								id="message-input"
-								autofocus
 								name="message"
 								dir="auto"
 								class="claude-textarea"
@@ -381,7 +401,7 @@ data-retry-at={ T(ctx, locale.BrowserRetryAt) }
 								style="display: none;"
 								title={ T(ctx, locale.ChatStopExecution) }
 							>
-								<svg viewBox="0 0 24 24" fill="currentColor" style="width: 13px; height: 13px;"><rect x="4" y="4" width="16" height="16" rx="2.5"/></svg>
+								<svg viewBox="0 0 24 24" fill="currentColor" style="width: 13px; height: 13px;"><rect x="4" y="4" width="16" height="16" rx="2.5"></rect></svg>
 							</button>
 							<button
 								type="submit"
@@ -396,7 +416,6 @@ data-retry-at={ T(ctx, locale.BrowserRetryAt) }
 				</div>
 			</div>
 		</div>
-
 		<script>
 			(() => {
 			const chatLabels = document.getElementById("chat-window").dataset;
@@ -1336,7 +1355,7 @@ data-retry-at={ T(ctx, locale.BrowserRetryAt) }
 
 			const chatSidebar = document.getElementById('chat-sessions-sidebar');
 			const chatSidebarToggle = document.getElementById('chat-sidebar-toggle');
-			const compactChat = window.matchMedia('(max-width: 680px)');
+			const compactChat = compactNavigation;
 			const resizeHandle = document.getElementById('chat-sidebar-resize');
 			const minSidebar = 230;
 			const maxSidebar = () => Math.max(minSidebar, Math.min(500, Math.floor(innerWidth * .55)));
@@ -1381,12 +1400,12 @@ data-retry-at={ T(ctx, locale.BrowserRetryAt) }
 			});
 
 			function setChatSidebarOpen(open) {
-				chatSidebar.classList.toggle('collapsed', !open);
+				chatSidebar.toggleAttribute('data-closed', !open);
 				chatSidebarToggle.setAttribute('aria-expanded', String(open));
 				if (!open && chatSidebar.contains(document.activeElement)) chatSidebarToggle.focus();
 			}
 			function toggleChatSessionsSidebar() {
-				const open = chatSidebar.classList.contains('collapsed');
+				const open = chatSidebar.hasAttribute('data-closed');
 				setChatSidebarOpen(open);
 				if (!compactChat.matches) localStorage.setItem('lili_sessions_collapsed', String(!open));
 			}
@@ -1395,9 +1414,16 @@ data-retry-at={ T(ctx, locale.BrowserRetryAt) }
 				chatSidebar.closest('.chat-window').dataset.sidebarReady = 'true';
 			}
 			initChatSidebar();
+			if (!compactChat.matches) document.getElementById('message-input').focus({preventScroll:true});
+			sessionList.addEventListener('click', event => {
+				if (compactChat.matches && event.button === 0 && !event.ctrlKey && !event.metaKey &&
+					!event.shiftKey && !event.altKey && event.target.closest('a[data-session-key]')) {
+					setChatSidebarOpen(false);
+				}
+			}, {signal});
 			compactChat.addEventListener('change', initChatSidebar, { signal });
 			document.addEventListener('keydown', function(evt) {
-				if (evt.key === 'Escape' && compactChat.matches && !chatSidebar.classList.contains('collapsed')) {
+				if (evt.key === 'Escape' && compactChat.matches && !chatSidebar.hasAttribute('data-closed')) {
 					setChatSidebarOpen(false);
 				}
 			}, { signal });
@@ -1475,10 +1501,10 @@ templ ChatClearedTranscript() {
 
 templ ChatTranscriptEnd(running bool) {
 	<div id="new-messages"></div>
-    <div id="session-working-status" class="chat-bubble session-working" role="status" hidden?={ !running }>
-      @Icon("robot", "svg-icon-sm")
-      { T(ctx, locale.ChatLiliIsWorking) }
-    </div>
+	<div id="session-working-status" class="chat-bubble session-working" role="status" hidden?={ !running }>
+		@Icon("robot", "svg-icon-sm")
+		{ T(ctx, locale.ChatLiliIsWorking) }
+	</div>
 }
 
 templ ChatHistoryItems(history []llm.Message) {
@@ -1557,7 +1583,6 @@ templ WhiteboardBlock(wb *WhiteboardDisplayData) {
 				</button>
 			</div>
 		</div>
-
 		<!-- Whiteboard Canvas Body -->
 		if wb.Format == "slides" && len(wb.Slides) > 0 {
 			<div class="slides-container" id={ "slides-" + wb.ID }>
@@ -1617,16 +1642,14 @@ templ WhiteboardBlock(wb *WhiteboardDisplayData) {
 			</div>
 		} else if wb.SVGContent != "" {
 			<div class="whiteboard-canvas-area" id={ "svg-container-" + wb.ID } style="cursor: zoom-in;" data-id={ wb.ID } onclick="LiliChat.toggleWhiteboardZoom(this.getAttribute('data-id'))" title={ T(ctx, locale.ChatClickToZoom) }>
-				<img src={ "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(wb.SVGContent)) } alt={ wb.Title } style="display: block; width: 100%; height: auto;" />
+				<img src={ "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(wb.SVGContent)) } alt={ wb.Title } style="display: block; width: 100%; height: auto;"/>
 			</div>
 		}
-
 		if wb.MediaURL != "" {
 			<div class="whiteboard-media-box" style="text-align: center; padding: 0.75rem; background: rgba(0,0,0,0.2);">
-				<img src={ wb.MediaURL } alt="Whiteboard attached media" style="max-height: 240px; border-radius: 8px; border: 1px solid var(--border);" />
+				<img src={ wb.MediaURL } alt="Whiteboard attached media" style="max-height: 240px; border-radius: 8px; border: 1px solid var(--border);"/>
 			</div>
 		}
-
 		if wb.Caption != "" {
 			<div class="whiteboard-caption">
 				<span>💡 { wb.Caption }</span>
@@ -1640,7 +1663,7 @@ templ FileAttachmentBlock(f *FileDisplayData) {
 		if f.IsImage {
 			<div class="file-card-preview-wrapper">
 				<a href={ templ.SafeURL("/chat/file?path=" + url.QueryEscape(f.FilePath)) } target="_blank">
-					<img src={ "/chat/file?preview=1&path=" + url.QueryEscape(f.FilePath) } alt={ f.FileName } class="file-card-img-preview" />
+					<img src={ "/chat/file?preview=1&path=" + url.QueryEscape(f.FilePath) } alt={ f.FileName } class="file-card-img-preview"/>
 				</a>
 			</div>
 		}
@@ -1691,45 +1714,45 @@ templ ToolCallsBlock(toolCalls []agent.ToolExecutionRecord) {
 						@FileAttachmentBlock(fileData)
 					}
 				}
-				@ToolCallDetail(tc,true)
+				@ToolCallDetail(tc, true)
 			}
 		</div>
 	}
 }
 
 templ ToolCallDetail(tc agent.ToolExecutionRecord, complete bool) {
-<details class="tool-call-detail" dir="ltr" style="direction: ltr !important; text-align: left !important;">
-					<summary class="tool-summary-pill" dir="ltr" style="direction: ltr !important; text-align: left !important;">
-						<div class="tool-pill-left" style="display: flex; align-items: center; gap: 0.45rem;">
-							@ToolIcon(tc.Name)
-							<span class="tool-name-code">{ tc.Name }</span>
-							if requiresSafetyApproval(tc) {
-								<span class="tool-badge-running">{ T(ctx, locale.ChatBlockedBySafety) }</span>
-							} else if complete {
-                                <span class="tool-badge-done">{ T(ctx, locale.ChatExecuted) }</span>
-                            } else {
-                                <span class="tool-badge-running">{ T(ctx, locale.ChatRunning) }</span>
-                            }
-						</div>
-						<span style="font-size: 0.72rem; color: var(--text-muted);">
-							{ T(ctx, locale.ChatDetails) }
-						</span>
-					</summary>
-					<div class="tool-detail-content" dir="ltr" style="direction: ltr !important; text-align: left !important;">
-						if tc.Arguments != "" {
-							<div>
-								<div class="tool-section-label" style="text-align: left !important;">{ T(ctx, locale.ChatInputsArguments) }</div>
-								<pre class="tool-code-pre" dir="ltr" style="direction: ltr !important; text-align: left !important;">{ FormatJSON(tc.Arguments) }</pre>
-							</div>
-						}
-						if tc.Result != "" {
-							<div>
-								<div class="tool-section-label" style="text-align: left !important;">{ T(ctx, locale.ChatExecutionOutputResult) }</div>
-								<pre class="tool-code-pre" dir="ltr" style="direction: ltr !important; text-align: left !important;">{ FormatJSON(tc.Result) }</pre>
-							</div>
-						}
-					</div>
-				</details>
+	<details class="tool-call-detail" dir="ltr" style="direction: ltr !important; text-align: left !important;">
+		<summary class="tool-summary-pill" dir="ltr" style="direction: ltr !important; text-align: left !important;">
+			<div class="tool-pill-left" style="display: flex; align-items: center; gap: 0.45rem;">
+				@ToolIcon(tc.Name)
+				<span class="tool-name-code">{ tc.Name }</span>
+				if requiresSafetyApproval(tc) {
+					<span class="tool-badge-running">{ T(ctx, locale.ChatBlockedBySafety) }</span>
+				} else if complete {
+					<span class="tool-badge-done">{ T(ctx, locale.ChatExecuted) }</span>
+				} else {
+					<span class="tool-badge-running">{ T(ctx, locale.ChatRunning) }</span>
+				}
+			</div>
+			<span style="font-size: 0.72rem; color: var(--text-muted);">
+				{ T(ctx, locale.ChatDetails) }
+			</span>
+		</summary>
+		<div class="tool-detail-content" dir="ltr" style="direction: ltr !important; text-align: left !important;">
+			if tc.Arguments != "" {
+				<div>
+					<div class="tool-section-label" style="text-align: left !important;">{ T(ctx, locale.ChatInputsArguments) }</div>
+					<pre class="tool-code-pre" dir="ltr" style="direction: ltr !important; text-align: left !important;">{ FormatJSON(tc.Arguments) }</pre>
+				</div>
+			}
+			if tc.Result != "" {
+				<div>
+					<div class="tool-section-label" style="text-align: left !important;">{ T(ctx, locale.ChatExecutionOutputResult) }</div>
+					<pre class="tool-code-pre" dir="ltr" style="direction: ltr !important; text-align: left !important;">{ FormatJSON(tc.Result) }</pre>
+				</div>
+			}
+		</div>
+	</details>
 }
 
 templ ChatUserMessage(content string, files []llm.Attachment) {

@@ -702,8 +702,11 @@ func (h *WebHandler) getLang(c *gin.Context) string {
 	if l, ok := c.Request.Context().Value(templates.LangKey).(string); ok && l != "" {
 		return l
 	}
-	if cookie, err := c.Cookie(middleware.CookieName(c, "agent_lang")); err == nil && cookie != "" {
-		return cookie
+	if h.settingsStore != nil {
+		return locale.Normalize(h.settingsStore.Get().DefaultLanguage)
+	}
+	if h.env != nil && h.env.AgentDefaultLanguage != "" {
+		return locale.Normalize(h.env.AgentDefaultLanguage)
 	}
 	if h.agent != nil && h.agent.GetConfig().DefaultLanguage != "" {
 		return h.agent.GetConfig().DefaultLanguage
@@ -714,21 +717,7 @@ func (h *WebHandler) getLang(c *gin.Context) string {
 // LangMiddleware attaches the preferred language to request context
 func (h *WebHandler) LangMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		lang := c.Query("lang")
-		if lang == "" {
-			if cookie, err := c.Cookie(middleware.CookieName(c, "agent_lang")); err == nil && cookie != "" {
-				lang = cookie
-			} else if h.settingsStore != nil && h.settingsStore.Get().DefaultLanguage != "" {
-				lang = h.settingsStore.Get().DefaultLanguage
-			} else if h.env != nil && h.env.AgentDefaultLanguage != "" {
-				lang = h.env.AgentDefaultLanguage
-			} else {
-				lang = "en"
-			}
-		} else {
-			c.SetCookie(middleware.CookieName(c, "agent_lang"), lang, 3600*24*365, "/", "", false, false)
-		}
-		lang = locale.Normalize(lang)
+		lang := h.getLang(c)
 		ctx := context.WithValue(c.Request.Context(), templates.LangKey, lang)
 		ctx = context.WithValue(ctx, "lang", lang)
 		if sessionID := c.Query(templates.PanelChatSessionParam); sessionID != "" {
@@ -1377,12 +1366,9 @@ func (h *WebHandler) SettingsSave(c *gin.Context) {
 		return
 	}
 
-	// Browsers without a language preference follow the installation default.
-	if st.DefaultLanguage != previousDefault && c.Query("lang") == "" {
-		if pref, _ := c.Cookie(middleware.CookieName(c, "agent_lang")); pref == "" {
-			ctx := context.WithValue(c.Request.Context(), templates.LangKey, st.DefaultLanguage)
-			c.Request = c.Request.WithContext(context.WithValue(ctx, "lang", st.DefaultLanguage))
-		}
+	if st.DefaultLanguage != previousDefault {
+		ctx := context.WithValue(c.Request.Context(), templates.LangKey, st.DefaultLanguage)
+		c.Request = c.Request.WithContext(context.WithValue(ctx, "lang", st.DefaultLanguage))
 	}
 
 	// Also sync safety manager if present
