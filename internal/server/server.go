@@ -14,9 +14,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/onionj/lili-agent/docs"
+	_ "github.com/onionj/lili-agent/docs"
 	"github.com/onionj/lili-agent/envs"
 	"github.com/onionj/lili-agent/internal/agent"
 	"github.com/onionj/lili-agent/internal/attachments"
+	"github.com/onionj/lili-agent/internal/channel"
 	"github.com/onionj/lili-agent/internal/database"
 	"github.com/onionj/lili-agent/internal/handlers"
 	"github.com/onionj/lili-agent/internal/middleware"
@@ -31,11 +33,8 @@ import (
 	"github.com/onionj/lili-agent/pkg/llm"
 	"github.com/onionj/lili-agent/pkg/logger"
 	"github.com/onionj/lili-agent/pkg/ratelimit"
-
 	swagFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
-
-	_ "github.com/onionj/lili-agent/docs"
 )
 
 // @title Lili Agent API
@@ -134,6 +133,7 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 	tokenTracker := agent.NewTokenTracker(db.SQL)
 	ag.SetTokenTracker(tokenTracker)
 
+	routes := channel.NewRegistry()
 	var bot *telegram.Bot
 	if env.TelegramBotToken != "" {
 		var botErr error
@@ -141,6 +141,9 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 		if botErr != nil {
 			logger.Warn("telegram bot could not be initialized (check token or network)", map[string]any{"error": botErr.Error()})
 		} else {
+			if err := routes.Register(bot); err != nil {
+				return nil, err
+			}
 			bot.SetSafetyManager(safetyMgr)
 			bot.SetWorkspaceDir(env.WorkspaceDir)
 			bot.SetTranscriber(func() attachments.Transcriber { return settingsStore.Get().Transcriber() })
@@ -162,10 +165,6 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 		}
 	})
 
-	routes := scheduler.Routes{}
-	if bot != nil {
-		routes[telegram.NotificationChannel] = bot.SendNotification
-	}
 	schedulerRunner := scheduler.NewRunner(
 		schedulerMgr,
 		logger,
@@ -245,7 +244,7 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 
 	if env.AgentBackgroundReviewEnabled {
 		ag.EnableBackgroundReviewCadence(env.AgentBackgroundMemoryReviewEvery, env.AgentBackgroundSkillReviewEvery, 30*time.Second, func(ctx context.Context, message string) error {
-			return routes.Send(ctx, scheduler.DestinationFromContext(ctx), message)
+			return routes.Send(ctx, channel.DestinationFromContext(ctx), message)
 		})
 	}
 

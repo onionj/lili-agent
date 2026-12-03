@@ -10,7 +10,7 @@ import (
 
 	"github.com/onionj/lili-agent/internal/agent"
 	"github.com/onionj/lili-agent/internal/attachments"
-	"github.com/onionj/lili-agent/internal/scheduler"
+	"github.com/onionj/lili-agent/internal/channel"
 	"github.com/onionj/lili-agent/internal/tools"
 )
 
@@ -210,7 +210,7 @@ func (b *Bot) runSession(sessionID string, session *telegramSession) {
 		session.pending[0] = telegramWork{}
 		session.pending = session.pending[1:]
 
-		ctx := scheduler.WithDestination(context.Background(), notificationDestination(work.chatID, work.threadID))
+		ctx := channel.WithDestination(context.Background(), notificationDestination(work.chatID, work.threadID))
 		ctx = agent.WithSessionOrigin(ctx, work.origin)
 		ctx = tools.WithTelegramSessionHistory(ctx, work.chatID)
 		if work.command == "" {

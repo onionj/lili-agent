@@ -4,15 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-
 	"testing"
 	"time"
 
 	"github.com/onionj/lili-agent/envs"
+	"github.com/onionj/lili-agent/internal/channel"
 	"github.com/onionj/lili-agent/migrations"
 	"github.com/onionj/lili-agent/pkg/logger"
 	"github.com/stretchr/testify/require"
-
 	_ "modernc.org/sqlite"
 )
 
@@ -36,13 +35,13 @@ func TestRunnerDeliversReminderToOriginWithoutRunningTask(t *testing.T) {
 	manager := NewManager(db)
 	_, err = manager.CreateReminder(ctx, "agent-scheduled", "Call Mina", runAt)
 	require.NoError(t, err)
-	if _, err := manager.CreateReminder(WithDestination(ctx, Destination{"telegram", "-100123456", "42"}), "tg:-100123456:topic:42", "python: pick up the Python book", runAt); err != nil {
+	if _, err := manager.CreateReminder(channel.WithDestination(ctx, channel.Destination{Channel: "telegram", Chat: "-100123456", Topic: "42"}), "tg:-100123456:topic:42", "python: pick up the Python book", runAt); err != nil {
 		t.Fatal(err)
 	}
 
 	// IDs are opaque to the scheduler; other adapters can use nonnumeric threads.
-	newChannel := Destination{Channel: "example", Chat: "team/general", Topic: "planning"}
-	_, err = manager.CreateReminder(WithDestination(ctx, newChannel), "example-session", "Review plan", runAt)
+	newChannel := channel.Destination{Channel: "example", Chat: "team/general", Topic: "planning"}
+	_, err = manager.CreateReminder(channel.WithDestination(ctx, newChannel), "example-session", "Review plan", runAt)
 	require.NoError(t, err)
 	_, err = manager.CreateReminder(ctx, "chat-web", "Read notes", runAt)
 	require.NoError(t, err)
@@ -59,16 +58,16 @@ func TestRunnerDeliversReminderToOriginWithoutRunningTask(t *testing.T) {
 			_, err := tx.ExecContext(ctx, "INSERT INTO deliveries VALUES (?, ?)", sessionID, message)
 			return err
 		},
-		Routes{"example": func(_ context.Context, d Destination, message string) error {
+		testRegistry(t, testAdapter{"example", func(_ context.Context, d channel.Destination, message string) error {
 			require.Equal(t, newChannel, d)
 			require.Equal(t, "⏰ Review plan", message)
 			notifications++
 			return nil
-		}, "telegram": func(_ context.Context, d Destination, message string) error {
+		}}, testAdapter{"telegram", func(_ context.Context, d channel.Destination, message string) error {
 			notifications++
 			chatID, threadID, notification = d.Chat, d.Topic, message
 			return nil
-		}},
+		}}),
 	)
 	runner.SetCodeRunner(func(context.Context, string, string) (string, error) {
 		t.Fatal("plain reminder text executed as code")
@@ -119,7 +118,7 @@ func TestRecurringFailureIncludesPauseInstructionsInDelivery(t *testing.T) {
 	}
 	manager := NewManager(db)
 	job, err := manager.Create(ctx, Job{
-		SessionID: "tg:42", Destination: Destination{"telegram", "42", ""}, Mode: ModeTask, ContextMode: ContextBoth,
+		SessionID: "tg:42", Destination: channel.Destination{Channel: "telegram", Chat: "42"}, Mode: ModeTask, ContextMode: ContextBoth,
 		TaskPrompt: "Check the forecast", CronExpr: "*/5 * * * *",
 	})
 	require.NoError(t, err)
@@ -138,10 +137,10 @@ func TestRecurringFailureIncludesPauseInstructionsInDelivery(t *testing.T) {
 			history = message
 			return nil
 		},
-		Routes{"telegram": func(_ context.Context, _ Destination, message string) error {
+		testRegistry(t, testAdapter{"telegram", func(_ context.Context, _ channel.Destination, message string) error {
 			telegram = message
 			return nil
-		}},
+		}}),
 	)
 	runner.runJob(ctx, *job)
 	require.Contains(t, history, "Partial output")
@@ -188,9 +187,90 @@ func TestRunnerSkipsDueTaskPausedWhileEarlierTaskRuns(t *testing.T) {
 			return "Done", nil
 		},
 		func(context.Context, *sql.Tx, string, string) error { return nil },
-		nil,
+		channel.NewRegistry(),
 	)
 	runner.checkDueJobs(ctx)
 
 	require.Equal(t, []string{"First task"}, executed)
+}
+
+type testAdapter struct {
+	id   string
+	send func(context.Context, channel.Destination, string) error
+}
+
+func (a testAdapter) ChannelID() string { return a.id }
+func (a testAdapter) SendNotification(ctx context.Context, d channel.Destination, m string) error {
+	return a.send(ctx, d, m)
+}
+func testRegistry(t *testing.T, adapters ...testAdapter) *channel.Registry {
+	t.Helper()
+	r := channel.NewRegistry()
+	for _, a := range adapters {
+		require.NoError(t, r.Register(a))
+	}
+	return r
+}
+
+func TestLegacySchedulesDeliverAfterUpgrade(t *testing.T) {
+	ctx := t.Context()
+	db, err := sql.Open("sqlite", ":memory:")
+	require.NoError(t, err)
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	for _, m := range migrations.GetAll() {
+		if m.GetVersion() > "007" {
+			break
+		}
+		require.NoError(t, m.Up(ctx, db, &envs.Env{}))
+	}
+	due := time.Now().UTC().Add(-time.Minute)
+	for _, old := range []struct {
+		id     string
+		chat   int64
+		topic  int
+		status string
+		cron   string
+	}{
+		{"web-default", 0, 0, "active", ""}, {"tg:-99:topic:12", -99, 12, "active", "@hourly"}, {"tg:37", 37, 0, "paused", ""}, {"finished", 0, 0, "completed", ""},
+	} {
+		_, err = db.ExecContext(ctx, `INSERT INTO agent_schedules(id,session_id,chat_id,thread_id,task_prompt,mode,cron_expr,is_recurring,status,next_run_at,last_result,created_at,updated_at) VALUES(?,?,?,?,?,'reminder',?,?,?,?,?,?,?)`, old.id, old.id, old.chat, old.topic, "fixture", old.cron, old.cron != "", old.status, due, "previous", due, due)
+		require.NoError(t, err)
+	}
+	for _, m := range migrations.GetAll() {
+		if m.GetVersion() > "007" {
+			require.NoError(t, m.Up(ctx, db, &envs.Env{}))
+		}
+	}
+	mgr := NewManager(db)
+	var sessions []string
+	var sent []channel.Destination
+	runner := NewRunner(mgr, logger.NewDefault(), nil, func(_ context.Context, _ *sql.Tx, id, msg string) error {
+		require.Equal(t, DeliveryPrefix+"fixture", msg)
+		sessions = append(sessions, id)
+		return nil
+	}, testRegistry(t, testAdapter{"telegram", func(_ context.Context, d channel.Destination, _ string) error { sent = append(sent, d); return nil }}))
+	runner.checkDueJobs(ctx)
+	runner.checkDueJobs(ctx)
+	require.ElementsMatch(t, []string{"web-default", "tg:-99:topic:12"}, sessions)
+	require.Equal(t, []channel.Destination{{Channel: "telegram", Chat: "-99", Topic: "12"}}, sent)
+	jobs, err := mgr.ListAll(ctx)
+	require.NoError(t, err)
+	require.Len(t, jobs, 4)
+	for _, j := range jobs {
+		switch j.ID {
+		case "web-default":
+			require.Equal(t, "completed", j.Status)
+		case "tg:-99:topic:12":
+			require.Equal(t, "active", j.Status)
+			require.NotNil(t, j.NextRunAt)
+			require.True(t, j.NextRunAt.After(time.Now()))
+		case "tg:37":
+			require.Equal(t, "paused", j.Status)
+			require.Equal(t, "previous", j.LastResult)
+		case "finished":
+			require.Equal(t, "completed", j.Status)
+			require.Equal(t, "previous", j.LastResult)
+		}
+	}
 }

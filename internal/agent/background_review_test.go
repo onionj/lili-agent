@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/onionj/lili-agent/internal/channel"
 	"github.com/onionj/lili-agent/internal/scheduler"
 	"github.com/onionj/lili-agent/internal/tools"
 	"github.com/onionj/lili-agent/pkg/llm"
@@ -48,7 +49,7 @@ func TestBackgroundReviewLearnsAfterDeliveryAndKeepsModelHistoryClean(t *testing
 	ag, db := setupTestAgent(t, nil)
 	defer db.Close()
 	db.SetMaxOpenConns(1)
-	ctx := WithBackgroundReview(scheduler.WithDestination(t.Context(), scheduler.Destination{Channel: "telegram", Chat: "-123", Topic: "77"}))
+	ctx := WithBackgroundReview(channel.WithDestination(t.Context(), channel.Destination{Channel: "telegram", Chat: "-123", Topic: "77"}))
 	const chat = "tg:-123:topic:77"
 	const preference = "For my reports, always use UTC."
 	require.NoError(t, ag.sessionStore.SetSessionTitle(ctx, chat, "Review test"))
@@ -63,7 +64,7 @@ func TestBackgroundReviewLearnsAfterDeliveryAndKeepsModelHistoryClean(t *testing
 		return testReviewResponse(`{"facts":[{"text":"User prefers UTC in reports."},{"id":"invalid-on-add","text":"Invalid proposal."}]}`), nil
 	}}
 	ag.EnableBackgroundReviewCadence(2, 2, 0, func(ctx context.Context, text string) error {
-		d := scheduler.DestinationFromContext(ctx)
+		d := channel.DestinationFromContext(ctx)
 		if d.Chat == "-123" && d.Topic == "77" {
 			notices <- text
 		}

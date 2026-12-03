@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/onionj/lili-agent/envs"
+	"github.com/onionj/lili-agent/internal/channel"
 	"github.com/onionj/lili-agent/internal/scheduler"
 	"github.com/onionj/lili-agent/migrations"
 	"github.com/stretchr/testify/assert"
@@ -22,7 +23,7 @@ func TestScheduleToolPreservesTelegramTopic(t *testing.T) {
 	defer db.Close()
 
 	ctx := scheduler.WithSession(context.Background(), "tg:-100123456:topic:42")
-	ctx = scheduler.WithDestination(ctx, scheduler.Destination{Channel: "telegram", Chat: "-100123456", Topic: "42"})
+	ctx = channel.WithDestination(ctx, channel.Destination{Channel: "telegram", Chat: "-100123456", Topic: "42"})
 	for _, migration := range migrations.GetAll() {
 		if err := migration.Up(ctx, db, &envs.Env{}); err != nil {
 			t.Fatal(err)

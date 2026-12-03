@@ -5,12 +5,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/onionj/lili-agent/internal/locale"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/onionj/lili-agent/internal/channel"
+	"github.com/onionj/lili-agent/internal/locale"
 	"github.com/onionj/lili-agent/pkg/logger"
 	"github.com/robfig/cron/v3"
 )
@@ -24,21 +25,21 @@ const (
 
 // Job represents a scheduled reminder or recurring cron job
 type Job struct {
-	ID          string      `json:"id"`
-	SessionID   string      `json:"session_id"`
-	Destination Destination `json:"destination"`
-	TaskPrompt  string      `json:"task_prompt"`
-	ContextMode ContextMode `json:"context_mode"`
-	Mode        Mode        `json:"mode"`
-	CronExpr    string      `json:"cron_expr,omitempty"`
-	RunAt       *time.Time  `json:"run_at,omitempty"`
-	IsRecurring bool        `json:"is_recurring"`
-	Status      string      `json:"status"` // active, paused, completed
-	LastRunAt   *time.Time  `json:"last_run_at,omitempty"`
-	NextRunAt   *time.Time  `json:"next_run_at,omitempty"`
-	LastResult  string      `json:"last_result,omitempty"`
-	CreatedAt   time.Time   `json:"created_at"`
-	UpdatedAt   time.Time   `json:"updated_at"`
+	ID          string              `json:"id"`
+	SessionID   string              `json:"session_id"`
+	Destination channel.Destination `json:"destination"`
+	TaskPrompt  string              `json:"task_prompt"`
+	ContextMode ContextMode         `json:"context_mode"`
+	Mode        Mode                `json:"mode"`
+	CronExpr    string              `json:"cron_expr,omitempty"`
+	RunAt       *time.Time          `json:"run_at,omitempty"`
+	IsRecurring bool                `json:"is_recurring"`
+	Status      string              `json:"status"` // active, paused, completed
+	LastRunAt   *time.Time          `json:"last_run_at,omitempty"`
+	NextRunAt   *time.Time          `json:"next_run_at,omitempty"`
+	LastResult  string              `json:"last_result,omitempty"`
+	CreatedAt   time.Time           `json:"created_at"`
+	UpdatedAt   time.Time           `json:"updated_at"`
 }
 
 type Manager struct {
@@ -64,7 +65,7 @@ func (m *Manager) Create(ctx context.Context, job Job) (*Job, error) {
 	job.ID = uuid.New().String()
 	job.SessionID = deliverySession(job.SessionID)
 	if job.Destination.Channel == "" {
-		job.Destination = DestinationFromContext(ctx)
+		job.Destination = channel.DestinationFromContext(ctx)
 	}
 	job.Status = "active"
 	job.CreatedAt, job.UpdatedAt = now, now
@@ -260,7 +261,7 @@ type Runner struct {
 	language     func() string
 	timeouts     func() Timeouts
 	persistFn    persistDeliveryFunc
-	routes       Routes
+	routes       channel.Sender
 	cancelRun    context.CancelFunc
 	mu           sync.Mutex
 	isRunning    bool
@@ -284,7 +285,7 @@ func NewRunner(
 	log *logger.Logger,
 	processFn func(ctx context.Context, sessionID, taskPrompt string) (string, error),
 	persistFn persistDeliveryFunc,
-	routes Routes,
+	routes channel.Sender,
 ) *Runner {
 	return &Runner{
 		manager:   mgr,
@@ -445,7 +446,7 @@ func (r *Runner) executeTask(ctx context.Context, job Job) (string, error) {
 
 	ctx, stop := watchActivity(ctx, timeouts.Idle)
 	defer stop()
-	ctx = WithDestination(ctx, job.Destination)
+	ctx = channel.WithDestination(ctx, job.Destination)
 	run := job.runContext()
 	run.ModelRequestTimeout = timeouts.ModelRequest
 	result, err := r.processFn(WithRunContext(ctx, run), deliverySession(job.SessionID), job.TaskPrompt)

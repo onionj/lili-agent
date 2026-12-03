@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/onionj/lili-agent/internal/settings"
 	"html"
 	"io"
 	"mime/multipart"
@@ -26,8 +25,10 @@ import (
 
 	"github.com/onionj/lili-agent/internal/agent"
 	"github.com/onionj/lili-agent/internal/attachments"
+	"github.com/onionj/lili-agent/internal/channel"
 	"github.com/onionj/lili-agent/internal/safety"
 	"github.com/onionj/lili-agent/internal/scheduler"
+	"github.com/onionj/lili-agent/internal/settings"
 	"github.com/onionj/lili-agent/internal/tools"
 	"github.com/onionj/lili-agent/pkg/llm"
 	"github.com/onionj/lili-agent/pkg/logger"
@@ -1273,7 +1274,7 @@ func (b *Bot) handleCallbackQuery(cq *CallbackQuery) {
 }
 
 func (b *Bot) reportSafetyDecision(chatID int64, threadID, typingThreadID int, sessionID string, req *safety.ApprovalRequest) {
-	ctx, cancel := context.WithTimeout(scheduler.WithDestination(context.Background(), notificationDestination(chatID, threadID)), 60*time.Second)
+	ctx, cancel := context.WithTimeout(channel.WithDestination(context.Background(), notificationDestination(chatID, threadID)), 60*time.Second)
 	defer cancel()
 	if req.ToolName == "file_ops" {
 		message := b.decideFileDeletion(scheduler.WithSession(ctx, sessionID), req)
