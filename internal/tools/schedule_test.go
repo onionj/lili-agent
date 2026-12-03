@@ -22,7 +22,7 @@ func TestScheduleToolPreservesTelegramTopic(t *testing.T) {
 	defer db.Close()
 
 	ctx := scheduler.WithSession(context.Background(), "tg:-100123456:topic:42")
-	ctx = scheduler.WithTelegramDestination(ctx, -100123456, 42)
+	ctx = scheduler.WithDestination(ctx, scheduler.Destination{Channel: "telegram", Chat: "-100123456", Topic: "42"})
 	for _, migration := range migrations.GetAll() {
 		if err := migration.Up(ctx, db, &envs.Env{}); err != nil {
 			t.Fatal(err)
@@ -43,7 +43,7 @@ func TestScheduleToolPreservesTelegramTopic(t *testing.T) {
 		t.Fatalf("jobs = %v, want one reminder", jobs)
 	}
 	job := jobs[0]
-	if job.SessionID != "tg:-100123456:topic:42" || job.ChatID != -100123456 || job.ThreadID != 42 || job.Mode != scheduler.ModeReminder {
+	if job.SessionID != "tg:-100123456:topic:42" || job.Destination.Chat != "-100123456" || job.Destination.Topic != "42" || job.Mode != scheduler.ModeReminder {
 		t.Fatalf("wrong job destination or mode: %+v", job)
 	}
 

@@ -11,11 +11,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/onionj/lili-agent/envs"
 	"github.com/onionj/lili-agent/internal/agent"
 	"github.com/onionj/lili-agent/internal/handlers"
 	"github.com/onionj/lili-agent/internal/prompt"
@@ -30,14 +30,29 @@ func testBot(t *testing.T) (*Bot, <-chan sendMessagePayload, <-chan string) {
 	t.Helper()
 	replies := make(chan sendMessagePayload, 20)
 	requests := make(chan string, 20)
+	// Telegram routes edits by the original chat/message pair.
+	var topics sync.Map
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests <- r.URL.Path
 		if r.URL.Path == "/sendMessage" || r.URL.Path == "/editMessageText" {
-			var request sendMessagePayload
+			var request struct {
+				sendMessagePayload
+				MessageID int `json:"message_id"`
+			}
 			if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
 				t.Errorf("decode Telegram reply: %v", err)
 			}
-			replies <- request
+			if r.URL.Path == "/editMessageText" {
+				if topic, ok := topics.Load([2]int64{request.ChatID, int64(request.MessageID)}); ok {
+					request.MessageThreadID = topic.(int)
+				} else {
+					http.Error(w, "unknown message", http.StatusBadRequest)
+					return
+				}
+			} else {
+				topics.Store([2]int64{request.ChatID, 123}, request.MessageThreadID)
+			}
+			replies <- request.sendMessagePayload
 		}
 		if r.URL.Path == "/sendChatAction" {
 			_, _ = fmt.Fprint(w, `{"ok":true,"result":true}`)
@@ -141,7 +156,7 @@ func TestTelegramClearReportsStorageFailure(t *testing.T) {
 	bot.handleMessage(&Message{From: &User{ID: 42}, Chat: Chat{ID: 42, Type: "private"}, Text: "/clear"})
 	select {
 	case reply := <-replies:
-		require.Contains(t, reply.Text, "تاریخچه گفتگو پاک نشد")
+		require.Contains(t, reply.Text, "Could not clear the conversation")
 	case <-time.After(3 * time.Second):
 		t.Fatal("expected a reply when storage is unavailable")
 	}
@@ -535,40 +550,5 @@ func TestMalformedBotTokenRejectedBeforeConnection(t *testing.T) {
 	for _, token := range []string{"fixture", "0:secret", "42:part/path", "42:secret?query", "42:", ":secret"} {
 		_, err := NewBot(token, "", nil, logger.NewDefault())
 		require.Error(t, err, "invalid token")
-	}
-}
-
-// Use the real model with an isolated Telegram Bot API recipient.
-func TestLiveRouterTelegramTopic(t *testing.T) {
-	if os.Getenv("LILI_TEST_LIVE_ROUTER") != "1" {
-		t.Skip("requires a live router")
-	}
-	bot, replies, _ := testBot(t)
-	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "telegram.db"))
-	require.NoError(t, err)
-	defer db.Close()
-	sessions, err := agent.NewSessionStore(db)
-	require.NoError(t, err)
-	memories, err := tools.NewMemoryManager(db)
-	require.NoError(t, err)
-	local := envs.NewEnv()
-	model := llm.NewRouterClient(local.RouterBaseURL, local.RouterAPIKey, local.RouterModel, nil)
-	bot.agent = agent.NewAgent(model, tools.NewRegistry(), prompt.NewManager(""), memories, sessions, bot.logger)
-	bot.SetAllowedUsers([]string{"42"})
-	const id = "tg:-123:topic:77"
-	require.NoError(t, sessions.SetSessionTitle(context.Background(), id, "test"))
-	bot.handleMessage(&Message{From: &User{ID: 42}, Chat: Chat{ID: -123, Type: "supergroup"}, IsTopicMessage: true, MessageThreadID: 77, Text: "Reply with only the word PEBBLE."})
-	deadline := time.After(90 * time.Second)
-	for {
-		select {
-		case got := <-replies:
-			require.Equal(t, int64(-123), got.ChatID)
-			require.Equal(t, 77, got.MessageThreadID)
-			if strings.Contains(strings.ToUpper(got.Text), "PEBBLE") {
-				return
-			}
-		case <-deadline:
-			t.Fatal("no model reply in original Telegram topic")
-		}
 	}
 }

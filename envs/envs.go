@@ -145,15 +145,15 @@ func NewEnv() *Env {
 	}
 
 	if env.AgentContextWindow <= 0 {
-		env.AgentContextWindow = 128000 // Hermes & modern standard 128k context window (or 200k for Claude)
+		env.AgentContextWindow = 128000
 	}
 
 	if env.AgentCompactRatio <= 0.0 || env.AgentCompactRatio >= 1.0 {
-		env.AgentCompactRatio = 0.50 // Hermes standard 50% threshold
+		env.AgentCompactRatio = 0.50
 	}
 
 	if env.AgentMaxHistoryTurns <= 0 {
-		env.AgentMaxHistoryTurns = 200 // High turn limit; token compaction governs context bounds like Hermes
+		env.AgentMaxHistoryTurns = 200
 	}
 
 	if env.AgentAutoCompressTokens <= 0 {
@@ -161,11 +161,11 @@ func NewEnv() *Env {
 	}
 
 	if env.AgentMaxToolIterations <= 0 {
-		env.AgentMaxToolIterations = 30 // Hermes standard high tool iteration limit
+		env.AgentMaxToolIterations = 30
 	}
 
 	if env.AgentCodeTimeoutSeconds <= 0 {
-		env.AgentCodeTimeoutSeconds = 120 // Hermes standard 2min default code runner timeout
+		env.AgentCodeTimeoutSeconds = 120
 	}
 
 	env.SubPath = strings.Trim(strings.TrimSpace(env.SubPath), "/")

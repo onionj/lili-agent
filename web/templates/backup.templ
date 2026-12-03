@@ -1,5 +1,7 @@
 package templates
 
+import "github.com/onionj/lili-agent/internal/locale"
+
 import (
 	"fmt"
 	"strings"
@@ -8,7 +10,7 @@ import (
 )
 
 templ BackupPage(dbPath string, preview *backup.Preview, message string, isError bool) {
-	@Layout(T(ctx, "Backup & Restore", "پشتیبان‌گیری و بازگردانی"), "backup") {
+	@Layout(T(ctx, locale.BackupBackupRestore), "backup") {
 		if message != "" {
 			if isError {
 				<p class="tag tag-danger" role="alert">{ message }</p>
@@ -18,44 +20,44 @@ templ BackupPage(dbPath string, preview *backup.Preview, message string, isError
 		}
 		<div class="grid-2">
 			<section class="card">
-				<h2 class="card-title">{ T(ctx, "Database backup", "پشتیبان دیتابیس") }</h2>
-				<p>{ T(ctx, "Includes chats, memories, schedules, accounts, settings, and any persona saved in the panel. Back up the data directory to include workspace files.", "شامل گفتگوها، حافظه، زمان‌بندی‌ها، حساب‌ها، تنظیمات و پرسونای ذخیره‌شده در پنل است. برای حفظ فایل‌های فضای کاری هم از ریشهٔ داده پشتیبان بگیرید.") }</p>
+				<h2 class="card-title">{ T(ctx, locale.BackupDatabaseBackup) }</h2>
+				<p>{ T(ctx, locale.BackupIncludesChatsMemoriesSchedulesAccountsSettingsAndAny) }</p>
 				<p dir="ltr"><code>{ dbPath }</code></p>
-				<a href="/backup/download" class="btn btn-primary">{ T(ctx, "Download database backup", "دانلود پشتیبان دیتابیس") }</a>
+				<a href="/backup/download" class="btn btn-primary">{ T(ctx, locale.BackupDownloadDatabaseBackup) }</a>
 			</section>
 			<section class="card">
-				<h2 class="card-title">{ T(ctx, "Restore database", "بازگردانی دیتابیس") }</h2>
+				<h2 class="card-title">{ T(ctx, locale.BackupRestoreDatabase) }</h2>
 				<form action="/backup/preview" method="POST" enctype="multipart/form-data">
 					<div class="form-group">
-						<label for="backup-file" class="form-label">{ T(ctx, "Backup file", "فایل پشتیبان") }</label>
+						<label for="backup-file" class="form-label">{ T(ctx, locale.BackupBackupFile) }</label>
 						<input id="backup-file" type="file" name="backup_file" accept=".zip,.db,.sqlite,.sqlite3" class="form-input" required/>
 					</div>
-					<button type="submit" class="btn btn-secondary">{ T(ctx, "Inspect backup", "بررسی فایل پشتیبان") }</button>
+					<button type="submit" class="btn btn-secondary">{ T(ctx, locale.BackupInspectBackup) }</button>
 				</form>
 				if preview != nil {
-					<h3>{ T(ctx, "Backup contents", "محتوای پشتیبان") }</h3>
+					<h3>{ T(ctx, locale.BackupBackupContents) }</h3>
 					<ul>
-						<li>{ fmt.Sprintf(T(ctx, "%d chats, %d messages", "%d گفتگو، %d پیام"), preview.Chats, preview.Messages) }</li>
-						<li>{ fmt.Sprintf(T(ctx, "%d memories, %d schedules, %d accounts", "%d حافظه، %d زمان‌بندی، %d حساب"), preview.Memories, preview.Schedules, preview.Users) }</li>
+						<li>{ fmt.Sprintf(T(ctx, locale.BackupDChatsDMessages), preview.Chats, preview.Messages) }</li>
+						<li>{ fmt.Sprintf(T(ctx, locale.BackupDMemoriesDSchedulesDAccounts), preview.Memories, preview.Schedules, preview.Users) }</li>
 						if preview.Persona {
-							<li>{ T(ctx, "Includes a custom persona", "شامل پرسونای سفارشی") }</li>
+							<li>{ T(ctx, locale.BackupIncludesACustomPersona) }</li>
 						}
-						<li>{ fmt.Sprintf(T(ctx, "Applied migrations in backup: %d. Supported here: %d.", "مایگریشن‌های ثبت‌شده در بکاپ: %d. پشتیبانی‌شده در نصب فعلی: %d."), preview.Applied, preview.Supported) }</li>
+						<li>{ fmt.Sprintf(T(ctx, locale.BackupAppliedMigrationsInBackupDSupportedHereD), preview.Applied, preview.Supported) }</li>
 					</ul>
-					<p>{ fmt.Sprintf(T(ctx, "%d migrations ahead, %d behind this installation.", "%d مایگریشن جلوتر، %d مایگریشن عقب‌تر از نصب فعلی."), preview.Ahead, preview.Behind) }</p>
+					<p>{ fmt.Sprintf(T(ctx, locale.BackupDMigrationsAheadDBehindThisInstallation), preview.Ahead, preview.Behind) }</p>
 					if preview.Ahead > 0 {
-						<p class="tag tag-danger" role="alert">{ fmt.Sprintf(T(ctx, "%d migrations are unknown to this installation. Upgrade Lili before restoring.", "%d مایگریشن برای این نصب ناشناخته است. پیش از بازگردانی لیلی را به‌روز کنید."), preview.Ahead) }</p>
+						<p class="tag tag-danger" role="alert">{ fmt.Sprintf(T(ctx, locale.BackupDMigrationsAreUnknownToThisInstallationUpgrade), preview.Ahead) }</p>
 						<p dir="ltr"><code>{ strings.Join(preview.Unknown, ", ") }</code></p>
 					} else {
 						if preview.Behind > 0 {
-							<p>{ fmt.Sprintf(T(ctx, "%d migrations will be applied before restoring.", "پیش از بازگردانی %d مایگریشن روی نسخهٔ ورودی اجرا می‌شود."), preview.Behind) }</p>
+							<p>{ fmt.Sprintf(T(ctx, locale.BackupDMigrationsWillBeAppliedBeforeRestoring), preview.Behind) }</p>
 						} else {
-							<p>{ T(ctx, "The migration versions match.", "نسخه‌های مایگریشن همسان‌اند.") }</p>
+							<p>{ T(ctx, locale.BackupTheMigrationVersionsMatch) }</p>
 						}
-						<p>{ T(ctx, "On the next restart, this replaces the active database after saving a recovery copy. Workspace files stay in place.", "در راه‌اندازی بعدی، پس از گرفتن نسخهٔ بازیابی، این دیتابیس جای دیتابیس فعلی را می‌گیرد. فایل‌های فضای کاری سر جای خود می‌مانند.") }</p>
+						<p>{ T(ctx, locale.BackupOnTheNextRestartThisReplacesTheActive) }</p>
 						<form action="/backup/restore" method="POST">
 							<input type="hidden" name="preview_id" value={ preview.ID }/>
-							<button type="submit" class="btn btn-primary">{ T(ctx, "Confirm restore on restart", "تأیید بازگردانی در راه‌اندازی بعدی") }</button>
+							<button type="submit" class="btn btn-primary">{ T(ctx, locale.BackupConfirmRestoreOnRestart) }</button>
 						</form>
 					}
 				}

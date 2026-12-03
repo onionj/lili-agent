@@ -46,8 +46,7 @@ func TestTelegramBackgroundReviewFollowsReplyInSameTopic(t *testing.T) {
 	require.NoError(t, sessions.SetSessionTitle(t.Context(), "tg:-123:topic:77", "Review fixture"))
 	bot.agent = agent.NewAgent(telegramReviewModel{}, tools.NewRegistry(), prompt.NewManager(""), memories, sessions, bot.logger)
 	bot.agent.EnableBackgroundReviewCadence(1, 1, 0, func(ctx context.Context, text string) error {
-		_, chatID, threadID := scheduler.DestinationFromContext(ctx)
-		return bot.SendMessageContext(ctx, chatID, threadID, text)
+		return bot.SendNotification(ctx, scheduler.DestinationFromContext(ctx), text)
 	})
 	defer bot.agent.StopBackgroundReview()
 	bot.SetAllowedUsers([]string{"42"})

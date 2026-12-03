@@ -1,5 +1,8 @@
 package templates
 
+import "strings"
+import "github.com/onionj/lili-agent/internal/locale"
+
 templ Layout(title string, activeNav string) {
 	<!DOCTYPE html>
 	<html lang={ GetLang(ctx) } dir={ Dir(ctx) } data-theme="whiteboard-dark">
@@ -37,14 +40,8 @@ templ Layout(title string, activeNav string) {
 				function updateThemeButton(theme) {
 					const labels = document.querySelectorAll('.theme-toggle-label');
 					const isLight = theme === 'whiteboard-light';
-					const isRtl = document.documentElement.getAttribute('dir') === 'rtl';
-
 					labels.forEach(function(el) {
-						if (isRtl) {
-							el.textContent = isLight ? 'تم روشن' : 'تم تیره';
-						} else {
-							el.textContent = isLight ? 'Light Mode' : 'Dark Mode';
-						}
+						el.textContent = isLight ? el.dataset.light : el.dataset.dark;
 					});
 				}
 				function toggleMainSidebar() {
@@ -72,8 +69,8 @@ templ Layout(title string, activeNav string) {
 		</head>
 		<body class={ templ.KV("panel-shell", activeNav != "chat") } data-lili-panel>
 			<div id="panel-navigation-status" role="status" aria-live="polite"
-				data-loading={ T(ctx, "Loading…", "در حال بارگذاری…") }
-				data-error={ T(ctx, "Could not open the page. Try again.", "صفحه باز نشد. دوباره تلاش کنید.") }
+				data-loading={ T(ctx, locale.LayoutLoading) }
+				data-error={ T(ctx, locale.LayoutCouldNotOpenThePageTryAgain) }
 			></div>
 			@PanelDialog()
 			if activeNav != "chat" {
@@ -81,39 +78,39 @@ templ Layout(title string, activeNav string) {
 				<aside class="sidebar" id="main-sidebar">
 					<div class="sidebar-header" style="justify-content: space-between;">
 						<a data-panel-link href={ panelChatURL(ctx) } class="panel-chat-link"
-							aria-label={ T(ctx, "Back to chat", "بازگشت به چت") } title={ T(ctx, "Back to chat", "بازگشت به چت") }>
+							aria-label={ T(ctx, locale.LayoutBackToChat) } title={ T(ctx, locale.LayoutBackToChat) }>
 							@Icon("arrow-left", "svg-icon-sm")
-							<span>{ T(ctx, "Back to chat", "بازگشت به چت") }</span>
+							<span>{ T(ctx, locale.LayoutBackToChat) }</span>
 						</a>
 						<button type="button" class="chat-sidebar-toggle sidebar-toggle-btn" onclick="toggleMainSidebar()"
-							title={ T(ctx, "Toggle navigation sidebar", "باز و جمع کردن نوار کناری") }
-							aria-label={ T(ctx, "Toggle navigation sidebar", "باز و جمع کردن نوار کناری") }
+							title={ T(ctx, locale.LayoutToggleNavigationSidebar) }
+							aria-label={ T(ctx, locale.LayoutToggleNavigationSidebar) }
 							aria-controls="main-sidebar-navigation" aria-expanded="true">
 							@Icon("sidebar", "svg-icon-sm")
 						</button>
 					</div>
-					<nav class="nav-list" id="main-sidebar-navigation" aria-label={ T(ctx, "Control panel sections", "بخش‌های پنل") }>
+					<nav class="nav-list" id="main-sidebar-navigation" aria-label={ T(ctx, locale.LayoutControlPanelSections) }>
 						<section class="nav-group" aria-labelledby="nav-configuration">
-							<h2 class="nav-group-label" id="nav-configuration">{ T(ctx, "Configuration", "پیکربندی") }</h2>
+							<h2 class="nav-group-label" id="nav-configuration">{ T(ctx, locale.LayoutConfiguration) }</h2>
 							<ul class="nav-group-links">
-								@panelNavLink(activeNav == "settings", "/settings", "settings", "Settings & connections", "تنظیمات و اتصال‌ها")
-								@panelNavLink(activeNav == "account", "/settings/account", "shield", "Username & password", "نام کاربری و رمز عبور")
+								@panelNavLink(activeNav == "settings", "/settings", "settings", locale.NavSettingsConnections)
+								@panelNavLink(activeNav == "account", "/settings/account", "shield", locale.NavUsernamePassword)
 							</ul>
 						</section>
 						<section class="nav-group" aria-labelledby="nav-workspace">
-							<h2 class="nav-group-label" id="nav-workspace">{ T(ctx, "Workspace", "فضای کار لیلی") }</h2>
+							<h2 class="nav-group-label" id="nav-workspace">{ T(ctx, locale.LayoutWorkspace) }</h2>
 							<ul class="nav-group-links">
-								@panelNavLink(activeNav == "tools", "/tools", "tools", "Agent tools", "ابزارهای ایجنت")
-								@panelNavLink(activeNav == "memories", "/memories", "memories", "Saved memory", "حافظهٔ ذخیره‌شده")
-								@panelNavLink(activeNav == "schedules", "/schedules", "schedules", "Scheduled tasks", "کارهای زمان‌بندی‌شده")
+								@panelNavLink(activeNav == "tools", "/tools", "tools", locale.NavAgentTools)
+								@panelNavLink(activeNav == "memories", "/memories", "memories", locale.NavSavedMemory)
+								@panelNavLink(activeNav == "schedules", "/schedules", "schedules", locale.NavScheduledTasks)
 							</ul>
 						</section>
 						<section class="nav-group" aria-labelledby="nav-maintenance">
-							<h2 class="nav-group-label" id="nav-maintenance">{ T(ctx, "Monitoring & maintenance", "پایش و نگهداری") }</h2>
+							<h2 class="nav-group-label" id="nav-maintenance">{ T(ctx, locale.LayoutMonitoringMaintenance) }</h2>
 							<ul class="nav-group-links">
-								@panelNavLink(activeNav == "prompt", "/prompt", "prompt", "Persona & prompts", "رفتار و پرامپت‌ها")
-								@panelNavLink(activeNav == "tokens", "/tokens", "tokens", "Token usage", "مصرف توکن")
-								@panelNavLink(activeNav == "backup", "/backup", "backup", "Backup & restore", "پشتیبان‌گیری و بازگردانی")
+								@panelNavLink(activeNav == "prompt", "/prompt", "prompt", locale.NavPersonaPrompts)
+								@panelNavLink(activeNav == "tokens", "/tokens", "tokens", locale.NavTokenUsage)
+								@panelNavLink(activeNav == "backup", "/backup", "backup", locale.NavBackupRestore)
 							</ul>
 						</section>
 					</nav>
@@ -133,36 +130,25 @@ templ Layout(title string, activeNav string) {
 						<div class="panel-actions">
 							<!-- Language Switcher Pill -->
 							<div class="language-switcher">
-								<a
-									data-panel-link
-									href={ panelURL(ctx, "", "en") }
-									class={ "language-option", templ.KV("selected", !IsRTL(ctx)) }
-								>
-									EN
-								</a>
-								<a
-									data-panel-link
-									href={ panelURL(ctx, "", "fa") }
-									class={ "language-option", templ.KV("selected", IsRTL(ctx)) }
-								>
-									FA
-								</a>
-							</div>
+								for _, lang := range locale.Languages() {
+ <a data-panel-link href={ panelURL(ctx,"",lang.Code) } class={ "language-option", templ.KV("selected",GetLang(ctx)==lang.Code) }>{ strings.ToUpper(lang.Code) }</a>
+ }
+ </div>
 							<!-- Theme Switcher (Dark / Light) -->
 							<button
 								type="button"
 								class="btn btn-secondary theme-toggle-btn"
 								style="font-size: 0.8rem; display: flex; align-items: center; gap: 0.35rem;"
 								onclick="toggleWhiteboardTheme()"
-								title={ T(ctx, "Toggle Dark / Light Theme", "تغییر تم تیره / روشن") }
+								title={ T(ctx, locale.LayoutToggleDarkLightTheme) }
 							>
 								@Icon("moon", "svg-icon-sm", "theme-icon-dark")
 								@Icon("sun", "svg-icon-sm", "theme-icon-light")
-								<span class="theme-toggle-label">{ T(ctx, "Dark Mode", "تم تیره") }</span>
+								<span class="theme-toggle-label" data-light={ T(ctx, locale.ThemeLight) } data-dark={ T(ctx, locale.LayoutDarkMode) }>{ T(ctx, locale.LayoutDarkMode) }</span>
 							</button>
-							<a href="/logout" class="btn btn-secondary panel-logout" style="font-size: 0.8rem; color: #f87171; display: flex; align-items: center; gap: 0.35rem;" title={ T(ctx, "Sign out of Lili", "خروج از حساب") }>
+							<a href="/logout" class="btn btn-secondary panel-logout" style="font-size: 0.8rem; color: #f87171; display: flex; align-items: center; gap: 0.35rem;" title={ T(ctx, locale.LayoutSignOutOfLili) }>
 								@Icon("logout")
-								<span>{ T(ctx, "Sign Out", "خروج") }</span>
+								<span>{ T(ctx, locale.LayoutSignOut) }</span>
 							</a>
 						</div>
 					</header>
@@ -176,16 +162,16 @@ templ Layout(title string, activeNav string) {
 }
 
 
-templ panelNavLink(active bool, path, icon, english, persian string) {
+templ panelNavLink(active bool, path, icon string, label *locale.Message) {
 	<li class={ templ.KV("active", active), "nav-item" }>
 		<a data-panel-link href={ panelURL(ctx, path, "") }
-			title={ T(ctx, english, persian) } aria-label={ T(ctx, english, persian) }
+			title={ T(ctx, label) } aria-label={ T(ctx, label) }
 			if active {
 				aria-current="page"
 			}
 		>
 			@Icon(icon)
-			<span>{ T(ctx, english, persian) }</span>
+			<span>{ T(ctx, label) }</span>
 		</a>
 	</li>
 }

@@ -1,7 +1,10 @@
 package templates
 
+import "github.com/onionj/lili-agent/internal/locale"
+
 import (
 	"context"
+ "strings"
 	"fmt"
 	"github.com/onionj/lili-agent/internal/agent"
 	"golang.org/x/text/language"
@@ -9,34 +12,26 @@ import (
 )
 
 func reviewNumber(ctx context.Context, n int) string {
-	tag := language.English
-	if GetLang(ctx) == "fa" {
-		tag = language.Persian
-	}
+	tag := language.Make(GetLang(ctx))
 	return message.NewPrinter(tag).Sprintf("%d", n)
 }
 
+func reviewMeterText(ctx context.Context, msg *locale.Message, remaining, interval int, unit string) string {
+ return strings.NewReplacer("{remaining}",reviewNumber(ctx,remaining),"{done}",reviewNumber(ctx,interval-remaining),"{interval}",reviewNumber(ctx,interval),"{unit}",unit).Replace(T(ctx,msg))
+}
 templ reviewMeter(title, unit string, remaining, interval int) {
 	<div class="review-meter">
 		<strong>{ title }</strong>
 		if interval>0 {
-			if GetLang(ctx) == "fa" {
-				<span>{ fmt.Sprintf("در این دوره %s از %s %s ثبت شده است.", reviewNumber(ctx, interval - remaining), reviewNumber(ctx, interval), unit) }</span>
-			} else {
-				<span>{ fmt.Sprintf("%s %s until review", reviewNumber(ctx, remaining), unit) }</span>
-			}
+			<span>{ reviewMeterText(ctx,locale.ReviewProgress,remaining,interval,unit) }</span>
 			<progress aria-label={ title } value={ fmt.Sprint(interval - remaining) } max={ fmt.Sprint(interval) }></progress>
-			if GetLang(ctx) == "fa" {
-				if remaining > 0 {
-					<small>{ fmt.Sprintf("%s %s دیگر تا بررسی بعدی", reviewNumber(ctx, remaining), unit) }</small>
-				} else {
-					<small>آمادهٔ بررسی</small>
-				}
-			} else {
-				<small>{ fmt.Sprintf("Every %s %s", reviewNumber(ctx, interval), unit) }</small>
-			}
+			if remaining>0 {
+ <small>{ reviewMeterText(ctx,locale.ReviewCadence,remaining,interval,unit) }</small>
+ } else {
+ <small>{ reviewMeterText(ctx,locale.ReviewDue,remaining,interval,unit) }</small>
+ }
 		} else {
-			<span>{ T(ctx,"Disabled","خاموش") }</span>
+			<span>{ T(ctx, locale.ReviewMonitorDisabled) }</span>
 		}
 	</div>
 }
@@ -48,84 +43,84 @@ func reviewPageURL(ctx context.Context, session string, page int) string {
 templ ReviewMonitorPanel(m agent.ReviewMonitor, failed bool, session string) {
 	<section class="card" id="review-monitor">
 		<div class="card-header">
-			<h2 class="card-title">{ T(ctx,"Automatic learning","یادگیری خودکار") }</h2>
-			<button class="btn btn-secondary" hx-get={ reviewPageURL(ctx, session, m.Page) } hx-select="#review-monitor" hx-target="#review-monitor" hx-swap="outerHTML">{ T(ctx,"Refresh","به‌روزرسانی") }</button>
+			<h2 class="card-title">{ T(ctx, locale.ReviewMonitorAutomaticLearning) }</h2>
+			<button class="btn btn-secondary" hx-get={ reviewPageURL(ctx, session, m.Page) } hx-select="#review-monitor" hx-target="#review-monitor" hx-swap="outerHTML">{ T(ctx, locale.ReviewMonitorRefresh) }</button>
 		</div>
 		if m.Running {
-			<p role="status">{ T(ctx,"Review in progress","مرور در حال اجراست") }</p>
+			<p role="status">{ T(ctx, locale.ReviewMonitorReviewInProgress) }</p>
 		}
 		<div class="review-meters">
-			@reviewMeter(T(ctx, "Memory", "بررسی حافظه"), T(ctx, "replies", "پاسخ"), m.MemoryRemaining, m.MemoryEvery)
-			@reviewMeter(T(ctx, "Skills", "بررسی اسکیل‌ها"), T(ctx, "tool rounds", "دور اجرای ابزار"), m.SkillRemaining, m.SkillEvery)
+			@reviewMeter(T(ctx, locale.ReviewMonitorMemory), T(ctx, locale.ReviewMonitorReplies), m.MemoryRemaining, m.MemoryEvery)
+			@reviewMeter(T(ctx, locale.ReviewMonitorSkills), T(ctx, locale.ReviewMonitorToolRounds), m.SkillRemaining, m.SkillEvery)
 		</div>
 		if failed {
-			<p>{ T(ctx,"Could not load review history.","تاریخچهٔ مرور در دسترس نیست.") }</p>
+			<p>{ T(ctx, locale.ReviewMonitorCouldNotLoadReviewHistory) }</p>
 		} else if len(m.Runs)==0 {
-			<p>{ T(ctx,"No recorded reviews for this conversation.","هنوز مروری برای این گفتگو ثبت نشده است.") }</p>
+			<p>{ T(ctx, locale.ReviewMonitorNoRecordedReviewsForThisConversation) }</p>
 		} else {
-			<h3 class="review-history-title">{ fmt.Sprintf(T(ctx,"Review history (%s)","سابقهٔ مرور (%s)"),reviewNumber(ctx,m.Total)) }</h3>
+			<h3 class="review-history-title">{ fmt.Sprintf(T(ctx, locale.ReviewMonitorReviewHistoryS),reviewNumber(ctx,m.Total)) }</h3>
 			for _,run:=range m.Runs {
 				<details>
 					<summary>
 						@LocalTime(run.Started, "", true)
 						if run.Memory {
-							<span>{ T(ctx,"Memory","مموری") }</span>
+							<span>{ T(ctx, locale.ReviewMonitorMemory2) }</span>
 						}
 						if run.Skill {
-							<span>{ T(ctx,"Skills","اسکیل") }</span>
+							<span>{ T(ctx, locale.ReviewMonitorSkills2) }</span>
 						}
 						<strong>
 							switch run.Outcome {
 								case "applied":
-									{ T(ctx,"Changes saved","تغییر ذخیره شد") }
+									{ T(ctx, locale.ReviewMonitorChangesSaved) }
 								case "partially_applied":
-									{ T(ctx,"Some changes saved","بخشی از پیشنهادها ذخیره شد") }
+									{ T(ctx, locale.ReviewMonitorSomeChangesSaved) }
 								case "no_change":
-									{ T(ctx,"No changes proposed","بدون پیشنهاد تغییر") }
+									{ T(ctx, locale.ReviewMonitorNoChangesProposed) }
 								case "review_failed":
-									{ T(ctx,"Review failed","خطای مرور") }
+									{ T(ctx, locale.ReviewMonitorReviewFailed) }
 								case "no_edits_applied":
-									{ T(ctx,"Proposed edits not applied","پیشنهادها اعمال نشدند") }
+									{ T(ctx, locale.ReviewMonitorProposedEditsNotApplied) }
 								case "interrupted":
-									{ T(ctx,"Interrupted","مرور قطع شد") }
+									{ T(ctx, locale.ReviewMonitorInterrupted) }
 								default:
-									{ T(ctx,"Awaiting result","بدون نتیجهٔ ثبت‌شده") }
+									{ T(ctx, locale.ReviewMonitorAwaitingResult) }
 							}
 						</strong>
 					</summary>
-					<p>{ fmt.Sprintf(T(ctx,"%s model requests · %s reported tokens","%s درخواست مدل · %s توکن گزارش‌شده"),reviewNumber(ctx,run.Calls),reviewNumber(ctx,run.Tokens)) }</p>
+					<p>{ fmt.Sprintf(T(ctx, locale.ReviewMonitorSModelRequestsSReportedTokens),reviewNumber(ctx,run.Calls),reviewNumber(ctx,run.Tokens)) }</p>
 					if run.Trace!=nil {
 						if len(run.Trace.Requests)>0 {
-                            <details><summary>{ T(ctx,"Model request breakdown","جزئیات درخواست‌های مدل") }</summary>
+                            <details><summary>{ T(ctx, locale.ReviewMonitorModelRequestBreakdown) }</summary>
                             if run.Trace.ReusedPrefix {
- <p>{ T(ctx,"Conversation prefix reused","پیشوند مکالمه دوباره ارسال شد") }</p>
+ <p>{ T(ctx, locale.ReviewMonitorConversationPrefixReused) }</p>
  } else {
- <p>{ T(ctx,"Conversation digest","چکیدهٔ مکالمه") }</p>
+ <p>{ T(ctx, locale.ReviewMonitorConversationDigest) }</p>
  }
                             <ol>
                             for _,request:=range run.Trace.Requests {
-                                <li>{ fmt.Sprintf(T(ctx,"Input %d · output %d","ورودی %d · خروجی %d"),request.Input,request.Output) }
+                                <li>{ fmt.Sprintf(T(ctx, locale.ReviewMonitorInputDOutputD),request.Input,request.Output) }
                                 if request.Cached!=nil {
- { fmt.Sprintf(T(ctx," · cached %d"," · از کش %d"),*request.Cached) }
+ { fmt.Sprintf(T(ctx, locale.ReviewMonitorCachedD),*request.Cached) }
  } else {
- { T(ctx," · cache usage unreported"," · آمار کش گزارش نشده") }
+ { T(ctx, locale.ReviewMonitorCacheUsageUnreported) }
  }
                                 </li>
                             }
                             </ol></details>
                         }
                         if run.Trace.UnmatchedEvidence>0 {
-                            <p>{ fmt.Sprintf(T(ctx,"%d proposed facts skipped because their evidence could not be matched to the user’s message.","برای %d پیشنهاد، نقل‌قول با پیام کاربر تطبیق نداشت و ذخیره نشد."),run.Trace.UnmatchedEvidence) }</p>
+                            <p>{ fmt.Sprintf(T(ctx, locale.ReviewMonitorDProposedFactsSkippedBecauseTheirEvidenceCould),run.Trace.UnmatchedEvidence) }</p>
                         }
                         if run.Trace.Failure!="" {
-                            <p>{ T(ctx,"Failure reason","دلیل خطا") } · <code dir="ltr">{ run.Trace.Failure }</code></p>
+                            <p>{ T(ctx, locale.ReviewMonitorFailureReason) } · <code dir="ltr">{ run.Trace.Failure }</code></p>
                         }
                         if run.Trace.UserExcerpt!="" {
-							<h4>{ T(ctx,"User message excerpt","بخشی از پیام کاربر") }</h4>
+							<h4>{ T(ctx, locale.ReviewMonitorUserMessageExcerpt) }</h4>
 							<blockquote dir="auto">{ run.Trace.UserExcerpt }</blockquote>
 						}
 						if len(run.Trace.Tools)>0 {
-							<h4>{ T(ctx,"Review tool calls","فراخوانی ابزار در مرور") }</h4>
+							<h4>{ T(ctx, locale.ReviewMonitorReviewToolCalls) }</h4>
 							<ol>
 								for _,tool:=range run.Trace.Tools {
 									<li><code dir="ltr">{ tool }</code></li>
@@ -133,18 +128,18 @@ templ ReviewMonitorPanel(m agent.ReviewMonitor, failed bool, session string) {
 							</ol>
 						}
 						if run.Trace.Proposal!="" {
-							<h4>{ T(ctx,"Model proposal","پیشنهاد مدل") }</h4>
+							<h4>{ T(ctx, locale.ReviewMonitorModelProposal) }</h4>
 							if run.Trace.Proposal=="{}" {
-								<p>{ T(ctx,"The model returned an empty proposal ({}).","مدل پیشنهاد خالی ({}) برگرداند.") }</p>
+								<p>{ T(ctx, locale.ReviewMonitorTheModelReturnedAnEmptyProposal) }</p>
 							} else {
 								<pre dir="ltr">{ run.Trace.Proposal }</pre>
 							}
 						}
 					} else if run.Outcome!="unfinished" {
-						<p>{ T(ctx,"Step details were not recorded for this run.","جزئیات مراحل این اجرا ثبت نشده است.") }</p>
+						<p>{ T(ctx, locale.ReviewMonitorStepDetailsWereNotRecordedForThisRun) }</p>
 					}
 					if len(run.Changes)>0 {
-						<h4>{ T(ctx,"Applied changes","تغییرات اعمال‌شده") }</h4>
+						<h4>{ T(ctx, locale.ReviewMonitorAppliedChanges) }</h4>
 					}
 					for _,change:=range run.Changes {
 						<bdi>{ change.Target }</bdi>
@@ -156,13 +151,13 @@ templ ReviewMonitorPanel(m agent.ReviewMonitor, failed bool, session string) {
 				</details>
 			}
 			if m.Pages>1 {
-				<nav class="review-pagination" aria-label={ T(ctx, "Review history pages", "صفحات سابقهٔ مرور") } hx-select="#review-monitor" hx-target="#review-monitor" hx-swap="outerHTML">
+				<nav class="review-pagination" aria-label={ T(ctx, locale.ReviewMonitorReviewHistoryPages) } hx-select="#review-monitor" hx-target="#review-monitor" hx-swap="outerHTML">
 					if m.Page>1 {
-						<button class="btn btn-secondary" hx-get={ reviewPageURL(ctx, session, m.Page-1) }>{ T(ctx,"Newer","جدیدتر") }</button>
+						<button class="btn btn-secondary" hx-get={ reviewPageURL(ctx, session, m.Page-1) }>{ T(ctx, locale.ReviewMonitorNewer) }</button>
 					}
-					<span>{ fmt.Sprintf(T(ctx,"Page %s of %s","صفحهٔ %s از %s"),reviewNumber(ctx,m.Page),reviewNumber(ctx,m.Pages)) }</span>
+					<span>{ fmt.Sprintf(T(ctx, locale.ReviewMonitorPageSOfS),reviewNumber(ctx,m.Page),reviewNumber(ctx,m.Pages)) }</span>
 					if m.Page<m.Pages {
-						<button class="btn btn-secondary" hx-get={ reviewPageURL(ctx, session, m.Page+1) }>{ T(ctx,"Older","قدیمی‌تر") }</button>
+						<button class="btn btn-secondary" hx-get={ reviewPageURL(ctx, session, m.Page+1) }>{ T(ctx, locale.ReviewMonitorOlder) }</button>
 					}
 				</nav>
 			}

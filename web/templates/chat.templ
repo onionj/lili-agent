@@ -1,5 +1,7 @@
 package templates
 
+import "github.com/onionj/lili-agent/internal/locale"
+
 import (
 	"context"
 	"encoding/base64"
@@ -19,14 +21,14 @@ func getSessionTitle(ctx context.Context, sessionID string, sessions []agent.Ses
 		}
 	}
 	if sessionID == "web-default" {
-		return T(ctx, "Main conversation", "گفتگوی اصلی")
+		return T(ctx, locale.ChatMainConversation)
 	}
 	return sessionID
 }
 
 func chatSessionTitle(ctx context.Context, session agent.SessionSummary) string {
 	if session.Title == "" && session.ID == "web-default" {
-		return T(ctx, "Main conversation", "گفتگوی اصلی")
+		return T(ctx, locale.ChatMainConversation)
 	}
 	return session.DisplayTitle()
 }
@@ -48,9 +50,9 @@ templ ChatSessionRows(sessionID string, sessions []agent.SessionSummary) {
 			>
 				<span class="chat-session-source">
 					if strings.HasPrefix(s.ID, "tg:") {
-						<span title={ T(ctx, "Telegram", "تلگرام") } aria-label={ T(ctx, "Telegram", "تلگرام") }>@Icon("telegram", "svg-icon-sm")</span>
+						<span title={ T(ctx, locale.ChatTelegram) } aria-label={ T(ctx, locale.ChatTelegram) }>@Icon("telegram", "svg-icon-sm")</span>
 					} else {
-						<span title={ T(ctx, "Web", "وب") } aria-label={ T(ctx, "Web", "وب") }>@Icon("chat", "svg-icon-sm")</span>
+						<span title={ T(ctx, locale.ChatWeb) } aria-label={ T(ctx, locale.ChatWeb) }>@Icon("chat", "svg-icon-sm")</span>
 					}
 				</span>
 				<span class="chat-session-copy">
@@ -59,22 +61,22 @@ templ ChatSessionRows(sessionID string, sessions []agent.SessionSummary) {
 						<span class="chat-session-preview" dir="auto">{ s.LastMessage }</span>
 					}
 				</span>
-				<span class="chat-unread" hidden title={ T(ctx, "Unread messages", "پیام خوانده‌نشده") } aria-label={ T(ctx, "Unread messages", "پیام خوانده‌نشده") }></span>
+				<span class="chat-unread" hidden title={ T(ctx, locale.ChatUnreadMessages) } aria-label={ T(ctx, locale.ChatUnreadMessages) }></span>
 			</a>
 			<div class="chat-session-actions">
 				<span class="chat-session-pin" data-pinned-marker hidden aria-hidden="true">@Icon("pin", "svg-icon-sm")</span>
 				<button type="button" class="chat-session-icon" data-session-menu-button
 					popovertarget={ "session-actions-" + s.ID }
-					aria-label={ T(ctx, "Conversation actions", "عملیات گفتگو") } title={ T(ctx, "Conversation actions", "عملیات گفتگو") }>
+					aria-label={ T(ctx, locale.ChatConversationActions) } title={ T(ctx, locale.ChatConversationActions) }>
 					<svg viewBox="0 0 24 24" class="svg-icon svg-icon-sm" fill="currentColor" aria-hidden="true">
 						<circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/>
 					</svg>
 				</button>
 				<div popover="auto" class="chat-session-menu" id={ "session-actions-" + s.ID } data-session-menu>
 					<button type="button" class="chat-session-menu-item" data-pin-session aria-pressed="false"
-						data-pin-label={ T(ctx, "Pin conversation", "سنجاق گفتگو") } data-unpin-label={ T(ctx, "Unpin conversation", "برداشتن سنجاق گفتگو") }>
+						data-pin-label={ T(ctx, locale.ChatPinConversation) } data-unpin-label={ T(ctx, locale.ChatUnpinConversation) }>
 						@Icon("pin", "svg-icon-sm")
-						<span>{ T(ctx, "Pin conversation", "سنجاق گفتگو") }</span>
+						<span>{ T(ctx, locale.ChatPinConversation) }</span>
 					</button>
 					<button type="button" class="chat-session-menu-item" data-clear-session
 						hx-delete={ "/chat/clear?session_id=" + url.QueryEscape(s.ID) }
@@ -83,18 +85,18 @@ templ ChatSessionRows(sessionID string, sessions []agent.SessionSummary) {
 						} else {
 							hx-swap="none"
 						}
-						hx-confirm={ T(ctx, "Clear all messages in this conversation?", "همهٔ پیام‌های این گفتگو پاک شوند؟") }
+						hx-confirm={ T(ctx, locale.ChatClearAllMessagesInThisConversation) }
 						hx-on::response-error="LiliDialog.notice(event.detail.xhr.responseText)">
 						@Icon("broom", "svg-icon-sm")
-						<span>{ T(ctx, "Clear messages", "پاک‌کردن پیام‌ها") }</span>
+						<span>{ T(ctx, locale.ChatClearMessages) }</span>
 					</button>
 					if s.ID != "web-default" && !strings.HasPrefix(s.ID, "tg:") {
-						<form data-panel-form action="/chat/session/delete" method="POST" data-confirm={ T(ctx, "Delete this conversation and its messages?", "این گفتگو و همهٔ پیام‌هایش حذف شوند؟") }>
+						<form data-panel-form action="/chat/session/delete" method="POST" data-confirm={ T(ctx, locale.ChatDeleteThisConversationAndItsMessages) }>
 							<input type="hidden" name="session_id" value={ s.ID }/>
 							<input type="hidden" name="from_session" value={ sessionID }/>
 							<button type="submit" class="chat-session-menu-item chat-session-delete">
 								@Icon("trash", "svg-icon-sm")
-								<span>{ T(ctx, "Delete conversation", "حذف گفتگو") }</span>
+								<span>{ T(ctx, locale.ChatDeleteConversation) }</span>
 							</button>
 						</form>
 					}
@@ -105,12 +107,34 @@ templ ChatSessionRows(sessionID string, sessions []agent.SessionSummary) {
 }
 
 templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.Message, cursor string, totalCount int, sidebarRevision string, uploadMiB int, running bool, requests []*safety.ApprovalRequest) {
-	@Layout(T(ctx, "AI Chat & Sessions", "چت هوشمند"), "chat") {
-		<div class="chat-window" id="chat-window" data-session-id={ sessionID } data-history-count={ fmt.Sprintf("%d", totalCount) }>
+	@Layout(T(ctx, locale.ChatAiChatSessions), "chat") {
+		<div class="chat-window" id="chat-window"
+data-could-not-submit-the-decision={ T(ctx, locale.BrowserCouldNotSubmitTheDecision) }
+data-continue-with-a-new-message={ T(ctx, locale.BrowserContinueWithANewMessage) }
+data-send-message={ T(ctx, locale.BrowserSendMessage) }
+data-remove={ T(ctx, locale.BrowserRemove) }
+data-remove-an-attachment-before-recording={ T(ctx, locale.BrowserRemoveAnAttachmentBeforeRecording) }
+data-no-voice-was-recorded-try-again={ T(ctx, locale.BrowserNoVoiceWasRecordedTryAgain) }
+data-could-not-access-the-microphone={ T(ctx, locale.BrowserCouldNotAccessTheMicrophone) }
+data-lili={ T(ctx, locale.BrowserLili) }
+data-uploading-attachments={ T(ctx, locale.BrowserUploadingAttachments) }
+data-processing={ T(ctx, locale.BrowserProcessing) }
+data-the-file-exceeds-the-server-upload={ T(ctx, locale.BrowserTheFileExceedsTheServerUpload) }
+data-reconnecting={ T(ctx, locale.BrowserReconnecting) }
+data-processing-attachments={ T(ctx, locale.BrowserProcessingAttachments) }
+data-close={ T(ctx, locale.BrowserClose) }
+data-attachment-limits={ T(ctx, locale.BrowserAttachmentLimits) }
+data-voice-idle={ T(ctx, locale.BrowserVoiceIdle) }
+data-voice-opening={ T(ctx, locale.BrowserVoiceOpening) }
+data-voice-recording={ T(ctx, locale.BrowserVoiceRecording) }
+data-voice-finishing={ T(ctx, locale.BrowserVoiceFinishing) }
+data-voice-stop={ T(ctx, locale.BrowserVoiceStop) }
+data-retry-at={ T(ctx, locale.BrowserRetryAt) }
+ data-session-id={ sessionID } data-history-count={ fmt.Sprintf("%d", totalCount) }>
 			<div class="chat-sidebar-scrim" aria-hidden="true" onclick="LiliChat.setChatSidebarOpen(false)"></div>
 			<div class="chat-sessions-sidebar" id="chat-sessions-sidebar">
 				<div class="chat-sidebar-resize" id="chat-sidebar-resize" role="separator" tabindex="0" aria-orientation="vertical"
-					aria-controls="chat-sessions-sidebar" aria-label={ T(ctx, "Resize conversation list", "تغییر عرض فهرست گفتگوها") }></div>
+					aria-controls="chat-sessions-sidebar" aria-label={ T(ctx, locale.ChatResizeConversationList) }></div>
 				<div class="chat-sessions-header">
 					<div style="font-weight: 700; font-size: 0.95rem; display: flex; align-items: center; gap: 0.4rem;">
 						<span class="sidebar-logo" style="display: flex; align-items: center; gap: 0.35rem; font-size: 1.15rem;">
@@ -120,63 +144,52 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 					</div>
 					<div style="display: flex; align-items: center; gap: 0.35rem;">
 						<form data-panel-form action="/chat/new" method="POST" style="margin: 0;">
-							<button type="submit" class="btn btn-primary" style="font-size: 0.75rem; padding: 0.3rem 0.55rem; display: flex; align-items: center; gap: 0.25rem;" title={ T(ctx, "Create new conversation", "ایجاد گفتگوی جدید") }>
+							<button type="submit" class="btn btn-primary" style="font-size: 0.75rem; padding: 0.3rem 0.55rem; display: flex; align-items: center; gap: 0.25rem;" title={ T(ctx, locale.ChatCreateNewConversation) }>
 								@Icon("plus", "svg-icon-sm")
-								<span>{ T(ctx, "New chat", "گفتگوی جدید") }</span>
+								<span>{ T(ctx, locale.ChatNewChat) }</span>
 							</button>
 						</form>
 					</div>
 				</div>
 				<div class="chat-session-toolbar">
-					<span>{ T(ctx, "Conversations", "گفتگوها") }</span>
-					<button type="button" class="chat-session-filter" id="chat-telegram-filter" aria-pressed="true" title={ T(ctx, "Telegram conversations", "گفتگوهای تلگرام") }
-						aria-label={ T(ctx, "Telegram conversations", "گفتگوهای تلگرام") }
-						data-visible={ T(ctx, "Telegram shown", "تلگرام نمایان") } data-hidden={ T(ctx, "Telegram hidden", "تلگرام پنهان") }>
+					<span>{ T(ctx, locale.ChatConversations) }</span>
+					<button type="button" class="chat-session-filter" id="chat-telegram-filter" aria-pressed="true" title={ T(ctx, locale.ChatTelegramConversations) }
+						aria-label={ T(ctx, locale.ChatTelegramConversations) }
+						data-visible={ T(ctx, locale.ChatTelegramShown) } data-hidden={ T(ctx, locale.ChatTelegramHidden) }>
 						@Icon("telegram", "svg-icon-sm")
-						<span data-telegram-label>{ T(ctx, "Telegram shown", "تلگرام نمایان") }</span>
+						<span data-telegram-label>{ T(ctx, locale.ChatTelegramShown) }</span>
 						<span class="chat-filter-dot" hidden aria-hidden="true"></span>
 					</button>
 				</div>
 				<div class="chat-sessions-list" id="chat-session-list" data-revision={ sidebarRevision }>
 					@ChatSessionRows(sessionID, sessions)
-					<p id="chat-no-telegram" class="chat-no-telegram" role="status" hidden>{ T(ctx, "No Telegram conversations found.", "گفتگوی تلگرامی پیدا نشد.") }</p>
+					<p id="chat-no-telegram" class="chat-no-telegram" role="status" hidden>{ T(ctx, locale.ChatNoTelegramConversationsFound) }</p>
 				</div>
 
 				<div class="chat-sidebar-footer">
 					@HeartbeatMount()
 					<a data-panel-link href={ settingsFromChatURL(sessionID) } class="chat-settings-link">
 						@Icon("settings", "svg-icon-sm")
-						<span>{ T(ctx, "Settings", "تنظیمات") }</span>
+						<span>{ T(ctx, locale.ChatSettings) }</span>
 					</a>
 
 					<!-- Language & Theme Row -->
 					<div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding-top: 0.2rem;">
 						<div class="language-switcher">
-							<a
-								data-panel-link
-								href={ templ.SafeURL("/chat?session_id=" + url.QueryEscape(sessionID) + "&lang=en") }
-								class={ "language-option", templ.KV("selected", !IsRTL(ctx)) }
-							>
-								EN
-							</a>
-							<a
-								data-panel-link
-								href={ templ.SafeURL("/chat?session_id=" + url.QueryEscape(sessionID) + "&lang=fa") }
-								class={ "language-option", templ.KV("selected", IsRTL(ctx)) }
-							>
-								FA
-							</a>
-						</div>
+							for _, lang := range locale.Languages() {
+ <a data-panel-link href={templ.SafeURL("/chat?session_id="+url.QueryEscape(sessionID)+"&lang="+url.QueryEscape(lang.Code))} class={"language-option",templ.KV("selected",GetLang(ctx)==lang.Code)}>{ strings.ToUpper(lang.Code) }</a>
+ }
+ </div>
 						<button
 							type="button"
 							class="btn btn-secondary theme-toggle-btn"
 							style="font-size: 0.75rem; padding: 0.2rem 0.55rem; display: flex; align-items: center; gap: 0.3rem;"
 							onclick="toggleWhiteboardTheme()"
-							title={ T(ctx, "Toggle Dark / Light Theme", "تغییر تم تیره / روشن") }
+							title={ T(ctx, locale.ChatToggleDarkLightTheme) }
 						>
 							@Icon("moon", "svg-icon-sm", "theme-icon-dark")
 								@Icon("sun", "svg-icon-sm", "theme-icon-light")
-							<span class="theme-toggle-label">{ T(ctx, "Dark Mode", "تم تیره") }</span>
+							<span class="theme-toggle-label" data-light={ T(ctx,locale.ThemeLight) } data-dark={ T(ctx,locale.ChatDarkMode) }>{ T(ctx, locale.ChatDarkMode) }</span>
 						</button>
 					</div>
 				</div>
@@ -193,25 +206,25 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 							onclick="LiliChat.toggleChatSessionsSidebar()"
 							aria-controls="chat-sessions-sidebar"
 							aria-expanded="true"
-							aria-label={ T(ctx, "Conversations", "گفتگوها") }
-							title={ T(ctx, "Conversations", "گفتگوها") }
+							aria-label={ T(ctx, locale.ChatConversations) }
+							title={ T(ctx, locale.ChatConversations) }
 						>
 							@Icon("sidebar")
 						</button>
 						<div class="chat-current-session">
 							<span id="session-header-title" dir="auto">{ getSessionTitle(ctx, sessionID, sessions) }</span>
 							<details class="chat-rename" id="chat-rename">
-								<summary class="chat-session-icon" aria-label={ T(ctx, "Rename conversation", "تغییر نام گفتگو") } title={ T(ctx, "Rename conversation", "تغییر نام گفتگو") }>
+								<summary class="chat-session-icon" aria-label={ T(ctx, locale.ChatRenameConversation) } title={ T(ctx, locale.ChatRenameConversation) }>
 									@Icon("edit", "svg-icon-sm")
 								</summary>
 								<form class="chat-rename-form" method="POST" hx-post="/chat/session/rename" hx-target="#session-header-title" hx-swap="innerHTML">
 									<input type="hidden" name="session_id" value={ sessionID }/>
-									<label for="chat-session-title-input">{ T(ctx, "Conversation title", "عنوان گفتگو") }</label>
+									<label for="chat-session-title-input">{ T(ctx, locale.ChatConversationTitle) }</label>
 									<input id="chat-session-title-input" type="text" name="title" required maxlength="80" dir="auto"/>
 									<div class="chat-rename-actions">
-										<button type="submit" class="btn btn-primary">{ T(ctx, "Save", "ذخیره") }</button>
+										<button type="submit" class="btn btn-primary">{ T(ctx, locale.ChatSave) }</button>
 										<button type="button" class="btn btn-secondary" hx-post="/chat/session/rename-ai" hx-include="closest form" hx-target="#session-header-title" hx-swap="innerHTML">
-											{ T(ctx, "Suggest with AI", "پیشنهاد با هوش مصنوعی") }
+											{ T(ctx, locale.ChatSuggestWithAi) }
 										</button>
 									</div>
 									<p id="chat-rename-error" role="alert" hidden></p>
@@ -223,7 +236,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 				</div>
 
 				<div class="chat-messages" id="chat-messages">
-					<button type="button" class="btn chat-history-button" id="older-history" data-retry={ T(ctx,"Retry loading older messages","تلاش دوباره برای نمایش پیام‌های قدیمی‌تر") } data-before={ cursor } hidden?={ cursor=="" }>{ T(ctx,"Load older messages","نمایش پیام‌های قدیمی‌تر") }</button>
+					<button type="button" class="btn chat-history-button" id="older-history" data-retry={ T(ctx, locale.ChatRetryLoadingOlderMessages) } data-before={ cursor } hidden?={ cursor=="" }>{ T(ctx, locale.ChatLoadOlderMessages) }</button>
 					<div id="older-messages" style="display:contents"></div>
 					<div id="chat-tail" style="display:contents">
 						@ChatTranscript(history, running)
@@ -242,71 +255,71 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 						<!-- Slash Commands Autocomplete / Picker Popup -->
 						<div class="slash-commands-popup" id="slash-commands-popup">
 							<div class="slash-popup-header">
-								<span>⚡ { T(ctx, "Available Commands", "دستورات موجود") }</span>
-								<span style="font-size: 0.72rem; color: var(--text-muted); font-family: monospace;">ESC { T(ctx, "to close", "بستن") }</span>
+								<span>⚡ { T(ctx, locale.ChatAvailableCommands) }</span>
+								<span style="font-size: 0.72rem; color: var(--text-muted); font-family: monospace;">ESC { T(ctx, locale.ChatToClose) }</span>
 							</div>
 							<div class="slash-popup-list" id="slash-popup-list">
 								<button type="button" class="slash-item" data-cmd="/help" onclick="LiliChat.selectSlashCommand('/help')">
 									<div class="slash-item-left">
 										<span class="slash-cmd-icon">👋</span>
 										<span class="slash-cmd-tag">/help</span>
-										<span class="slash-cmd-desc">{ T(ctx, "System overview & capabilities", "راهنمای سیستم و قابلیت‌ها") }</span>
+										<span class="slash-cmd-desc">{ T(ctx, locale.ChatSystemOverviewCapabilities) }</span>
 									</div>
 								</button>
 								<button type="button" class="slash-item" data-cmd="/clear" onclick="LiliChat.selectSlashCommand('/clear')">
 									<div class="slash-item-left">
 										<span class="slash-cmd-icon">🧹</span>
 										<span class="slash-cmd-tag">/clear</span>
-										<span class="slash-cmd-desc">{ T(ctx, "Clear this session's history", "پاکسازی کامل تاریخچه این سشن") }</span>
+										<span class="slash-cmd-desc">{ T(ctx, locale.ChatClearThisSessionSHistory) }</span>
 									</div>
 								</button>
 								<button type="button" class="slash-item" data-cmd="/compact" onclick="LiliChat.selectSlashCommand('/compact')">
 									<div class="slash-item-left">
 										<span class="slash-cmd-icon">🗜️</span>
 										<span class="slash-cmd-tag">/compact</span>
-										<span class="slash-cmd-desc">{ T(ctx, "Intelligently summarize & compress chat history", "فشرده‌سازی هوشمند تاریخچه چت") }</span>
+										<span class="slash-cmd-desc">{ T(ctx, locale.ChatIntelligentlySummarizeCompressChatHistory) }</span>
 									</div>
 								</button>
 								<button type="button" class="slash-item" data-cmd="/learn" onclick="LiliChat.selectSlashCommand('/learn ')">
 									<div class="slash-item-left">
 										<span class="slash-cmd-icon">🧠</span>
 										<span class="slash-cmd-tag">/learn</span>
-										<span class="slash-cmd-desc">{ T(ctx, "Extract preferences & auto-update memory", "استخراج خودکار ترجیحات و یادگیری فعال") }</span>
+										<span class="slash-cmd-desc">{ T(ctx, locale.ChatExtractPreferencesAutoUpdateMemory) }</span>
 									</div>
 								</button>
 								<button type="button" class="slash-item" data-cmd="/memory" onclick="LiliChat.selectSlashCommand('/memory')">
 									<div class="slash-item-left">
 										<span class="slash-cmd-icon">📑</span>
 										<span class="slash-cmd-tag">/memory</span>
-										<span class="slash-cmd-desc">{ T(ctx, "View long-term stored facts", "مشاهده فکت‌های ثبت‌شده در حافظه پایدار") }</span>
+										<span class="slash-cmd-desc">{ T(ctx, locale.ChatViewLongTermStoredFacts) }</span>
 									</div>
 								</button>
 								<button type="button" class="slash-item" data-cmd="/remember" onclick="LiliChat.selectSlashCommand('/remember ')">
 									<div class="slash-item-left">
 										<span class="slash-cmd-icon">✍️</span>
 										<span class="slash-cmd-tag">/remember</span>
-										<span class="slash-cmd-desc">{ T(ctx, "Save a new persistent fact to memory", "ثبت یک فکت جدید در حافظه پایدار") }</span>
+										<span class="slash-cmd-desc">{ T(ctx, locale.ChatSaveANewPersistentFactToMemory) }</span>
 									</div>
 								</button>
 								<button type="button" class="slash-item" data-cmd="/status" onclick="LiliChat.selectSlashCommand('/status')">
 									<div class="slash-item-left">
 										<span class="slash-cmd-icon">📊</span>
 										<span class="slash-cmd-tag">/status</span>
-										<span class="slash-cmd-desc">{ T(ctx, "Session history stats & estimated tokens", "وضعیت سشن، پیام‌ها و توکن‌های تخمینی") }</span>
+										<span class="slash-cmd-desc">{ T(ctx, locale.ChatSessionHistoryStatsEstimatedTokens) }</span>
 									</div>
 								</button>
 								<button type="button" class="slash-item" data-cmd="/prompt" onclick="LiliChat.selectSlashCommand('/prompt')">
 									<div class="slash-item-left">
 										<span class="slash-cmd-icon">🔍</span>
 										<span class="slash-cmd-tag">/prompt</span>
-										<span class="slash-cmd-desc">{ T(ctx, "Inspect prompt breakdown & cache efficiency", "بررسی پرامپت، تفکیک بخش‌ها و کش") }</span>
+										<span class="slash-cmd-desc">{ T(ctx, locale.ChatInspectPromptBreakdownCacheEfficiency) }</span>
 									</div>
 								</button>
 								<button type="button" class="slash-item" data-cmd="/rename" onclick="LiliChat.selectSlashCommand('/rename')">
 									<div class="slash-item-left">
 										<span class="slash-cmd-icon">✨</span>
 										<span class="slash-cmd-tag">/rename</span>
-										<span class="slash-cmd-desc">{ T(ctx, "Name current session with AI", "نام‌گذاری هوشمند سشن با هوش مصنوعی") }</span>
+										<span class="slash-cmd-desc">{ T(ctx, locale.ChatNameCurrentSessionWithAi) }</span>
 									</div>
 								</button>
 							</div>
@@ -330,21 +343,21 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 								class="slash-trigger-btn"
 								id="slash-trigger-btn"
 								onclick="LiliChat.toggleSlashMenu(event)"
-								title={ T(ctx, "Slash Commands (/)", "دستورات (/)") }
+								title={ T(ctx, locale.ChatSlashCommands) }
 							>
 								/
 							</button>
 							<input type="file" id="chat-file-input" data-limit-mib={ fmt.Sprint(uploadMiB) } multiple hidden/>
 							<button type="button" class="chat-media-button" onclick="document.getElementById('chat-file-input').click()"
-								title={ T(ctx, "Attach files", "پیوست فایل") }
-								aria-label={ T(ctx, "Attach files", "پیوست فایل") }>
+								title={ T(ctx, locale.ChatAttachFiles) }
+								aria-label={ T(ctx, locale.ChatAttachFiles) }>
 								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
 									<path d="m8 16 8.5-8.5a2 2 0 0 0-2.8-2.8l-9 9a4 4 0 0 0 5.7 5.7l9.1-9.1"/>
 								</svg>
 							</button>
 							<button type="button" class="chat-media-button" id="chat-record-voice" onclick="LiliChat.toggleChatRecording()"
-								title={ T(ctx, "Record voice", "ضبط ویس") }
-								aria-label={ T(ctx, "Record voice", "ضبط ویس") } aria-pressed="false" hidden>
+								title={ T(ctx, locale.ChatRecordVoice) }
+								aria-label={ T(ctx, locale.ChatRecordVoice) } aria-pressed="false" hidden>
 								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
 									<path id="chat-record-icon" d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6"/>
 								</svg>
@@ -355,7 +368,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 								name="message"
 								dir="auto"
 								class="claude-textarea"
-								placeholder={ T(ctx, "Message Lili…", "به لیلی پیام بده…") }
+								placeholder={ T(ctx, locale.ChatMessageLili) }
 								rows="1"
 								onkeydown="LiliChat.handleKeyDown(event)"
 								oninput="LiliChat.autoResize(this); LiliChat.handleMessageInput(this);"
@@ -366,7 +379,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 								id="stop-btn"
 								onclick="LiliChat.stopExecution()"
 								style="display: none;"
-								title={ T(ctx, "Stop Execution", "توقف پردازش") }
+								title={ T(ctx, locale.ChatStopExecution) }
 							>
 								<svg viewBox="0 0 24 24" fill="currentColor" style="width: 13px; height: 13px;"><rect x="4" y="4" width="16" height="16" rx="2.5"/></svg>
 							</button>
@@ -374,7 +387,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 								type="submit"
 								class="claude-send-btn"
 								id="send-btn"
-								title={ T(ctx, "Send Message", "ارسال پیام") }
+								title={ T(ctx, locale.ChatSendMessage) }
 							>
 								@Icon("send")
 							</button>
@@ -386,6 +399,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 
 		<script>
 			(() => {
+			const chatLabels = document.getElementById("chat-window").dataset;
 			const lifetime = new AbortController();
 			const { signal } = lifetime;
 			window.LiliChat = {
@@ -489,7 +503,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 					const response = await fetch(form.action, {method: 'POST', body, signal});
 					if (response.redirected || !response.ok) {
 						const detail = response.headers.get('Content-Type')?.startsWith('text/plain') && await response.text();
-						throw new Error(detail || (chatIsRTL ? 'ثبت تصمیم انجام نشد.' : 'Could not submit the decision.'));
+						throw new Error(detail || (chatLabels.couldNotSubmitTheDecision));
 					}
 					form.closest('.chat-safety-request').remove();
 				} catch (err) {
@@ -593,7 +607,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 				if (stop) stop.style.display = busy ? 'flex' : 'none';
 				const rtl = document.documentElement.dir === 'rtl';
 				if (send) {
-					send.title = busy ? (rtl ? 'ادامه با پیام جدید' : 'Continue with a new message') : (rtl ? 'ارسال پیام' : 'Send message');
+					send.title = busy ? (chatLabels.continueWithANewMessage) : (chatLabels.sendMessage);
 					send.setAttribute('aria-label', send.title);
 				}
 			}
@@ -628,7 +642,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 					const remove = document.createElement('button');
 					remove.type = 'button';
 					remove.textContent = '×';
-					remove.setAttribute('aria-label', (chatIsRTL ? 'برداشتن ' : 'Remove ') + file.name);
+					remove.setAttribute('aria-label', (chatLabels.remove) + file.name);
 					remove.onclick = () => {
 						chatFiles.splice(index, 1);
 						renderChatFiles();
@@ -643,8 +657,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 				const selected = [...chatFiles, ...files];
 				if (selected.length > 4 || selected.some(file => file.size === 0) ||
 					selected.reduce((size, file) => size + file.size, 0) > uploadMiB * 1024 * 1024) {
-					showUploadError(chatIsRTL ? ('حداکثر ۴ فایل غیرخالی با مجموع حجم ' + uploadMiB + ' مگابایت بفرستید.') :
-						('Attach up to four non-empty files totaling ' + uploadMiB + ' MiB.'));
+					showUploadError(chatLabels.attachmentLimits.replace('{size}', uploadMiB));
 					return false;
 				}
 				chatFiles = selected;
@@ -685,9 +698,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 
 			recordButton.hidden = !(navigator.mediaDevices && window.MediaRecorder);
 			function showRecordingState(state) {
-				const labels = chatIsRTL
-					? {idle: 'ضبط ویس', opening: 'در انتظار میکروفون…', recording: 'در حال ضبط ویس', finishing: 'آماده‌سازی ویس…', stop: 'پایان ضبط'}
-					: {idle: 'Record voice', opening: 'Waiting for microphone…', recording: 'Recording voice', finishing: 'Preparing voice…', stop: 'Stop recording'};
+				const labels = {idle: chatLabels.voiceIdle, opening: chatLabels.voiceOpening, recording: chatLabels.voiceRecording, finishing: chatLabels.voiceFinishing, stop: chatLabels.voiceStop};
 				recordButton.dataset.state = state;
 				const canStop = state === 'recording' || state === 'finishing';
 				recordButton.setAttribute('aria-pressed', String(canStop));
@@ -718,7 +729,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 				}
 				if (openingMicrophone || submittingRecording) return;
 				if (chatFiles.length >= 4) {
-					showUploadError(chatIsRTL ? 'برای ضبط ویس، یکی از پیوست‌ها را بردارید.' : 'Remove an attachment before recording.');
+					showUploadError(chatLabels.removeAnAttachmentBeforeRecording);
 					return;
 				}
 				openingMicrophone = true;
@@ -753,7 +764,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 						if (signal.aborted) {
 							resolveRecording(false);
 						} else if (failed || !chunks.length) {
-							showUploadError(chatIsRTL ? 'ویس ضبط نشد. دوباره امتحان کنید.' : 'No voice was recorded. Try again.');
+							showUploadError(chatLabels.noVoiceWasRecordedTryAgain);
 							resolveRecording(false);
 						} else {
 							const type = recorder.mimeType;
@@ -775,7 +786,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 				} catch (err) {
 					if (stream) stream.getTracks().forEach(track => track.stop());
 					showRecordingState('idle');
-					showUploadError(chatIsRTL ? 'دسترسی به میکروفون برقرار نشد.' : 'Could not access the microphone.');
+					showUploadError(chatLabels.couldNotAccessTheMicrophone);
 				} finally {
 					openingMicrophone = false;
 				}
@@ -832,7 +843,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 				const isRtl = document.documentElement.getAttribute('dir') === 'rtl';
 				thinkingBubble.innerHTML = '<div style="display: flex; align-items: center; gap: 0.45rem; font-size: 0.85rem; color: var(--text-secondary); line-height: 1.3;">' +
 					'<span class="thinking-avatar-icon" style="display: inline-flex; align-items: center; color: var(--primary, #38bdf8);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 14px; height: 14px;"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="16" x2="8" y2="16"/><line x1="16" y1="16" x2="16" y2="16"/></svg></span>' +
-					'<span style="font-weight: 600; color: var(--text-primary); font-size: 0.85rem;">' + (isRtl ? 'لیلی' : 'Lili') + '</span>' +
+					'<span style="font-weight: 600; color: var(--text-primary); font-size: 0.85rem;">' + (chatLabels.lili) + '</span>' +
 					'<span class="thinking-dots-anim" style="display: inline-flex; align-items: center; gap: 3px; margin-inline-start: 0.2rem;">' +
 						'<span style="width: 4px; height: 4px; background: var(--primary, #38bdf8); border-radius: 50%; display: inline-block; animation: pulseDots 1.4s infinite ease-in-out both;"></span>' +
 						'<span style="width: 4px; height: 4px; background: var(--primary, #38bdf8); border-radius: 50%; display: inline-block; animation: pulseDots 1.4s infinite ease-in-out both 0.2s;"></span>' +
@@ -840,8 +851,8 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 					'</span>' +
 					'<span id="thinking-status-label" style="font-size: 0.78rem; color: var(--text-muted); margin-inline-start: 0.25rem;">' +
 						(files.length
-							? (isRtl ? 'در حال فرستادن پیوست‌ها…' : 'Uploading attachments…')
-							: (isRtl ? 'در حال انجام فرآیند...' : 'Processing...')) +
+							? (chatLabels.uploadingAttachments)
+							: (chatLabels.processing)) +
 					'</span>' +
 				'</div>' +
 				'<div id="thinking-steps-list" style="display: none; margin-top: 0.5rem; flex-direction: column; gap: 0.3rem; font-size: 0.78rem;"></div>';
@@ -870,7 +881,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 						const contentType = response.headers.get('Content-Type') || '';
 						const message = contentType.startsWith('text/plain') ? await response.text() : '';
 						throw new Error(message || (response.status === 413
-							? (chatIsRTL ? 'حجم فایل از سقف سرور بیشتر است.' : 'The file exceeds the server upload limit.')
+							? (chatLabels.theFileExceedsTheServerUpload)
 							: ('HTTP ' + response.status)));
 					}
 					const reader = response.body.getReader();
@@ -899,12 +910,12 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
                                 const label = thinkingBubble.querySelector('#thinking-status-label');
                                 if (eventType === 'retry') {
                                     const retry = JSON.parse(dataStr);
-                                    const clock = new Date(retry.next_at).toLocaleTimeString(isRtl ? 'fa' : 'en', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
-                                    label.textContent = isRtl ? 'ارتباط با مدل قطع شد. تلاش ' + retry.attempt + ' از ' + retry.limit + ' ساعت ' + clock : 'Model connection interrupted. Attempt ' + retry.attempt + ' of ' + retry.limit + ' at ' + clock;
-                                } else label.textContent = isRtl ? 'در حال تلاش مجدد…' : 'Reconnecting…';
+                                    const clock = new Date(retry.next_at).toLocaleTimeString(document.documentElement.lang, {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+                                    label.textContent = chatLabels.retryAt.replace('{attempt}', retry.attempt).replace('{limit}', retry.limit).replace('{time}', clock);
+                                } else label.textContent = chatLabels.reconnecting;
                             } else if (eventType === 'attachments_received') {
 								const label = thinkingBubble.querySelector('#thinking-status-label');
-								if (label) label.textContent = isRtl ? 'در حال بررسی پیوست‌ها…' : 'Processing attachments…';
+								if (label) label.textContent = chatLabels.processingAttachments;
 							} else if (eventType === 'steps') {
 								try {
 									const update = JSON.parse(dataStr);
@@ -1420,7 +1431,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
                     if (el.dataset.id === wbId) el.dataset.id = zoomId;
                 }
                 const close = copy.querySelector('.wb-zoom-btn');
-                close.textContent = document.documentElement.dir === 'rtl' ? 'بستن' : 'Close';
+                close.textContent = chatLabels.close;
                 close.title = close.textContent;
                 modal.appendChild(copy);
                 modal.addEventListener('close', () => modal.remove(), {once:true});
@@ -1439,16 +1450,16 @@ templ ChatTranscript(history []llm.Message, running ...bool) {
 			<div class="chat-welcome-mark" aria-hidden="true">
 				@Icon("robot", "svg-icon-lg")
 			</div>
-			<h1>{ T(ctx, "Hi, I’m Lili.", "سلام، من لیلی‌ام.") }</h1>
-			<p>{ T(ctx, "What are we working on today?", "امروز روی چی کار کنیم؟") }</p>
+			<h1>{ T(ctx, locale.ChatHiIMLili) }</h1>
+			<p>{ T(ctx, locale.ChatWhatAreWeWorkingOnToday) }</p>
 			<div class="chat-starters">
-				<button type="button" data-prompt={ T(ctx, "Draw a whiteboard to explain this workflow: ", "این فرایند را روی وایت‌برد توضیح بده: ") } onclick="LiliChat.setPrompt(this.dataset.prompt)">
+				<button type="button" data-prompt={ T(ctx, locale.ChatDrawAWhiteboardToExplainThisWorkflow) } onclick="LiliChat.setPrompt(this.dataset.prompt)">
 					@Icon("prompt", "svg-icon-sm")
-					<span>{ T(ctx, "Draw a workflow", "رسم یک فرایند") }</span>
+					<span>{ T(ctx, locale.ChatDrawAWorkflow) }</span>
 				</button>
-				<button type="button" data-prompt={ T(ctx, "Search the web and compare these options: ", "در وب جست‌وجو کن و این گزینه‌ها را مقایسه کن: ") } onclick="LiliChat.setPrompt(this.dataset.prompt)">
+				<button type="button" data-prompt={ T(ctx, locale.ChatSearchTheWebAndCompareTheseOptions) } onclick="LiliChat.setPrompt(this.dataset.prompt)">
 					@Icon("globe", "svg-icon-sm")
-					<span>{ T(ctx, "Compare options", "مقایسهٔ گزینه‌ها") }</span>
+					<span>{ T(ctx, locale.ChatCompareOptions) }</span>
 				</button>
 			</div>
 		</section>
@@ -1458,7 +1469,7 @@ templ ChatTranscript(history []llm.Message, running ...bool) {
 }
 
 templ ChatClearedTranscript() {
-	<div class="bubble-assistant" style="text-align: center; margin: 2rem auto; max-width: 400px;">{ T(ctx, "Conversation messages cleared.", "پیام‌های گفتگو پاک شدند.") }</div>
+	<div class="bubble-assistant" style="text-align: center; margin: 2rem auto; max-width: 400px;">{ T(ctx, locale.ChatConversationMessagesCleared) }</div>
 	@ChatTranscriptEnd(false)
 }
 
@@ -1466,7 +1477,7 @@ templ ChatTranscriptEnd(running bool) {
 	<div id="new-messages"></div>
     <div id="session-working-status" class="chat-bubble session-working" role="status" hidden?={ !running }>
       @Icon("robot", "svg-icon-sm")
-      { T(ctx,"Lili is working…","لیلی در حال کار است…") }
+      { T(ctx, locale.ChatLiliIsWorking) }
     </div>
 }
 
@@ -1484,20 +1495,20 @@ templ ChatSafetyRequests(sessionID string, requests []*safety.ApprovalRequest) {
 	for _, req := range requests {
 		<section class="chat-safety-request">
 			if req.ToolName == "file_ops" {
-				<strong>{ T(ctx, "Approve external file deletion?", "حذف این مسیر خارج از ورک‌اسپیس تأیید شود؟") }</strong>
+				<strong>{ T(ctx, locale.ChatApproveExternalFileDeletion) }</strong>
 			} else {
-				<strong>{ T(ctx, "Safety paused this command", "سیفتی این دستور را متوقف کرد") }</strong>
+				<strong>{ T(ctx, locale.ChatSafetyPausedThisCommand) }</strong>
 			}
-			<p>{ T(ctx, "Time left to decide", "زمان باقی‌مانده برای تصمیم") } <span dir="ltr" role="timer" data-safety-deadline={ fmt.Sprint(req.ExpiresAt.UnixMilli()) }></span></p>
+			<p>{ T(ctx, locale.ChatTimeLeftToDecide) } <span dir="ltr" role="timer" data-safety-deadline={ fmt.Sprint(req.ExpiresAt.UnixMilli()) }></span></p>
 			<pre class="tool-code-pre" dir="ltr">{ req.Command }</pre>
 			<form action="/chat/safety/decision" method="post" onsubmit="return false">
 				<input type="hidden" name="request_id" value={ req.ID }/>
 				<input type="hidden" name="session_id" value={ sessionID }/>
-				<button class="btn btn-secondary" type="button" onclick="LiliChat.decideSafety(this)" name="decision" value="reject">{ T(ctx, "Reject", "رد") }</button>
+				<button class="btn btn-secondary" type="button" onclick="LiliChat.decideSafety(this)" name="decision" value="reject">{ T(ctx, locale.ChatReject) }</button>
 				if req.ToolName == "file_ops" {
-					<button class="btn btn-primary" type="button" onclick="LiliChat.decideSafety(this)" name="decision" value="approve">{ T(ctx, "Approve deletion", "تأیید حذف") }</button>
+					<button class="btn btn-primary" type="button" onclick="LiliChat.decideSafety(this)" name="decision" value="approve">{ T(ctx, locale.ChatApproveDeletion) }</button>
 				} else {
-					<button class="btn btn-primary" type="button" onclick="LiliChat.decideSafety(this)" name="decision" value="approve">{ T(ctx, "Approve and run", "تأیید و اجرا") }</button>
+					<button class="btn btn-primary" type="button" onclick="LiliChat.decideSafety(this)" name="decision" value="approve">{ T(ctx, locale.ChatApproveAndRun) }</button>
 				}
 			</form>
 		</section>
@@ -1513,7 +1524,7 @@ templ WhiteboardBlock(wb *WhiteboardDisplayData) {
 					<strong style="color: var(--text-primary); font-size: 0.95rem;">{ wb.Title }</strong>
 					if wb.Format == "slides" {
 						<span style="display: block; font-size: 0.72rem; color: var(--text-muted);">
-							{ fmt.Sprintf("%d اسلاید", len(wb.Slides)) }
+							{ fmt.Sprintf(T(ctx, locale.BoardSlideCount),len(wb.Slides)) }
 						</span>
 					}
 				</div>
@@ -1526,7 +1537,7 @@ templ WhiteboardBlock(wb *WhiteboardDisplayData) {
 						style="font-size: 0.72rem; padding: 0.25rem 0.6rem; display: inline-flex; align-items: center; gap: 0.25rem;"
 						data-id={ wb.ID }
 						onclick="LiliChat.downloadWhiteboardSVG(this.getAttribute('data-id'))"
-						title={ T(ctx, "Download SVG", "دانلود فایل وکتور SVG") }
+						title={ T(ctx, locale.ChatDownloadSvg) }
 					>
 						@Icon("download", "svg-icon-sm")
 						<span>SVG</span>
@@ -1539,10 +1550,10 @@ templ WhiteboardBlock(wb *WhiteboardDisplayData) {
 					style="font-size: 0.72rem; padding: 0.25rem 0.6rem; display: inline-flex; align-items: center; gap: 0.25rem;"
 					data-id={ wb.ID }
 					onclick="LiliChat.toggleWhiteboardZoom(this.getAttribute('data-id'))"
-					title={ T(ctx, "Toggle Zoom", "بزرگنمایی") }
+					title={ T(ctx, locale.ChatToggleZoom) }
 				>
 					@Icon("prompt", "svg-icon-sm")
-					<span>{ T(ctx, "Expand", "بزرگنمایی") }</span>
+					<span>{ T(ctx, locale.ChatExpand) }</span>
 				</button>
 			</div>
 		</div>
@@ -1587,7 +1598,7 @@ templ WhiteboardBlock(wb *WhiteboardDisplayData) {
 						data-total={ fmt.Sprintf("%d", len(wb.Slides)) }
 						onclick="LiliChat.prevSlide(this.getAttribute('data-id'), parseInt(this.getAttribute('data-total')))"
 					>
-						◀ { T(ctx, "Previous", "قبلی") }
+						◀ { T(ctx, locale.ChatPrevious) }
 					</button>
 					<span id={ "slide-indicator-" + wb.ID } style="font-size: 0.75rem; color: var(--text-muted); font-family: monospace;">
 						{ fmt.Sprintf("Slide 1 of %d", len(wb.Slides)) }
@@ -1600,12 +1611,12 @@ templ WhiteboardBlock(wb *WhiteboardDisplayData) {
 						data-total={ fmt.Sprintf("%d", len(wb.Slides)) }
 						onclick="LiliChat.nextSlide(this.getAttribute('data-id'), parseInt(this.getAttribute('data-total')))"
 					>
-						{ T(ctx, "Next", "بعدی") } ▶
+						{ T(ctx, locale.ChatNext) } ▶
 					</button>
 				</div>
 			</div>
 		} else if wb.SVGContent != "" {
-			<div class="whiteboard-canvas-area" id={ "svg-container-" + wb.ID } style="cursor: zoom-in;" data-id={ wb.ID } onclick="LiliChat.toggleWhiteboardZoom(this.getAttribute('data-id'))" title={ T(ctx, "Click to zoom", "برای بزرگنمایی کلیک کنید") }>
+			<div class="whiteboard-canvas-area" id={ "svg-container-" + wb.ID } style="cursor: zoom-in;" data-id={ wb.ID } onclick="LiliChat.toggleWhiteboardZoom(this.getAttribute('data-id'))" title={ T(ctx, locale.ChatClickToZoom) }>
 				<img src={ "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(wb.SVGContent)) } alt={ wb.Title } style="display: block; width: 100%; height: auto;" />
 			</div>
 		}
@@ -1657,10 +1668,10 @@ templ FileAttachmentBlock(f *FileDisplayData) {
 				href={ templ.SafeURL("/chat/file?path=" + url.QueryEscape(f.FilePath)) }
 				download={ f.FileName }
 				class="file-card-download-btn"
-				title={ T(ctx, "Download File", "دانلود فایل") }
+				title={ T(ctx, locale.ChatDownloadFile) }
 			>
 				@Icon("download", "svg-icon-sm")
-				<span>{ T(ctx, "Download", "دانلود") }</span>
+				<span>{ T(ctx, locale.ChatDownload) }</span>
 			</a>
 		</div>
 	</div>
@@ -1693,27 +1704,27 @@ templ ToolCallDetail(tc agent.ToolExecutionRecord, complete bool) {
 							@ToolIcon(tc.Name)
 							<span class="tool-name-code">{ tc.Name }</span>
 							if requiresSafetyApproval(tc) {
-								<span class="tool-badge-running">{ T(ctx, "Blocked by Safety", "متوقف‌شده توسط سیفتی") }</span>
+								<span class="tool-badge-running">{ T(ctx, locale.ChatBlockedBySafety) }</span>
 							} else if complete {
-                                <span class="tool-badge-done">{ T(ctx,"Executed","انجام شد") }</span>
+                                <span class="tool-badge-done">{ T(ctx, locale.ChatExecuted) }</span>
                             } else {
-                                <span class="tool-badge-running">{ T(ctx,"Running…","در حال اجرا…") }</span>
+                                <span class="tool-badge-running">{ T(ctx, locale.ChatRunning) }</span>
                             }
 						</div>
 						<span style="font-size: 0.72rem; color: var(--text-muted);">
-							{ T(ctx, "Details ▼", "جزئیات ▼") }
+							{ T(ctx, locale.ChatDetails) }
 						</span>
 					</summary>
 					<div class="tool-detail-content" dir="ltr" style="direction: ltr !important; text-align: left !important;">
 						if tc.Arguments != "" {
 							<div>
-								<div class="tool-section-label" style="text-align: left !important;">{ T(ctx, "Inputs / Arguments:", "ورودی‌ها و پارامترها:") }</div>
+								<div class="tool-section-label" style="text-align: left !important;">{ T(ctx, locale.ChatInputsArguments) }</div>
 								<pre class="tool-code-pre" dir="ltr" style="direction: ltr !important; text-align: left !important;">{ FormatJSON(tc.Arguments) }</pre>
 							</div>
 						}
 						if tc.Result != "" {
 							<div>
-								<div class="tool-section-label" style="text-align: left !important;">{ T(ctx, "Execution Output / Result:", "خروجی و نتیجه اجرا:") }</div>
+								<div class="tool-section-label" style="text-align: left !important;">{ T(ctx, locale.ChatExecutionOutputResult) }</div>
 								<pre class="tool-code-pre" dir="ltr" style="direction: ltr !important; text-align: left !important;">{ FormatJSON(tc.Result) }</pre>
 							</div>
 						}
@@ -1749,7 +1760,7 @@ templ ChatMessageItem(role string, content string, toolCalls []agent.ToolExecuti
 			<div class="assistant-avatar-row">
 				<span style="display: flex; align-items: center; gap: 0.35rem;">
 					@Icon("robot", "svg-icon-sm")
-					<span>{ T(ctx, "Lili", "لیلی (Lili)") }</span>
+					<span>{ T(ctx, locale.ChatLili) }</span>
 				</span>
 			</div>
 			@ToolCallsBlock(toolCalls)

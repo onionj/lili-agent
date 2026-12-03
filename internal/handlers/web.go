@@ -1,5 +1,7 @@
 package handlers
 
+import "github.com/onionj/lili-agent/internal/locale"
+
 import (
 	"bytes"
 	"context"
@@ -224,7 +226,7 @@ func (h *WebHandler) ChatDeleteSession(c *gin.Context) {
 	sessionID := c.PostForm("session_id")
 	if sessionID != "" && sessionID != "web-default" && !strings.HasPrefix(sessionID, "tg:") {
 		if err := h.agent.DeleteSession(c.Request.Context(), sessionID); err != nil {
-			c.String(http.StatusInternalServerError, templates.T(c.Request.Context(), "Could not delete the conversation.", "حذف گفتگو انجام نشد."))
+			c.String(http.StatusInternalServerError, templates.T(c.Request.Context(), locale.WebCouldNotDeleteTheConversation))
 			return
 		}
 	}
@@ -239,11 +241,11 @@ func (h *WebHandler) ChatSessionRename(c *gin.Context) {
 	sessionID := c.PostForm("session_id")
 	title := strings.TrimSpace(c.PostForm("title"))
 	if sessionID == "" || len(sessionID) > 200 || title == "" || len([]rune(title)) > 80 {
-		c.String(http.StatusBadRequest, templates.T(c.Request.Context(), "Enter a title of 1–80 characters.", "عنوانی بین ۱ تا ۸۰ نویسه وارد کنید."))
+		c.String(http.StatusBadRequest, templates.T(c.Request.Context(), locale.WebEnterATitleOf180Characters))
 		return
 	}
 	if err := h.agent.GetSessionStore().SetSessionTitle(c.Request.Context(), sessionID, title); err != nil {
-		c.String(http.StatusServiceUnavailable, templates.T(c.Request.Context(), "Could not save the title.", "عنوان ذخیره نشد."))
+		c.String(http.StatusServiceUnavailable, templates.T(c.Request.Context(), locale.WebCouldNotSaveTheTitle))
 		return
 	}
 	h.renderSessionTitle(c, title)
@@ -254,7 +256,7 @@ func (h *WebHandler) ChatSessionRenameAI(c *gin.Context) {
 	title, err := h.agent.GenerateSessionTitle(c.Request.Context(), sessionID)
 	if err != nil {
 		h.logger.Error("failed to generate session title with AI", map[string]any{"session_id": sessionID, "error": err.Error()})
-		c.String(http.StatusInternalServerError, templates.T(c.Request.Context(), "Could not generate a title.", "نتوانستم عنوانی بسازم."))
+		c.String(http.StatusInternalServerError, templates.T(c.Request.Context(), locale.WebCouldNotGenerateATitle))
 		return
 	}
 	h.renderSessionTitle(c, title)
@@ -446,9 +448,9 @@ func (h *WebHandler) ChatSend(c *gin.Context) {
 	// Immediate Stop / Cancel Slash Command
 	if len(received) == 0 && (message == "/stop" || message == "/cancel") {
 		stopped := h.agent.CancelSession(sessionID)
-		reply := "⏹️ پردازش با موفقیت متوقف شد."
+		reply := templates.T(c.Request.Context(), locale.WebStop)
 		if !stopped {
-			reply = "هیچ پردازش فعالی برای متوقف کردن وجود ندارد."
+			reply = templates.T(c.Request.Context(), locale.WebIdle)
 		}
 		if isStream {
 			c.Header("Content-Type", "text/event-stream")
@@ -550,7 +552,7 @@ func (h *WebHandler) ChatSend(c *gin.Context) {
 
 		if err != nil {
 			h.logger.Error("web chat stream error", map[string]any{"error": err.Error()})
-			reply := "⚠️ خطا در پردازش: " + err.Error()
+			reply := templates.T(c.Request.Context(), locale.WebProcessingError) + err.Error()
 			var buf bytes.Buffer
 			_ = templates.ChatMessageItem("assistant", reply, nil).Render(viewCtx, &buf)
 			sendSSE("done", gin.H{"html": buf.String(), "total_count": 0})
@@ -568,7 +570,7 @@ func (h *WebHandler) ChatSend(c *gin.Context) {
 	resp, err := h.agent.Process(turnCtx, sessionID, message)
 	if err != nil {
 		h.logger.Error("web chat error", map[string]any{"error": err.Error()})
-		reply := "⚠️ خطا در پردازش: " + err.Error()
+		reply := templates.T(c.Request.Context(), locale.WebProcessingError) + err.Error()
 		c.Header("Content-Type", "text/html; charset=utf-8")
 		c.Writer.WriteString(`<div id="pending-thinking-bubble" hx-swap-oob="delete"></div>`)
 		renderMultiple(c, http.StatusOK, templates.ChatMessageItem("assistant", reply, nil))
@@ -593,56 +595,31 @@ func (h *WebHandler) handleWebSlashCommand(ctx context.Context, sessionID, messa
 
 	switch cmd {
 	case "/start", "/help":
-		isRtl := templates.IsRTL(ctx)
-		if isRtl {
-			reply := "👋 **سلام! من لیلی (Lili) هستم.**\n\n" +
-				"همراه و همکار هوشمند شما، مجهز به ابزارهای تحلیل، کدنویسی، جستجو و تصویرسازی.\n\n" +
-				"📋 **دستورات پرکاربرد وب:**\n" +
-				"• `/clear` یا `/reset` : پاکسازی کامل تاریخچه این گفتگو\n" +
-				"• `/compact` : فشرده‌سازی و خلاصه‌سازی هوشمند تاریخچه این چت\n" +
-				"• `/learn [موضوع]` : یادگیری فعال و استخراج خودکار ترجیحات جدید در حافظه\n" +
-				"• `/memory` : مشاهده فکت‌های ذخیره‌شده در حافظه بلندمدت\n" +
-				"• `/refresh_memory` : به‌روزرسانی حافظه سنجاق‌شده برای این گفتگو\n" +
-				"• `/remember <متن>` : ثبت دستی یک فکت پایدار جدید در حافظه\n" +
-				"• `/status` : وضعیت سشن، تعداد پیام‌ها و توکن‌های تخمینی\n" +
-				"• `/prompt` : بررسی تفکیک پرامپت، کش سیستم و لینک به پنل شفافیت پرامپت"
-			return llm.RoleAssistant, reply
-		}
-		reply := "👋 **Hello! I'm Lili.**\n\n" +
-			"Your intelligent companion and engineer equipped with Python/Bash execution, live web search, whiteboard visualizer, and persistent memory.\n\n" +
-			"📋 **Available Slash Commands:**\n" +
-			"• `/clear` or `/reset` : Clear this session's conversation history\n" +
-			"• `/compact` : Intelligently summarize and compress chat history\n" +
-			"• `/learn [topic]` : Active self-learning to extract preferences into memory\n" +
-			"• `/memory` : View facts stored in persistent long-term memory\n" +
-			"• `/refresh_memory` : Refresh pinned memory for this chat\n" +
-			"• `/remember <fact>` : Save a new fact to persistent memory\n" +
-			"• `/status` : Session stats, message count, and estimated tokens\n" +
-			"• `/prompt` : Inspect prompt breakdown and cache efficiency"
+		reply := templates.T(ctx, locale.WebWelcome)
 		return llm.RoleAssistant, reply
 
 	case "/clear", "/reset":
 		_ = h.agent.ClearSession(ctx, sessionID)
-		return llm.RoleAssistant, "🧹 " + templates.T(ctx, "Conversation history successfully cleared for this session.", "تاریخچه گفتگوی این سشن با موفقیت پاکسازی شد.")
+		return llm.RoleAssistant, "🧹 " + templates.T(ctx, locale.WebConversationHistorySuccessfullyClearedForThisSession)
 
 	case "/compact", "/compress":
-		heading := "**" + templates.T(ctx, "Context compacted", "کانتکست فشرده شد") + "**"
+		heading := "**" + templates.T(ctx, locale.WebContextCompacted) + "**"
 		summary, err := h.agent.CompressSessionWithNotice(context.WithoutCancel(ctx), sessionID, heading)
 		if err != nil {
-			return agent.RoleCompactionNotice, templates.T(ctx, "Could not compact context: ", "فشرده‌سازی کانتکست انجام نشد: ") + err.Error()
+			return agent.RoleCompactionNotice, templates.T(ctx, locale.WebCouldNotCompactContext) + err.Error()
 		}
 		if summary == "" {
-			return agent.RoleCompactionNotice, templates.T(ctx, "There are no older messages left to compact.", "پیام قدیمی دیگری برای فشرده‌سازی باقی نمانده است.")
+			return agent.RoleCompactionNotice, templates.T(ctx, locale.WebThereAreNoOlderMessagesLeftToCompact)
 		}
 		return agent.RoleCompactionNotice, heading + "\n\n" + summary
 
 	case "/memory", "/facts":
 		memories, err := h.agent.GetMemoryManager().List(ctx, 20)
 		if err != nil || len(memories) == 0 {
-			return llm.RoleAssistant, "📭 " + templates.T(ctx, "No facts stored in long-term memory yet.", "هیچ فکت یا حافظه‌ای در سیستم ثبت نشده است.")
+			return llm.RoleAssistant, "📭 " + templates.T(ctx, locale.WebNoFactsStoredInLongTermMemoryYet)
 		}
 		var sb strings.Builder
-		sb.WriteString("🧠 **" + templates.T(ctx, "Persistent Long-term Memories:", "حافظه‌های پایدار ثبت‌شده:") + "**\n\n")
+		sb.WriteString("🧠 **" + templates.T(ctx, locale.WebPersistentLongTermMemories) + "**\n\n")
 		for i, mem := range memories {
 			sb.WriteString(fmt.Sprintf("%d. %s\n", i+1, mem))
 		}
@@ -651,60 +628,43 @@ func (h *WebHandler) handleWebSlashCommand(ctx context.Context, sessionID, messa
 	case "/refresh_memory":
 		if err := h.agent.RefreshSessionPinnedMemory(ctx, sessionID); err != nil {
 			h.logger.Warn("could not refresh pinned memory", map[string]any{"session_id": sessionID, "error": err.Error()})
-			return llm.RoleAssistant, templates.T(ctx, "Could not refresh pinned memory. Try again.", "حافظهٔ سنجاق‌شده به‌روز نشد. دوباره امتحان کنید.")
+			return llm.RoleAssistant, templates.T(ctx, locale.WebCouldNotRefreshPinnedMemoryTryAgain)
 		}
-		return llm.RoleAssistant, templates.T(ctx, "Pinned memory refreshed for this chat.", "حافظهٔ سنجاق‌شده برای این گفتگو به‌روز شد.")
+		return llm.RoleAssistant, templates.T(ctx, locale.WebPinnedMemoryRefreshedForThisChat)
 
 	case "/remember":
 		if len(fields) < 2 {
-			return llm.RoleAssistant, templates.T(ctx, "Please provide the fact to remember:\nExample: `/remember I love writing Go and Python`", "لطفاً متنی که می‌خواهید به خاطر بسپرم را بعد از دستور بنویسید:\nمثال: `/remember من عاشق پایتون و زبان Go هستم`")
+			return llm.RoleAssistant, templates.T(ctx, locale.WebPleaseProvideTheFactToRememberExampleRemember)
 		}
 		fact := strings.TrimSpace(strings.TrimPrefix(message, fields[0]))
 		if err := h.agent.GetMemoryManager().Save(scheduler.WithSession(ctx, sessionID), fact); err != nil {
 			return llm.RoleAssistant, "❌ " + err.Error()
 		}
-		return llm.RoleAssistant, "✅ " + templates.T(ctx, "Fact saved to persistent memory:\n«"+fact+"»", "فکت با موفقیت در حافظه پایدار ثبت شد:\n«"+fact+"»")
+		return llm.RoleAssistant, "✅ " + fmt.Sprintf(templates.T(ctx, locale.RememberDone), fact)
 
 	case "/learn":
 		topic := strings.TrimSpace(strings.TrimPrefix(message, fields[0]))
-		lang := "en"
-		if templates.IsRTL(ctx) {
-			lang = "fa"
-		}
+		lang := templates.GetLang(ctx)
 		savedItems, purgedCount, err := h.agent.LearnFromSession(ctx, sessionID, topic, lang)
 		if err != nil {
 			return llm.RoleAssistant, "❌ " + err.Error()
 		}
 
-		reply := "🧠 **" + templates.T(ctx, "Active learning completed and updated:", "دانش و ترجیحات جدید در حافظه ثبت شد:") + "**\n\n"
+		reply := "🧠 **" + templates.T(ctx, locale.WebActiveLearningCompletedAndUpdated) + "**\n\n"
 		if len(savedItems) > 0 {
 			reply += strings.Join(savedItems, "\n")
 		} else {
-			reply += templates.T(ctx, "No new persistent preferences or facts found beyond existing knowledge.", "نکته جدیدی فراتر از دانش قبلی یافت نشد.")
+			reply += templates.T(ctx, locale.WebNoNewPersistentPreferencesOrFactsFoundBeyond)
 		}
 		if purgedCount > 0 {
-			reply += fmt.Sprintf("\n\n🧹 *"+templates.T(ctx, "%d obsolete facts were pruned from memory.", "تعداد %d فکت منسوخ و متناقض قبلی از حافظه پاکسازی شدند.")+"*", purgedCount)
+			reply += fmt.Sprintf("\n\n🧹 *"+templates.T(ctx, locale.WebDObsoleteFactsWerePrunedFromMemory)+"*", purgedCount)
 		}
 		return llm.RoleAssistant, reply
 
 	case "/status":
 		count, _ := h.agent.GetSessionStore().GetHistoryCount(ctx, sessionID)
 		tokens, _ := h.agent.GetSessionStore().GetSessionEstimatedTokens(ctx, sessionID)
-		isRtl := templates.IsRTL(ctx)
-		if isRtl {
-			statusMsg := fmt.Sprintf("📊 **وضعیت سشن جاری:**\n\n"+
-				"• **سشن ID:** `%s`\n"+
-				"• **تعداد پیام‌های تاریخچه:** `%d`\n"+
-				"• **توکن‌های تخمینی فعلی:** `%d`\n"+
-				"• **آستانه فشرده‌سازی خودکار:** `%d` توکن",
-				sessionID, count, tokens, h.agent.GetConfig().AutoCompressTokens)
-			return llm.RoleAssistant, statusMsg
-		}
-		statusMsg := fmt.Sprintf("📊 **Current Session Status:**\n\n"+
-			"• **Session ID:** `%s`\n"+
-			"• **History Message Count:** `%d`\n"+
-			"• **Estimated Tokens:** `%d`\n"+
-			"• **Auto-Compress Threshold:** `%d` tokens",
+		statusMsg := fmt.Sprintf(templates.T(ctx, locale.WebStatus),
 			sessionID, count, tokens, h.agent.GetConfig().AutoCompressTokens)
 		return llm.RoleAssistant, statusMsg
 
@@ -713,29 +673,7 @@ func (h *WebHandler) handleWebSlashCommand(ctx context.Context, sessionID, messa
 		if err != nil {
 			return llm.RoleAssistant, "❌ " + err.Error()
 		}
-		isRtl := templates.IsRTL(ctx)
-		if isRtl {
-			summary := fmt.Sprintf("🔍 **وضعیت پرامپت این سشن:**\n\n"+
-				"• **کل توکن‌های تخمینی:** `%d`\n"+
-				"• **توکن‌های قابل کش (Prefix):** `%d` (%.1f%%)\n"+
-				"• **توکن‌های متغیر و پویا:** `%d`\n"+
-				"• **تعداد بخش‌های پرامپت:** `%d`\n\n"+
-				"👉 [مشاهده پنل و تحلیل کامل پرامپت در صفحه اختصاصی](/prompt?session_id=%s)",
-				inspection.TotalEstimatedTokens,
-				inspection.CacheableTokens,
-				inspection.CacheRatioPercentage,
-				inspection.DynamicTokens,
-				len(inspection.Sections),
-				sessionID,
-			)
-			return llm.RoleAssistant, summary
-		}
-		summary := fmt.Sprintf("🔍 **Session Prompt Status:**\n\n"+
-			"• **Total Estimated Tokens:** `%d`\n"+
-			"• **Cacheable Tokens (Prefix):** `%d` (%.1f%%)\n"+
-			"• **Dynamic Suffix Tokens:** `%d`\n"+
-			"• **Prompt Sections:** `%d`\n\n"+
-			"👉 [Open full Prompt Transparency page](/prompt?session_id=%s)",
+		summary := fmt.Sprintf(templates.T(ctx, locale.WebPromptInspection),
 			inspection.TotalEstimatedTokens,
 			inspection.CacheableTokens,
 			inspection.CacheRatioPercentage,
@@ -748,10 +686,10 @@ func (h *WebHandler) handleWebSlashCommand(ctx context.Context, sessionID, messa
 	case "/title", "/rename":
 		title, err := h.agent.GenerateSessionTitle(ctx, sessionID)
 		if err != nil {
-			return llm.RoleAssistant, "❌ " + templates.T(ctx, "Failed to generate AI title: ", "خطا در نام‌گذاری با هوش مصنوعی: ") + err.Error()
+			return llm.RoleAssistant, "❌ " + templates.T(ctx, locale.WebFailedToGenerateAiTitle) + err.Error()
 		}
 		return llm.RoleAssistant, fmt.Sprintf("✨ **%s** «%s»",
-			templates.T(ctx, "Session title updated with AI:", "عنوان این سشن با هوش مصنوعی تنظیم شد:"),
+			templates.T(ctx, locale.WebSessionTitleUpdatedWithAi),
 			title,
 		)
 
@@ -790,7 +728,7 @@ func (h *WebHandler) LangMiddleware() gin.HandlerFunc {
 		} else {
 			c.SetCookie(middleware.CookieName(c, "agent_lang"), lang, 3600*24*365, "/", "", false, false)
 		}
-		lang = strings.ToLower(lang)
+		lang = locale.Normalize(lang)
 		ctx := context.WithValue(c.Request.Context(), templates.LangKey, lang)
 		ctx = context.WithValue(ctx, "lang", lang)
 		if sessionID := c.Query(templates.PanelChatSessionParam); sessionID != "" {
@@ -804,7 +742,7 @@ func (h *WebHandler) LangMiddleware() gin.HandlerFunc {
 func (h *WebHandler) ChatClear(c *gin.Context) {
 	sessionID := c.DefaultQuery("session_id", "web-default")
 	if err := h.agent.ClearSession(c.Request.Context(), sessionID); err != nil {
-		c.String(http.StatusInternalServerError, templates.T(c.Request.Context(), "Could not clear the conversation.", "پاک‌کردن پیام‌های گفتگو انجام نشد."))
+		c.String(http.StatusInternalServerError, templates.T(c.Request.Context(), locale.WebCouldNotClearTheConversation))
 		return
 	}
 	renderTempl(c, http.StatusOK, templates.ChatClearedTranscript())
@@ -826,7 +764,7 @@ func (h *WebHandler) PromptPage(c *gin.Context) {
 	inspection, err := h.agent.InspectSessionPrompt(agent.WithSessionLanguage(ctx, templates.GetLang(ctx)), sessionID, "")
 	if err != nil {
 		h.logger.Error("failed to inspect session prompt", map[string]any{"error": err})
-		c.String(http.StatusInternalServerError, templates.T(ctx, "Could not inspect the prompt.", "نمایش پرامپت انجام نشد."))
+		c.String(http.StatusInternalServerError, templates.T(ctx, locale.WebCouldNotInspectThePrompt))
 		return
 	}
 
@@ -883,10 +821,10 @@ func (h *WebHandler) PromptSave(c *gin.Context) {
 	content := c.PostForm("content")
 	pm := h.agent.GetPromptManager()
 	if err := pm.UpdateSoul(content); err != nil {
-		c.String(http.StatusInternalServerError, `<span class="tag tag-danger">`+templates.T(c.Request.Context(), "Error saving persona", "خطا در ذخیره فایل")+`</span>`)
+		c.String(http.StatusInternalServerError, `<span class="tag tag-danger">`+templates.T(c.Request.Context(), locale.WebErrorSavingPersona)+`</span>`)
 		return
 	}
-	c.String(http.StatusOK, `<span class="tag tag-success">`+templates.T(c.Request.Context(), "Persona saved", "پرسونا ذخیره شد")+
+	c.String(http.StatusOK, `<span class="tag tag-success">`+templates.T(c.Request.Context(), locale.WebPersonaSaved)+
 		`</span><span id="soul-source" class="tag tag-accent" hx-swap-oob="outerHTML">`+html.EscapeString(pm.SoulSource())+`</span>`)
 }
 
@@ -895,7 +833,7 @@ func (h *WebHandler) PromptPreview(c *gin.Context) {
 	message := c.PostForm("message")
 	inspection, err := h.agent.InspectSessionPrompt(agent.WithSessionLanguage(c.Request.Context(), templates.GetLang(c.Request.Context())), sessionID, message)
 	if err != nil {
-		c.String(http.StatusInternalServerError, templates.T(c.Request.Context(), "Error previewing prompt", "خطا در پیش‌نمایش پرامپت"))
+		c.String(http.StatusInternalServerError, templates.T(c.Request.Context(), locale.WebErrorPreviewingPrompt))
 		return
 	}
 
@@ -971,27 +909,24 @@ func writeMemoryError(c *gin.Context, err error) {
 	ctx := c.Request.Context()
 	switch {
 	case errors.Is(err, tools.ErrInvalidFact):
-		c.String(http.StatusBadRequest, templates.T(ctx, "Enter a fact of 1–180 characters.", "هر نکته باید بین ۱ تا ۱۸۰ نویسه باشد."))
+		c.String(http.StatusBadRequest, templates.T(ctx, locale.WebEnterAFactOf1180Characters))
 	case errors.Is(err, tools.ErrPinLimit):
-		c.String(http.StatusConflict, templates.T(ctx, "Pinned facts exceed the character limit set in Settings. Shorten a pinned fact or unpin one to make room.", "مجموع متن نکته‌های سنجاق‌شده از سقف تعیین‌شده در تنظیمات بیشتر است. برای آزاد کردن فضا یک نکته را کوتاه کنید یا از سنجاق خارج کنید."))
+		c.String(http.StatusConflict, templates.T(ctx, locale.WebPinnedFactsExceedTheCharacterLimitSetIn))
 	case errors.Is(err, sql.ErrNoRows):
-		c.String(http.StatusNotFound, templates.T(ctx, "Memory not found.", "یادداشت پیدا نشد."))
+		c.String(http.StatusNotFound, templates.T(ctx, locale.WebMemoryNotFound))
 	default:
-		c.String(http.StatusInternalServerError, templates.T(ctx, "Could not save the memory.", "ذخیرهٔ یادداشت ممکن نشد."))
+		c.String(http.StatusInternalServerError, templates.T(ctx, locale.WebCouldNotSaveTheMemory))
 	}
 }
 
 func (h *WebHandler) MemoryAdd(c *gin.Context) {
-	item, err := h.agent.GetMemoryManager().SaveNew(c.Request.Context(), c.PostForm("content"))
+	_, err := h.agent.GetMemoryManager().SaveNew(c.Request.Context(), c.PostForm("content"))
 	if err != nil {
 		writeMemoryError(c, err)
 		return
 	}
-	if item == nil {
-		c.Status(http.StatusNoContent)
-		return
-	}
-	renderTempl(c, http.StatusOK, templates.MemoryCard(*item, 1))
+	c.Header("HX-Trigger", "memoriesChanged")
+	c.Status(http.StatusOK)
 }
 
 func (h *WebHandler) MemoryUpdate(c *gin.Context) {
@@ -1028,14 +963,19 @@ func (h *WebHandler) renderMemoryCard(c *gin.Context, id string) {
 
 func (h *WebHandler) MemoryDelete(c *gin.Context) {
 	id := c.Param("id")
-	if id != "" {
-		_ = h.agent.GetMemoryManager().Delete(c.Request.Context(), id)
+	if err := h.agent.GetMemoryManager().Delete(c.Request.Context(), id); err != nil {
+		writeMemoryError(c, err)
+		return
 	}
+	c.Header("HX-Trigger", "memoriesChanged")
 	c.Status(http.StatusOK)
 }
 
 func (h *WebHandler) MemoryClearAll(c *gin.Context) {
-	_ = h.agent.GetMemoryManager().ClearAll(c.Request.Context())
+	if err := h.agent.GetMemoryManager().ClearAll(c.Request.Context()); err != nil {
+		writeMemoryError(c, err)
+		return
+	}
 	c.Redirect(http.StatusSeeOther, "/memories")
 }
 
@@ -1068,7 +1008,7 @@ func (h *WebHandler) ScheduleAdd(c *gin.Context) {
 	sessionID := strings.TrimSpace(c.DefaultPostForm("session_id", "web-default"))
 
 	if taskPrompt == "" {
-		c.String(http.StatusBadRequest, "دستور تسک نمی‌تواند خالی باشد")
+		c.String(http.StatusBadRequest, templates.T(c.Request.Context(), locale.ScheduleEmpty))
 		return
 	}
 
@@ -1082,10 +1022,10 @@ func (h *WebHandler) ScheduleAdd(c *gin.Context) {
 			runAt, err = time.Parse(time.RFC3339, runAtStr)
 		}
 		if err != nil {
-			c.String(http.StatusBadRequest, "فرمت تاریخ یا زمان نامعتبر است: "+err.Error())
+			c.String(http.StatusBadRequest, templates.T(c.Request.Context(), locale.ScheduleTimeInvalid)+err.Error())
 			return
 		}
-		job, err = h.schedulerMgr.CreateReminder(c.Request.Context(), sessionID, 0, 0, taskPrompt, runAt.UTC())
+		job, err = h.schedulerMgr.CreateReminder(c.Request.Context(), sessionID, taskPrompt, runAt.UTC())
 	} else {
 		if cronExpr == "" {
 			cronExpr = "*/30 * * * *"
@@ -1098,7 +1038,7 @@ func (h *WebHandler) ScheduleAdd(c *gin.Context) {
 
 	if err != nil {
 		h.logger.Error("failed to create schedule", map[string]any{"error": err.Error()})
-		c.String(http.StatusBadRequest, "خطا در ثبت زمان‌بندی: "+err.Error())
+		c.String(http.StatusBadRequest, templates.T(c.Request.Context(), locale.ScheduleFailed)+err.Error())
 		return
 	}
 
@@ -1112,7 +1052,7 @@ func (h *WebHandler) ScheduleToggle(c *gin.Context) {
 	}
 	id := c.Param("id")
 	if err := h.schedulerMgr.TogglePause(c.Request.Context(), id); err != nil {
-		c.String(http.StatusInternalServerError, "خطا در تغییر وضعیت: "+err.Error())
+		c.String(http.StatusInternalServerError, templates.T(c.Request.Context(), locale.ScheduleStatusFailed)+err.Error())
 		return
 	}
 	h.renderScheduleRow(c, id)
@@ -1125,7 +1065,7 @@ func (h *WebHandler) ScheduleContext(c *gin.Context) {
 	}
 	id := c.Param("id")
 	if err := h.schedulerMgr.UpdateContext(c.Request.Context(), id, "", scheduler.ContextMode(c.PostForm("context_mode"))); err != nil {
-		c.String(http.StatusBadRequest, templates.T(c.Request.Context(), "Could not save schedule context.", "زمینهٔ برنامه ذخیره نشد."))
+		c.String(http.StatusBadRequest, templates.T(c.Request.Context(), locale.WebCouldNotSaveScheduleContext))
 		return
 	}
 	h.renderScheduleRow(c, id)
@@ -1252,9 +1192,7 @@ func (h *WebHandler) BackupRestore(c *gin.Context) {
 		renderTempl(c, http.StatusBadRequest, templates.BackupPage(dbPath, nil, err.Error(), true))
 		return
 	}
-	msg := templates.T(c.Request.Context(),
-		"Restore queued for the next service restart. The current database will be backed up first.",
-		"بازگردانی برای راه‌اندازی مجدد سرویس ثبت شد. ابتدا از دیتابیس فعلی نسخهٔ پشتیبان گرفته می‌شود.")
+	msg := templates.T(c.Request.Context(), locale.WebRestoreQueuedForTheNextServiceRestartThe)
 	renderTempl(c, http.StatusOK, templates.BackupPage(dbPath, nil, msg, false))
 }
 
@@ -1343,20 +1281,20 @@ func (h *WebHandler) SettingsSave(c *gin.Context) {
 	if value, provided := c.GetPostForm("pinned_memory_chars"); provided {
 		limit, err := strconv.Atoi(strings.TrimSpace(value))
 		if err != nil || limit <= 0 {
-			c.String(http.StatusBadRequest, templates.T(c.Request.Context(), "Enter a positive character limit for pinned memory.", "برای سقف نویسه‌های حافظهٔ سنجاق‌شده عددی مثبت وارد کنید."))
+			c.String(http.StatusBadRequest, templates.T(c.Request.Context(), locale.WebEnterAPositiveCharacterLimitForPinnedMemory))
 			return
 		}
 		st.PinnedMemoryChars = limit
 	}
 
 	previousDefault := st.DefaultLanguage
-	st.DefaultLanguage = c.DefaultPostForm("default_language", previousDefault)
+	st.DefaultLanguage = locale.Normalize(c.DefaultPostForm("default_language", previousDefault))
 	oldURL := st.RouterBaseURL
 	st.RouterBaseURL = strings.TrimSpace(c.PostForm("router_base_url"))
 	if key := strings.TrimSpace(c.PostForm("router_api_key")); key != "" {
 		st.RouterAPIKey = key
 	} else if st.RouterBaseURL != oldURL {
-		c.String(http.StatusBadRequest, templates.T(c.Request.Context(), "Enter the key for the new router URL.", "کلید اتصال به روتر جدید را وارد کنید."))
+		c.String(http.StatusBadRequest, templates.T(c.Request.Context(), locale.WebEnterTheKeyForTheNewRouterUrl))
 		return
 	}
 
@@ -1382,9 +1320,9 @@ func (h *WebHandler) SettingsSave(c *gin.Context) {
 			st.STTAPIKey = key
 		}
 		if err := st.ValidateTranscription(); err != nil {
-			message := templates.T(c.Request.Context(), "Enter a valid speech-to-text API base URL.", "آدرس پایهٔ معتبر برای API تبدیل گفتار به متن وارد کنید.")
+			message := templates.T(c.Request.Context(), locale.WebEnterAValidSpeechToTextApiBase)
 			if errors.Is(err, settings.ErrTranscriptionModel) {
-				message = templates.T(c.Request.Context(), "Enter the speech-to-text model ID for this provider.", "شناسهٔ مدل تبدیل گفتار به متن این ارائه‌دهنده را وارد کنید.")
+				message = templates.T(c.Request.Context(), locale.WebEnterTheSpeechToTextModelIdFor)
 			}
 			c.String(http.StatusBadRequest, message)
 			return
@@ -1394,7 +1332,7 @@ func (h *WebHandler) SettingsSave(c *gin.Context) {
 	st.TelegramAllowedUsers = strings.TrimSpace(c.PostForm("telegram_allowed_users"))
 	if st.TelegramAllowedUsers != "" {
 		if _, err := settings.TelegramSenderIDs(strings.Split(st.TelegramAllowedUsers, ",")); err != nil {
-			c.String(http.StatusBadRequest, templates.T(c.Request.Context(), "Enter numeric Telegram user IDs separated by commas.", "شناسهٔ عددی حساب تلگرام را وارد کنید. چند شناسه را با کامای انگلیسی جدا کنید."))
+			c.String(http.StatusBadRequest, templates.T(c.Request.Context(), locale.WebEnterNumericTelegramUserIdsSeparatedByCommas))
 			return
 		}
 	}
@@ -1422,7 +1360,7 @@ func (h *WebHandler) SettingsSave(c *gin.Context) {
 	for _, key := range []string{"schedule_idle_seconds", "schedule_model_seconds", "schedule_script_seconds"} {
 		if value, provided := c.GetPostForm(key); provided {
 			if err := st.ScheduleTimeouts.Set(key, value); err != nil {
-				c.String(http.StatusBadRequest, templates.T(c.Request.Context(), "Invalid scheduled task timeout.", "مهلت اجرای کار زمان‌بندی‌شده نامعتبر است."))
+				c.String(http.StatusBadRequest, templates.T(c.Request.Context(), locale.WebInvalidScheduledTaskTimeout))
 				return
 			}
 		}
@@ -1430,7 +1368,7 @@ func (h *WebHandler) SettingsSave(c *gin.Context) {
 
 	if err := h.settingsStore.Update(c.Request.Context(), st); err != nil {
 		if errors.Is(err, settings.ErrPinnedMemoryInUse) {
-			c.String(http.StatusConflict, templates.T(c.Request.Context(), "The new limit is below your current pinned memory usage. Shorten or unpin facts first.", "سقف جدید از حجم فعلی حافظهٔ سنجاق‌شده کمتر است. ابتدا چند نکته را کوتاه کنید یا از سنجاق خارج کنید."))
+			c.String(http.StatusConflict, templates.T(c.Request.Context(), locale.WebTheNewLimitIsBelowYourCurrentPinned))
 			return
 		}
 
@@ -1452,7 +1390,7 @@ func (h *WebHandler) SettingsSave(c *gin.Context) {
 		h.safetyMgr.SetEnabled(st.SafetyGuardEnabled)
 	}
 
-	msg := templates.T(c.Request.Context(), "System settings saved and applied successfully!", "تنظیمات سیستم با موفقیت در دیتابیس ذخیره و بلافاصله اعمال شد!")
+	msg := templates.T(c.Request.Context(), locale.WebSystemSettingsSavedAndAppliedSuccessfully)
 	renderTempl(c, http.StatusOK, templates.SettingsPage(st, msg))
 }
 
@@ -1486,9 +1424,7 @@ func (h *WebHandler) WebAuthMiddleware() gin.HandlerFunc {
 		// An expired login must not look like a successful credential change.
 		middleware.ClearTokenCookies(c)
 		if path == "/settings/account" && c.Request.Method == http.MethodPost {
-			h.renderLogin(c, http.StatusUnauthorized, templates.T(c.Request.Context(),
-				"Your sign-in is no longer valid. Your changes were not saved. Sign in and try again.",
-				"نشست ورود معتبر نیست و تغییرات ذخیره نشد. دوباره وارد شوید و مشخصات حساب را تغییر دهید."), "")
+			h.renderLogin(c, http.StatusUnauthorized, templates.T(c.Request.Context(), locale.WebYourSignInIsNoLongerValidYour), "")
 			c.Abort()
 			return
 		}
@@ -1557,7 +1493,7 @@ func (h *WebHandler) renderLogin(c *gin.Context, status int, message, username s
 		challenge, apiErr = h.captcha.New(c.Request.Context())
 		if apiErr != nil {
 			status = http.StatusServiceUnavailable
-			message = templates.T(c.Request.Context(), "Verification is temporarily unavailable. Reload to try again.", "کد امنیتی موقتاً در دسترس نیست. صفحه را دوباره بارگذاری کنید.")
+			message = templates.T(c.Request.Context(), locale.WebVerificationIsTemporarilyUnavailableReloadToTryAgain)
 		}
 	}
 	renderTempl(c, status, templates.LoginPage(message, username, challenge, status == http.StatusServiceUnavailable))
@@ -1568,7 +1504,7 @@ func (h *WebHandler) LoginPost(c *gin.Context) {
 	password := c.PostForm("password")
 
 	if username == "" || password == "" {
-		h.renderLogin(c, http.StatusBadRequest, templates.T(c.Request.Context(), "Please provide both username and password.", "لطفاً نام کاربری و رمز عبور را وارد کنید."), username)
+		h.renderLogin(c, http.StatusBadRequest, templates.T(c.Request.Context(), locale.WebPleaseProvideBothUsernameAndPassword), username)
 		return
 	}
 
@@ -1586,12 +1522,12 @@ func (h *WebHandler) LoginPost(c *gin.Context) {
 
 	user, session, apiErr := h.authService.Login(c.Request.Context(), req)
 	if apiErr != nil {
-		msg := templates.T(c.Request.Context(), "Invalid credentials. Please try again.", "نام کاربری یا رمز عبور اشتباه است.")
+		msg := templates.T(c.Request.Context(), locale.WebInvalidCredentialsPleaseTryAgain)
 		switch apiErr.Code {
 		case types.CodeInvalidCaptcha:
-			msg = templates.T(c.Request.Context(), "The verification code is incorrect or expired. Try the new code.", "کد امنیتی نادرست یا منقضی شده است. کد جدید را وارد کنید.")
+			msg = templates.T(c.Request.Context(), locale.WebTheVerificationCodeIsIncorrectOrExpiredTry)
 		case types.CodeTooManyRequests:
-			msg = templates.T(c.Request.Context(), "Too many sign-in attempts. Try again later.", "تعداد تلاش‌های ورود زیاد است. کمی بعد دوباره تلاش کنید.")
+			msg = templates.T(c.Request.Context(), locale.WebTooManySignInAttemptsTryAgainLater)
 		}
 		h.renderLogin(c, apiErr.HTTPStatus, msg, username)
 		return

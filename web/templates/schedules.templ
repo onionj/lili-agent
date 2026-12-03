@@ -1,5 +1,7 @@
 package templates
 
+import "github.com/onionj/lili-agent/internal/locale"
+
 import (
 	"fmt"
 	"net/url"
@@ -8,16 +10,16 @@ import (
 )
 
 templ SchedulesPage(jobs []scheduler.Job) {
-	@Layout(T(ctx, "Schedules & Automation", "زمان‌بندی"), "schedules") {
+	@Layout(T(ctx, locale.SchedulesSchedulesAutomation), "schedules") {
 		<div class="schedules-content">
 			<button type="button" class="btn btn-secondary schedule-refresh" hx-get="/schedules" hx-target="#schedule-list" hx-swap="outerHTML" hx-disabled-elt="this">
 				@Icon("refresh", "svg-icon-sm")
-				<span>{ T(ctx, "Refresh", "به‌روزرسانی") }</span>
+				<span>{ T(ctx, locale.SchedulesRefresh) }</span>
 			</button>
 			<details class="schedule-create" open?={ len(jobs) == 0 }>
 				<summary class="btn btn-primary">
 					@Icon("plus", "svg-icon-sm")
-					<span>{ T(ctx, "New schedule", "برنامهٔ جدید") }</span>
+					<span>{ T(ctx, locale.SchedulesNewSchedule) }</span>
 				</summary>
 				<form
 					class="schedule-form"
@@ -28,36 +30,36 @@ templ SchedulesPage(jobs []scheduler.Job) {
 					hx-on::after-request="const error = this.querySelector('[role=alert]'); error.hidden = event.detail.successful; error.textContent = event.detail.successful ? '' : event.detail.xhr.responseText; if (event.detail.successful) { this.elements.task_prompt.value = ''; this.closest('details').open = false; this.closest('details').querySelector('summary').focus(); }"
 				>
 					<div class="form-group schedule-form-prompt">
-						<label class="form-label" for="task-prompt">{ T(ctx, "Instruction or reminder", "دستور یا متن یادآوری") }</label>
+						<label class="form-label" for="task-prompt">{ T(ctx, locale.SchedulesInstructionOrReminder) }</label>
 						<textarea id="task-prompt" name="task_prompt" class="form-textarea" dir="auto" rows="3" required></textarea>
 					</div>
 					<div class="form-group">
-						<label class="form-label" for="sched-type">{ T(ctx, "Type", "نوع") }</label>
+						<label class="form-label" for="sched-type">{ T(ctx, locale.SchedulesType) }</label>
 						<select name="type" class="form-input" id="sched-type" onchange="document.getElementById('cron-field').hidden = this.value !== 'cron'; document.getElementById('time-field').hidden = this.value !== 'reminder'; document.getElementById('context-field').hidden = this.value !== 'cron'; document.getElementById('schedule-run-at').required = this.value === 'reminder'">
-							<option value="cron">{ T(ctx, "Recurring task", "تسک تکرارشونده") }</option>
-							<option value="reminder">{ T(ctx, "One-time reminder", "یادآوری یک‌باره") }</option>
+							<option value="cron">{ T(ctx, locale.SchedulesRecurringTask) }</option>
+							<option value="reminder">{ T(ctx, locale.SchedulesOneTimeReminder) }</option>
 						</select>
 					</div>
 					<div class="form-group" id="cron-field">
-						<label class="form-label" for="schedule-cron">{ T(ctx, "Cron expression", "عبارت Cron") }</label>
+						<label class="form-label" for="schedule-cron">{ T(ctx, locale.SchedulesCronExpression) }</label>
 						<input id="schedule-cron" type="text" name="cron_expr" class="form-input" dir="ltr" value="*/30 * * * *"/>
 					</div>
 					<div class="form-group" id="time-field" hidden>
-						<label class="form-label" for="schedule-run-at">{ T(ctx, "Run at", "زمان اجرا") }</label>
+						<label class="form-label" for="schedule-run-at">{ T(ctx, locale.SchedulesRunAt) }</label>
 						<input id="schedule-run-at" type="datetime-local" name="run_at" class="form-input" dir="ltr"/>
 					</div>
 					<div class="form-group" id="context-field">
 						<label class="form-label">
-							<span>{ T(ctx, "Run context", "زمینهٔ اجرا") }</span>
+							<span>{ T(ctx, locale.SchedulesRunContext) }</span>
 							@ScheduleContextOptions(scheduler.ContextIsolated)
 						</label>
 					</div>
 					<div class="form-group">
-						<label class="form-label" for="schedule-session">{ T(ctx, "Session ID", "شناسهٔ گفتگو") }</label>
+						<label class="form-label" for="schedule-session">{ T(ctx, locale.SchedulesSessionId) }</label>
 						<input id="schedule-session" type="text" name="session_id" class="form-input" dir="ltr" value="web-default"/>
 					</div>
 					<div class="schedule-submit">
-						<button type="submit" class="btn btn-primary">{ T(ctx, "Save schedule", "ذخیرهٔ برنامه") }</button>
+						<button type="submit" class="btn btn-primary">{ T(ctx, locale.SchedulesSaveSchedule) }</button>
 						<p class="schedule-error" role="alert" hidden></p>
 					</div>
 				</form>
@@ -69,16 +71,16 @@ templ SchedulesPage(jobs []scheduler.Job) {
 }
 
 templ ScheduleList(jobs []scheduler.Job) {
-	<section id="schedule-list" class="schedule-list" aria-label={ T(ctx, "Scheduled tasks", "برنامه‌های زمان‌بندی‌شده") }>
+	<section id="schedule-list" class="schedule-list" aria-label={ T(ctx, locale.SchedulesScheduledTasks) }>
 		<div class="table-container schedule-table-container">
-			<table class="data-table schedule-table" role="table" aria-label={ T(ctx, "Scheduled tasks", "برنامه‌های زمان‌بندی‌شده") }>
+			<table class="data-table schedule-table" role="table" aria-label={ T(ctx, locale.SchedulesScheduledTasks) }>
 				<thead role="rowgroup">
 					<tr role="row">
-						<th scope="col" role="columnheader">{ T(ctx, "Task", "برنامه") }</th>
-						<th scope="col" role="columnheader">{ T(ctx, "Schedule", "زمان‌بندی") }</th>
-						<th scope="col" role="columnheader">{ T(ctx, "Status", "وضعیت") }</th>
-						<th scope="col" role="columnheader">{ T(ctx, "Last result", "آخرین نتیجه") }</th>
-						<th scope="col" role="columnheader">{ T(ctx, "Actions", "عملیات") }</th>
+						<th scope="col" role="columnheader">{ T(ctx, locale.SchedulesTask) }</th>
+						<th scope="col" role="columnheader">{ T(ctx, locale.SchedulesSchedule) }</th>
+						<th scope="col" role="columnheader">{ T(ctx, locale.SchedulesStatus) }</th>
+						<th scope="col" role="columnheader">{ T(ctx, locale.SchedulesLastResult) }</th>
+						<th scope="col" role="columnheader">{ T(ctx, locale.SchedulesActions) }</th>
 					</tr>
 				</thead>
 				<tbody id="schedules-table-body" role="rowgroup">
@@ -88,16 +90,16 @@ templ ScheduleList(jobs []scheduler.Job) {
 				</tbody>
 			</table>
 		</div>
-		<p class="schedule-empty">{ T(ctx, "No scheduled tasks yet.", "هنوز برنامه‌ای ثبت نشده است.") }</p>
+		<p class="schedule-empty">{ T(ctx, locale.SchedulesNoScheduledTasksYet) }</p>
 	</section>
 }
 
 templ ScheduleContextOptions(mode scheduler.ContextMode) {
 	<select name="context_mode" class="form-input">
-		<option value={ string(scheduler.ContextIsolated) } selected?={ mode == scheduler.ContextIsolated }>{ T(ctx, "Task instructions only", "فقط دستور تسک") }</option>
-		<option value={ string(scheduler.ContextConversation) } selected?={ mode == scheduler.ContextConversation }>{ T(ctx, "Recent conversation", "پیام‌های اخیر گفتگو") }</option>
-		<option value={ string(scheduler.ContextPreviousRun) } selected?={ mode == scheduler.ContextPreviousRun }>{ T(ctx, "Previous run", "نتیجهٔ اجرای قبلی") }</option>
-		<option value={ string(scheduler.ContextBoth) } selected?={ mode == scheduler.ContextBoth }>{ T(ctx, "Conversation and previous run", "گفتگو و اجرای قبلی") }</option>
+		<option value={ string(scheduler.ContextIsolated) } selected?={ mode == scheduler.ContextIsolated }>{ T(ctx, locale.SchedulesTaskInstructionsOnly) }</option>
+		<option value={ string(scheduler.ContextConversation) } selected?={ mode == scheduler.ContextConversation }>{ T(ctx, locale.SchedulesRecentConversation) }</option>
+		<option value={ string(scheduler.ContextPreviousRun) } selected?={ mode == scheduler.ContextPreviousRun }>{ T(ctx, locale.SchedulesPreviousRun) }</option>
+		<option value={ string(scheduler.ContextBoth) } selected?={ mode == scheduler.ContextBoth }>{ T(ctx, locale.SchedulesConversationAndPreviousRun) }</option>
 	</select>
 }
 
@@ -111,46 +113,46 @@ templ ScheduleRow(job scheduler.Job) {
 			if job.IsRecurring {
 				<code dir="ltr" class="schedule-cron">{ job.CronExpr }</code>
 			} else if job.Mode == scheduler.ModeReminder {
-				<span>{ T(ctx, "Reminder", "یادآوری") }</span>
+				<span>{ T(ctx, locale.SchedulesReminder) }</span>
 			} else {
-				<span>{ T(ctx, "One-time task", "تسک یک‌باره") }</span>
+				<span>{ T(ctx, locale.SchedulesOneTimeTask) }</span>
 			}
 			if job.Status == "active" && job.NextRunAt != nil {
 				@LocalTime(*job.NextRunAt, "schedule-meta schedule-time", false)
 			}
 			if job.SupportsContext() && job.Status != "completed" {
 				<details class="schedule-context">
-					<summary>{ T(ctx, "Run context", "زمینهٔ اجرا") }</summary>
+					<summary>{ T(ctx, locale.SchedulesRunContext) }</summary>
 					<form hx-post={ fmt.Sprintf("/schedules/%s/context", job.ID) } hx-target="closest tr" hx-swap="outerHTML">
 						<label>
-							<span class="schedule-meta">{ T(ctx, "Include in each run", "دادهٔ هر اجرا") }</span>
+							<span class="schedule-meta">{ T(ctx, locale.SchedulesIncludeInEachRun) }</span>
 							@ScheduleContextOptions(job.ContextMode)
 						</label>
-						<button type="submit" class="btn btn-secondary">{ T(ctx, "Save", "ذخیره") }</button>
+						<button type="submit" class="btn btn-secondary">{ T(ctx, locale.SchedulesSave) }</button>
 					</form>
 				</details>
 			}
 		</td>
 		<td role="cell">
 			if job.Status == "active" {
-				<span class="tag tag-success">{ T(ctx, "Active", "فعال") }</span>
+				<span class="tag tag-success">{ T(ctx, locale.SchedulesActive) }</span>
 			} else if job.Status == "paused" {
-				<span class="tag tag-warning">{ T(ctx, "Paused", "متوقف") }</span>
+				<span class="tag tag-warning">{ T(ctx, locale.SchedulesPaused) }</span>
 			} else {
-				<span class="tag">{ T(ctx, "Completed", "تکمیل‌شده") }</span>
+				<span class="tag">{ T(ctx, locale.SchedulesCompleted) }</span>
 			}
 		</td>
 		<td class="schedule-result" role="cell">
 			if job.LastResult != "" {
 				<details>
-					<summary>{ T(ctx, "View result", "مشاهدهٔ نتیجه") }</summary>
+					<summary>{ T(ctx, locale.SchedulesViewResult) }</summary>
 					<p dir="auto">{ job.LastResult }</p>
 				</details>
 				if job.LastRunAt != nil {
 					@LocalTime(*job.LastRunAt, "schedule-meta schedule-time", false)
 				}
 			} else {
-				<span class="schedule-no-result">{ T(ctx, "No result yet", "هنوز نتیجه‌ای ندارد") }</span>
+				<span class="schedule-no-result">{ T(ctx, locale.SchedulesNoResultYet) }</span>
 			}
 		</td>
 		<td class="schedule-actions" role="cell">
@@ -162,11 +164,11 @@ templ ScheduleRow(job scheduler.Job) {
 					hx-target="closest tr"
 					hx-swap="outerHTML"
 					if job.Status == "active" {
-						aria-label={ T(ctx, "Pause schedule", "توقف برنامه") }
-						title={ T(ctx, "Pause schedule", "توقف برنامه") }
+						aria-label={ T(ctx, locale.SchedulesPauseSchedule) }
+						title={ T(ctx, locale.SchedulesPauseSchedule) }
 					} else {
-						aria-label={ T(ctx, "Resume schedule", "ادامهٔ برنامه") }
-						title={ T(ctx, "Resume schedule", "ادامهٔ برنامه") }
+						aria-label={ T(ctx, locale.SchedulesResumeSchedule) }
+						title={ T(ctx, locale.SchedulesResumeSchedule) }
 					}
 				>
 					if job.Status == "active" {
@@ -182,9 +184,9 @@ templ ScheduleRow(job scheduler.Job) {
 				hx-delete={ fmt.Sprintf("/schedules/%s", job.ID) }
 				hx-target="closest tr"
 				hx-swap="outerHTML"
-				hx-confirm={ T(ctx, "Delete this schedule?", "این برنامه حذف شود؟") }
-				title={ T(ctx, "Delete schedule", "حذف برنامه") }
-				aria-label={ T(ctx, "Delete schedule", "حذف برنامه") }
+				hx-confirm={ T(ctx, locale.SchedulesDeleteThisSchedule) }
+				title={ T(ctx, locale.SchedulesDeleteSchedule) }
+				aria-label={ T(ctx, locale.SchedulesDeleteSchedule) }
 			>
 				@Icon("trash", "svg-icon-sm")
 			</button>

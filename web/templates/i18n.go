@@ -1,8 +1,9 @@
 package templates
 
+import "github.com/onionj/lili-agent/internal/locale"
+
 import (
 	"context"
-	"strings"
 )
 
 type ctxKey string
@@ -15,27 +16,20 @@ func GetLang(ctx context.Context) string {
 		return "en"
 	}
 	if v, ok := ctx.Value(LangKey).(string); ok && v != "" {
-		return strings.ToLower(v)
+		return locale.Normalize(v)
 	}
 	if v, ok := ctx.Value("lang").(string); ok && v != "" {
-		return strings.ToLower(v)
+		return locale.Normalize(v)
 	}
 	return "en"
 }
 
 // IsRTL returns true if the active language is Persian or Arabic
 func IsRTL(ctx context.Context) bool {
-	l := GetLang(ctx)
-	return l == "fa" || l == "ar"
+	return locale.Direction(GetLang(ctx)) == "rtl"
 }
 
-// T returns English or Persian text based on the active language
-func T(ctx context.Context, en, fa string) string {
-	if IsRTL(ctx) {
-		return fa
-	}
-	return en
-}
+func T(ctx context.Context, m *locale.Message) string { return locale.Text(GetLang(ctx), m) }
 
 // Dir returns "rtl" or "ltr"
 func Dir(ctx context.Context) string {

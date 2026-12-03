@@ -17,7 +17,7 @@ Use Go 1.26+ and the `templ` version listed in `README.md`. For a fresh checkout
 
 ## Coding conventions
 
-Format Go files with `gofmt`, which uses tabs for indentation. Edit `.templ` sources and run `make templates` to regenerate their `_templ.go` counterparts. Use `T(ctx, en, fa)` for panel labels. Keep code, JSON, and tool details left-to-right in both languages.
+Format Go files with `gofmt`, which uses tabs for indentation. Edit `.templ` sources and run `make templates` to regenerate their `_templ.go` counterparts. Keep user-visible messages in `internal/locale/`. Use `T(ctx, locale.Key)` in templates and `locale.Text(language, locale.Key)` in adapters. Add each language’s translations in its own Go file and register its code, name, and direction in the shared catalog. Keep code, JSON, and tool details left-to-right in both languages.
 
 Keep web turn execution independent of the HTTP request context so reloading a tab preserves ongoing work. Call the model directly for internal summaries and titles to keep helper prompts out of visible chat history.
 
@@ -26,3 +26,5 @@ Keep web turn execution independent of the HTTP request context so reloading a t
 Place Go tests alongside their packages in `*_test.go` files using `TestBehaviorName` functions. Use Go’s `testing` package and existing Testify assertions. Put cross-package scenarios in `test/integration/`. For installer changes, also run `go test -count=1 ./test/installer`.
 
 Use a short, descriptive commit subject such as `Restore tool progress after chat refresh`. In pull requests, describe the user-visible behavior, list verification commands, link relevant issues, and include screenshots for visual changes.
+
+Real-model evaluations are excluded from normal Go tests. To run one explicitly with synthetic inputs and the configured router, use `LILI_TEST_LIVE_ROUTER=1 go test -tags=liveeval -count=1 ./internal/agent -run '^TestLiveReviewRecognizesMilestone$'`. These evaluations can incur provider charges.

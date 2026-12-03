@@ -1,5 +1,7 @@
 package handlers
 
+import "github.com/onionj/lili-agent/internal/locale"
+
 import (
 	"net/http"
 	"slices"
@@ -40,7 +42,7 @@ func (h *WebHandler) webSafetyRequests(c *gin.Context, sessionID string) []*safe
 func (h *WebHandler) ChatSafetyDecision(c *gin.Context) {
 	ctx := c.Request.Context()
 	if !webSafetyAdmin(c) || safetyDecisionOrigin.Check(c.Request) != nil {
-		c.String(http.StatusForbidden, templates.T(ctx, "This action requires the chat administrator.", "این عملیات به دسترسی مدیر چت نیاز دارد."))
+		c.String(http.StatusForbidden, templates.T(ctx, locale.ChatSafetyThisActionRequiresTheChatAdministrator))
 		return
 	}
 	if h.safetyMgr == nil {
@@ -50,10 +52,10 @@ func (h *WebHandler) ChatSafetyDecision(c *gin.Context) {
 
 	sessionID, id, decision := c.PostForm("session_id"), c.PostForm("request_id"), c.PostForm("decision")
 	if sessionID == "" || id == "" || (decision != "approve" && decision != "reject") {
-		c.String(http.StatusBadRequest, templates.T(ctx, "Invalid Safety decision.", "تصمیم Safety نامعتبر است."))
+		c.String(http.StatusBadRequest, templates.T(ctx, locale.ChatSafetyInvalidSafetyDecision))
 		return
 	}
-	unavailable := templates.T(ctx, "This request has expired or is no longer pending.", "مهلت درخواست گذشته است یا قبلاً تعیین تکلیف شده است.")
+	unavailable := templates.T(ctx, locale.ChatSafetyThisRequestHasExpiredOrIsNoLonger)
 	_, err := h.safetyMgr.DecideWeb(id, sessionID, decision == "approve")
 	if err != nil {
 		c.String(http.StatusConflict, unavailable)

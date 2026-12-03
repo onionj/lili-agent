@@ -23,7 +23,7 @@ func TestInitialMigration(t *testing.T) {
 	env := &envs.Env{}
 	applied, err := manager.RunMigrations(ctx, env)
 	require.NoError(t, err)
-	require.Equal(t, []string{"001", "002", "003", "004", "005", "006", "007"}, applied)
+	require.Equal(t, []string{"001", "002", "003", "004", "005", "006", "007", "008"}, applied)
 
 	admin, err := db.Roles.GetByName(ctx, "admin")
 	require.NoError(t, err)
@@ -39,12 +39,15 @@ func TestInitialMigration(t *testing.T) {
 	_, err = db.SQL.ExecContext(ctx, `INSERT INTO agent_chat_messages(id,session_id,role,content,created_at,files,prefix) VALUES('m','s','user','text',CURRENT_TIMESTAMP,'[{"name":"attachment"}]','timestamp')`)
 	require.NoError(t, err)
 	// The migration manager records the version after the schema transaction commits.
-	_, err = db.SQL.ExecContext(ctx, "DELETE FROM schema_migrations WHERE version='007'")
+	_, err = db.SQL.ExecContext(ctx, "DELETE FROM schema_migrations WHERE version IN ('007','008')")
 	require.NoError(t, err)
 	applied, err = manager.RunMigrations(ctx, env)
 	require.NoError(t, err)
-	require.Equal(t, []string{"007"}, applied)
+	require.Equal(t, []string{"007", "008"}, applied)
 	rolledBack, err := manager.Rollback(ctx, env)
+	require.NoError(t, err)
+	require.Equal(t, "008", rolledBack)
+	rolledBack, err = manager.Rollback(ctx, env)
 	require.NoError(t, err)
 	require.Equal(t, "007", rolledBack)
 	var prefix, files string
@@ -58,6 +61,9 @@ func TestInitialMigration(t *testing.T) {
 	require.Equal(t, `[{"name":"attachment"}]`, files)
 	_, err = manager.Rollback(ctx, env)
 	require.NoError(t, err)
+	rolledBack, err = manager.Rollback(ctx, env)
+	require.NoError(t, err)
+	require.Equal(t, "007", rolledBack)
 	rolledBack, err = manager.Rollback(ctx, env)
 	require.NoError(t, err)
 	require.Equal(t, "006", rolledBack)
@@ -91,5 +97,5 @@ func TestInitialMigration(t *testing.T) {
 
 	applied, err = manager.RunMigrations(ctx, env)
 	require.NoError(t, err)
-	require.Equal(t, []string{"001", "002", "003", "004", "005", "006", "007"}, applied)
+	require.Equal(t, []string{"001", "002", "003", "004", "005", "006", "007", "008"}, applied)
 }

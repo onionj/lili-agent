@@ -1,8 +1,11 @@
 package templates
 
 import (
+	"context"
 	"fmt"
+	"github.com/onionj/lili-agent/internal/locale"
 	"html"
+	"io"
 	"regexp"
 	"strings"
 
@@ -20,6 +23,11 @@ var (
 
 // RenderMarkdown parses Markdown text into sanitized, safe HTML without risk of XSS
 func RenderMarkdown(raw string) templ.Component {
+	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
+		return renderMarkdown(raw, T(ctx, locale.SVGSourceLabel)).Render(ctx, w)
+	})
+}
+func renderMarkdown(raw, svgLabel string) templ.Component {
 	if strings.TrimSpace(raw) == "" {
 		return templ.Raw("")
 	}
@@ -51,7 +59,7 @@ func RenderMarkdown(raw string) templ.Component {
 	})
 
 	escaped = reRawSVGTag.ReplaceAllStringFunc(escaped, func(m string) string {
-		return storeBlock(fmt.Sprintf(`<details class="svg-raw-collapse" style="margin: 0.5rem 0; border: 1px dashed var(--border); border-radius: 6px; padding: 0.4rem 0.75rem; background: var(--bg-tertiary);"><summary style="cursor: pointer; font-size: 0.8rem; font-weight: 600; color: var(--primary);">🎨 مشاهده کد خام وکتور SVG</summary><pre dir="ltr" style="text-align: left; max-height: 180px; overflow-y: auto; font-size: 0.72rem; margin-top: 0.4rem; background: var(--bg-secondary); padding: 0.4rem; border-radius: 4px;"><code>%s</code></pre></details>`, m))
+		return storeBlock(fmt.Sprintf(`<details class="svg-raw-collapse" style="margin: 0.5rem 0; border: 1px dashed var(--border); border-radius: 6px; padding: 0.4rem 0.75rem; background: var(--bg-tertiary);"><summary style="cursor: pointer; font-size: 0.8rem; font-weight: 600; color: var(--primary);">%s</summary><pre dir="ltr" style="text-align: left; max-height: 180px; overflow-y: auto; font-size: 0.72rem; margin-top: 0.4rem; background: var(--bg-secondary); padding: 0.4rem; border-radius: 4px;"><code>%s</code></pre></details>`, html.EscapeString(svgLabel), m))
 	})
 
 	// Line-by-line processing for headers, lists, and quotes

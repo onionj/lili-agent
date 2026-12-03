@@ -82,7 +82,10 @@ func (t *ScheduleTool) Execute(ctx context.Context, rawArgs json.RawMessage) (an
 	}
 
 	action := strings.ToLower(args.Action)
-	sessionID, chatID, threadID := scheduler.DestinationFromContext(ctx)
+	sessionID := scheduler.SessionFromContext(ctx)
+	if sessionID == "" {
+		sessionID = scheduler.DefaultSessionID
+	}
 	args.TaskPrompt = strings.TrimSpace(args.TaskPrompt)
 	args.CronExpression = strings.TrimSpace(args.CronExpression)
 
@@ -100,7 +103,7 @@ func (t *ScheduleTool) Execute(ctx context.Context, rawArgs json.RawMessage) (an
 			mode = scheduler.ModeTask
 		}
 		job, err := t.manager.Create(ctx, scheduler.Job{
-			SessionID: sessionID, ChatID: chatID, ThreadID: threadID,
+			SessionID:  sessionID,
 			TaskPrompt: args.TaskPrompt, Mode: mode, ContextMode: args.ContextMode, RunAt: &runAt,
 		})
 		if err != nil {
@@ -118,7 +121,7 @@ func (t *ScheduleTool) Execute(ctx context.Context, rawArgs json.RawMessage) (an
 			mode = scheduler.ModeTask
 		}
 		job, err := t.manager.Create(ctx, scheduler.Job{
-			SessionID: sessionID, ChatID: chatID, ThreadID: threadID,
+			SessionID:  sessionID,
 			TaskPrompt: args.TaskPrompt, Mode: mode, ContextMode: args.ContextMode, CronExpr: args.CronExpression,
 		})
 		if err != nil {

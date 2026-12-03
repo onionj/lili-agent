@@ -34,14 +34,21 @@ func TestRunnerDeliversReminderToOriginWithoutRunningTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	manager := NewManager(db)
-	_, err = manager.CreateReminder(ctx, "agent-scheduled", 0, 0, "Call Mina", runAt)
+	_, err = manager.CreateReminder(ctx, "agent-scheduled", "Call Mina", runAt)
 	require.NoError(t, err)
-	if _, err := manager.CreateReminder(ctx, "tg:-100123456:topic:42", -100123456, 42, "python: pick up the Python book", runAt); err != nil {
+	if _, err := manager.CreateReminder(WithDestination(ctx, Destination{"telegram", "-100123456", "42"}), "tg:-100123456:topic:42", "python: pick up the Python book", runAt); err != nil {
 		t.Fatal(err)
 	}
 
-	var chatID int64
-	var threadID int
+	// IDs are opaque to the scheduler; other adapters can use nonnumeric threads.
+	newChannel := Destination{Channel: "example", Chat: "team/general", Topic: "planning"}
+	_, err = manager.CreateReminder(WithDestination(ctx, newChannel), "example-session", "Review plan", runAt)
+	require.NoError(t, err)
+	_, err = manager.CreateReminder(ctx, "chat-web", "Read notes", runAt)
+	require.NoError(t, err)
+	notifications := 0
+	var chatID string
+	var threadID string
 	var notification string
 	runner := NewRunner(manager, logger.NewDefault(),
 		func(context.Context, string, string) (string, error) {
@@ -52,10 +59,16 @@ func TestRunnerDeliversReminderToOriginWithoutRunningTask(t *testing.T) {
 			_, err := tx.ExecContext(ctx, "INSERT INTO deliveries VALUES (?, ?)", sessionID, message)
 			return err
 		},
-		func(chat int64, thread int, message string) error {
-			chatID, threadID, notification = chat, thread, message
+		Routes{"example": func(_ context.Context, d Destination, message string) error {
+			require.Equal(t, newChannel, d)
+			require.Equal(t, "⏰ Review plan", message)
+			notifications++
 			return nil
-		},
+		}, "telegram": func(_ context.Context, d Destination, message string) error {
+			notifications++
+			chatID, threadID, notification = d.Chat, d.Topic, message
+			return nil
+		}},
 	)
 	runner.SetCodeRunner(func(context.Context, string, string) (string, error) {
 		t.Fatal("plain reminder text executed as code")
@@ -64,7 +77,9 @@ func TestRunnerDeliversReminderToOriginWithoutRunningTask(t *testing.T) {
 	runner.checkDueJobs(ctx)
 	runner.checkDueJobs(ctx)
 
+	require.Equal(t, 2, notifications)
 	want := map[string]string{
+		"example-session": "⏰ Review plan", "chat-web": "⏰ Read notes",
 		"tg:-100123456:topic:42": "⏰ python: pick up the Python book",
 		"web-default":            "⏰ Call Mina",
 	}
@@ -89,8 +104,8 @@ func TestRunnerDeliversReminderToOriginWithoutRunningTask(t *testing.T) {
 	if len(want) != 0 {
 		t.Fatalf("missing deliveries: %v", want)
 	}
-	if chatID != -100123456 || threadID != 42 || notification != "⏰ python: pick up the Python book" {
-		t.Fatalf("wrong Telegram notification: %d %d %q", chatID, threadID, notification)
+	if chatID != "-100123456" || threadID != "42" || notification != "⏰ python: pick up the Python book" {
+		t.Fatalf("wrong Telegram notification: %s %s %q", chatID, threadID, notification)
 	}
 }
 
@@ -104,7 +119,7 @@ func TestRecurringFailureIncludesPauseInstructionsInDelivery(t *testing.T) {
 	}
 	manager := NewManager(db)
 	job, err := manager.Create(ctx, Job{
-		SessionID: "tg:42", ChatID: 42, Mode: ModeTask, ContextMode: ContextBoth,
+		SessionID: "tg:42", Destination: Destination{"telegram", "42", ""}, Mode: ModeTask, ContextMode: ContextBoth,
 		TaskPrompt: "Check the forecast", CronExpr: "*/5 * * * *",
 	})
 	require.NoError(t, err)
@@ -123,10 +138,10 @@ func TestRecurringFailureIncludesPauseInstructionsInDelivery(t *testing.T) {
 			history = message
 			return nil
 		},
-		func(_ int64, _ int, message string) error {
+		Routes{"telegram": func(_ context.Context, _ Destination, message string) error {
 			telegram = message
 			return nil
-		},
+		}},
 	)
 	runner.runJob(ctx, *job)
 	require.Contains(t, history, "Partial output")

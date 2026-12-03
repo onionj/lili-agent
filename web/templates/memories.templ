@@ -1,24 +1,26 @@
 package templates
 
+import "github.com/onionj/lili-agent/internal/locale"
+
 import (
 	"fmt"
 
 	"github.com/onionj/lili-agent/internal/tools"
-	"github.com/onionj/lili-agent/pkg/jalali"
+
 )
 
 templ MemoriesPage(items []tools.MemoryItem, pinnedMemoryChars int) {
-	@Layout(T(ctx, "Memory Store & Self-Learning", "مدیریت حافظه پایدار و یادگیری ایجنت"), "memories") {
+	@Layout(T(ctx, locale.MemoriesMemoryStoreSelfLearning), "memories") {
 		<!-- Top Controls & Search Bar -->
 		<div style="background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.85rem 1.25rem; margin-bottom: 1.5rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem;">
 			<div style="display: flex; align-items: center; gap: 0.75rem;">
 				<span style="font-size: 1.3rem;">🧠</span>
 				<div>
-					<strong style="font-size: 0.95rem; display: block; color: var(--text-primary);">{ T(ctx, "Agent Memory & Knowledge Store", "مدیریت داده‌های یادگرفته‌شده (Agent Memory & Knowledge)") }</strong>
+					<strong style="font-size: 0.95rem; display: block; color: var(--text-primary);">{ T(ctx, locale.MemoriesAgentMemoryKnowledgeStore) }</strong>
 					<span style="font-size: 0.8rem; color: var(--text-muted);">
-						{ T(ctx, "Each chat picks up changes to pins when you return after a break. To refresh a chat now, use", "هر گفتگو پس از مدتی بی‌فعالیتی، هنگام بازگشت شما تغییرات را دریافت می‌کند. برای به‌روزرسانی فوری در همان گفتگو بنویسید") }
+						{ T(ctx, locale.MemoriesEachChatPicksUpChangesToPinsWhen) }
 						<code dir="ltr">/refresh_memory</code>.
-						{ T(ctx, fmt.Sprintf("Total limit is %d characters.", pinnedMemoryChars), "سقف مجموع " + jalali.ToPersianDigits(fmt.Sprint(pinnedMemoryChars)) + " نویسه است.") }
+						{ fmt.Sprintf(T(ctx, locale.MemoryCharacterLimit),reviewNumber(ctx,pinnedMemoryChars)) }
 					</span>
 				</div>
 			</div>
@@ -28,8 +30,8 @@ templ MemoriesPage(items []tools.MemoryItem, pinnedMemoryChars int) {
 					id="memory-search"
 					class="form-input"
 					style="padding: 0.45rem 0.85rem; font-size: 0.85rem;"
-					placeholder={ T(ctx, "Search memories...", "جستجو در فکت‌ها...") }
-					name="q" hx-get="/memories" hx-trigger="input changed delay:250ms" hx-sync="this:replace" hx-select="#memory-results" hx-target="#memory-results" hx-swap="outerHTML"
+					placeholder={ T(ctx, locale.MemoriesSearchMemories) }
+					name="q" hx-get="/memories" hx-trigger="input changed delay:250ms, memoriesChanged from:body" hx-sync="this:replace" hx-select="#memory-results" hx-target="#memory-results" hx-swap="outerHTML"
 				/>
 				if len(items) > 0 {
 					<button
@@ -38,9 +40,9 @@ templ MemoriesPage(items []tools.MemoryItem, pinnedMemoryChars int) {
 						style="font-size: 0.8rem; padding: 0.45rem 0.85rem;"
 						hx-delete="/memories/clear"
 						hx-target="body"
-						hx-confirm={ T(ctx, "Are you sure you want to permanently clear all memories?", "⚠️ آیا از پاکسازی تمام فکت‌های حافظه اطمینان کامل دارید؟") }
+						hx-confirm={ T(ctx, locale.MemoriesAreYouSureYouWantToPermanentlyClear) }
 					>
-						{ T(ctx, "Clear All Memories", "پاک‌سازی کل حافظه") }
+						{ T(ctx, locale.MemoriesClearAllMemories) }
 					</button>
 				}
 			</div>
@@ -52,24 +54,24 @@ templ MemoriesPage(items []tools.MemoryItem, pinnedMemoryChars int) {
 				<div class="card-header">
 					<h2 class="card-title" style="display: flex; align-items: center; gap: 0.4rem;">
 						@Icon("plus")
-						<span>{ T(ctx, "Add New Memory / Fact", "آموزش و ثبت فکت جدید") }</span>
+						<span>{ T(ctx, locale.MemoriesAddNewMemoryFact) }</span>
 					</h2>
 					<span class="tag tag-accent">SQLite Table: agent_memories</span>
 				</div>
-				<form hx-post="/memories/add" hx-target="#memory-list" hx-swap="afterbegin" hx-on::after-request="if(event.detail.successful) this.reset()" hx-on::response-error="LiliDialog.notice(event.detail.xhr.responseText)">
+				<form hx-post="/memories/add" hx-swap="none" hx-on::after-request="if(event.detail.successful) this.reset()" hx-on::response-error="LiliDialog.notice(event.detail.xhr.responseText)">
 					<div class="form-group">
-						<label class="form-label">{ T(ctx, "Fact or preference (up to 180 characters)", "نکته یا ترجیح (حداکثر ۱۸۰ نویسه)") }</label>
+						<label class="form-label">{ T(ctx, locale.MemoriesFactOrPreferenceUpTo180Characters) }</label>
 						<textarea
 							id="new-memory-input"
 							name="content"
 							class="form-textarea"
 							style="min-height: 120px;"
-							placeholder={ T(ctx, "Example: The user prefers concise code examples and tables instead of prose...", "مثال: ترجیح کاربر این است که گزارش‌ها در قالب فایل اکسل یا جداول مارک‌داون ارسال شوند...") }
+							placeholder={ T(ctx, locale.MemoriesExampleTheUserPrefersConciseCodeExamplesAnd) }
 							required
 						></textarea>
 					</div>
 					<button type="submit" class="btn btn-primary">
-						<span>{ T(ctx, "Save to Persistent Memory", "ثبت در حافظه دائمی") }</span>
+						<span>{ T(ctx, locale.MemoriesSaveToPersistentMemory) }</span>
 						<span>💾</span>
 					</button>
 				</form>
@@ -78,19 +80,15 @@ templ MemoriesPage(items []tools.MemoryItem, pinnedMemoryChars int) {
 			<!-- Memory Items List -->
 			<div class="card" id="memory-results">
 				<div class="card-header">
-					<h2 class="card-title">📋 { T(ctx, "Stored Agent Memories", "حافظه‌های ثبت‌شده در پایگاه داده") }</h2>
+					<h2 class="card-title">📋 { T(ctx, locale.MemoriesStoredAgentMemories) }</h2>
 					<span id="memory-count-badge" style="font-size: 0.8rem; color: var(--text-muted);">
-						if IsRTL(ctx) {
-							{ fmt.Sprintf("در حال نمایش %d نکته", len(items)) }
-						} else {
-							{ fmt.Sprintf("Showing %d memories", len(items)) }
-						}
+						{ fmt.Sprintf(T(ctx, locale.MemoriesShowingDMemories), len(items)) }
 					</span>
 				</div>
 				<div id="memory-list" style="display: flex; flex-direction: column; gap: 0.75rem; max-height: 520px; overflow-y: auto;">
 					if len(items) == 0 {
 						<div id="empty-memory" style="text-align: center; color: var(--text-muted); padding: 2rem;">
-							{ T(ctx, "No memories recorded yet. New facts will appear here as Lili learns or via the form.", "هنوز هیچ فکتی ذخیره نشده است. با ارسال پیام در چت یا فرم سمت راست فکت‌های جدید ثبت می‌شوند.") }
+							{ T(ctx, locale.MemoriesNoMemoriesRecordedYetNewFactsWillAppear) }
 						</div>
 					}
 					for i, it := range items {
@@ -134,20 +132,20 @@ templ MemoryCard(it tools.MemoryItem, index int) {
 			</div>
 			<div style="display: flex; align-items: center; gap: 0.4rem;">
 				<button type="button" class="btn btn-secondary memory-pin"
-					aria-label={ T(ctx, "Pin memory", "سنجاق حافظه") }
+					aria-label={ T(ctx, locale.MemoriesPinMemory) }
 					aria-pressed={ fmt.Sprint(it.Pinned) }
 					if it.Pinned {
-						title={ T(ctx, "Unpin", "برداشتن سنجاق") }
+						title={ T(ctx, locale.MemoriesUnpin) }
 					} else {
-						title={ T(ctx, "Pin", "سنجاق کردن") }
+						title={ T(ctx, locale.MemoriesPin) }
 					}
 					hx-put={ fmt.Sprintf("/memories/%s/pin?pinned=%t", it.ID, !it.Pinned) }
 					hx-target={ "#mem-card-" + it.ID } hx-swap="outerHTML">
 					@Icon("pin", "svg-icon-sm")
 					if it.Pinned {
-						{ T(ctx, "Pinned", "سنجاق‌شده") }
+						{ T(ctx, locale.MemoriesPinned) }
 					} else {
-						{ T(ctx, "Pin", "سنجاق کردن") }
+						{ T(ctx, locale.MemoriesPin) }
 					}
 				</button>
 				<button
@@ -155,7 +153,7 @@ templ MemoryCard(it tools.MemoryItem, index int) {
 					data-id={ it.ID }
 					onclick="toggleEditMemory(this.getAttribute('data-id'))"
 					style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 0.8rem; padding: 0.2rem 0.4rem;"
-					title={ T(ctx, "Edit", "ویرایش") }
+					title={ T(ctx, locale.MemoriesEdit) }
 				>
 					@Icon("edit", "svg-icon-sm")
 				</button>
@@ -164,9 +162,9 @@ templ MemoryCard(it tools.MemoryItem, index int) {
 					hx-delete={ "/memories/" + it.ID }
 					hx-target={ "#mem-card-" + it.ID }
 					hx-swap="outerHTML"
-					hx-confirm={ T(ctx, "Are you sure you want to delete this memory?", "آیا از حذف این فکت از حافظه ایجنت اطمینان دارید؟") }
+					hx-confirm={ T(ctx, locale.MemoriesAreYouSureYouWantToDeleteThis) }
 					style="background: none; border: none; color: #f87171; cursor: pointer; font-size: 0.8rem; padding: 0.2rem 0.4rem;"
-					title={ T(ctx, "Delete", "حذف") }
+					title={ T(ctx, locale.MemoriesDelete) }
 				>
 					@Icon("trash", "svg-icon-sm")
 				</button>
@@ -201,14 +199,14 @@ templ MemoryCard(it tools.MemoryItem, index int) {
 						data-id={ it.ID }
 						onclick="toggleEditMemory(this.getAttribute('data-id'))"
 					>
-						{ T(ctx, "Cancel", "انصراف") }
+						{ T(ctx, locale.MemoriesCancel) }
 					</button>
 					<button
 						type="submit"
 						class="btn btn-primary"
 						style="font-size: 0.75rem; padding: 0.3rem 0.6rem;"
 					>
-						{ T(ctx, "Save Changes", "ذخیره تغییرات") }
+						{ T(ctx, locale.MemoriesSaveChanges) }
 					</button>
 				</div>
 			</form>

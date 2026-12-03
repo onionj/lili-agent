@@ -1,5 +1,7 @@
 package handlers
 
+import "github.com/onionj/lili-agent/internal/locale"
+
 import (
 	"errors"
 	"fmt"
@@ -108,10 +110,10 @@ func (h *WebHandler) writeChatUploadError(c *gin.Context, err error) {
 	var tooLarge *http.MaxBytesError
 	switch {
 	case errors.Is(err, attachments.ErrTooLarge), errors.As(err, &tooLarge):
-		c.String(http.StatusRequestEntityTooLarge, templates.T(ctx, "Attachments can total up to %d MiB per message.", "سقف مجموع پیوست‌ها در هر پیام %d مگابایت است."), h.webUploadMiB())
+		c.String(http.StatusRequestEntityTooLarge, templates.T(ctx, locale.ChatAttachmentsAttachmentsCanTotalUpToDMibPer), h.webUploadMiB())
 	case errors.Is(err, attachments.ErrTooMany):
-		c.String(http.StatusBadRequest, templates.T(ctx, "Attach up to four files per message.", "در هر پیام حداکثر چهار فایل بفرستید."))
+		c.String(http.StatusBadRequest, templates.T(ctx, locale.ChatAttachmentsAttachUpToFourFilesPerMessage))
 	default:
-		c.String(http.StatusBadRequest, templates.T(ctx, "Could not receive the attachment. Try again with a non-empty file.", "دریافت پیوست انجام نشد. دوباره با یک فایل غیرخالی امتحان کنید."))
+		c.String(http.StatusBadRequest, templates.T(ctx, locale.ChatAttachmentsCouldNotReceiveTheAttachmentTryAgainWith))
 	}
 }

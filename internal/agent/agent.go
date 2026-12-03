@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/onionj/lili-agent/internal/locale"
 	"io"
 	"math/rand/v2"
 	"net"
@@ -407,32 +408,18 @@ func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, on
 			return nil, cause
 		}
 		isUserStop := errors.Is(cause, ErrStoppedByUser)
-		isFa := strings.EqualFold(config.DefaultLanguage, "fa")
+
 		var stopMsg string
 
 		if errors.Is(cause, ErrSteered) {
-			stopMsg = "A follow-up interrupted the previous turn. Continue with the latest user message, using any completed work recorded above."
-			if isFa {
-				stopMsg = "پیام جدید کاربر اجرای نوبت قبلی را متوقف کرد. با توجه به پیام تازه و نتایج ثبت‌شده، گفتگو را ادامه بده."
-			}
+			stopMsg = locale.Text(config.DefaultLanguage, locale.AgentAFollowUpInterrupted)
 		} else if isUserStop {
-			stopMsg = "⏹️ Execution successfully stopped by user."
-			if isFa {
-				stopMsg = "⏹️ پردازش با موفقیت توسط کاربر متوقف شد."
-			}
+			stopMsg = locale.Text(config.DefaultLanguage, locale.AgentExecutionSuccessfullyStoppedBy)
 			if len(executedTools) > 0 {
-				if isFa {
-					stopMsg = fmt.Sprintf("⏹️ **توقف فرآیند به درخواست کاربر:** پردازش پس از انجام %d مرحله متوقف شد. تمام نتایج و داده‌ها تا این نقطه در سابقه ذخیره شده‌اند و با ارسال پیام «ادامه بده» از همین مرحله ادامه می‌یابد.", len(executedTools))
-				} else {
-					stopMsg = fmt.Sprintf("⏹️ **Task stopped by user:** Execution was paused after completing %d steps. All completed outputs are preserved. Say 'continue' to resume.", len(executedTools))
-				}
+				stopMsg = fmt.Sprintf(locale.Text(config.DefaultLanguage, locale.AgentTaskStoppedByUserExecution), len(executedTools))
 			}
 		} else {
-			if isFa {
-				stopMsg = fmt.Sprintf("⚠️ **قطع موقت ارتباط کلاینت/شبکه:** ارتباط در حین پردازش مرحله %d قطع شد. تمام کارهای انجام‌شده تا اینجا ذخیره شدند و با ارسال پیام «ادامه بده» پردازش ادامه می‌یابد.", len(executedTools))
-			} else {
-				stopMsg = fmt.Sprintf("⚠️ **Connection interrupted:** Connection was closed at step %d. Progress is preserved. Send 'continue' to resume.", len(executedTools))
-			}
+			stopMsg = fmt.Sprintf(locale.Text(config.DefaultLanguage, locale.AgentConnectionInterruptedConnectionWasClosed), len(executedTools))
 		}
 
 		persistTurnMessage(llm.Message{Role: llm.RoleAssistant, Content: stopMsg})
@@ -593,13 +580,9 @@ modelLoop:
 
 			// If transient network/LLM error exhausted all attempts
 			if isTransientLLMError(streamErr) {
-				isFa := strings.EqualFold(config.DefaultLanguage, "fa")
+
 				var errMsg string
-				if isFa {
-					errMsg = fmt.Sprintf("⚠️ **توقف به دلیل قطعی ارتباط با شبکه/مدل:** پس از %d بار تلاش مکرر ارتباط برقرار نشد (%s). در این نوبت %d ابزار اجرا شد. پیش از درخواست ادامه، نتیجهٔ ابزارها را بررسی کنید.", attempts, streamErr.Error(), len(executedTools))
-				} else {
-					errMsg = fmt.Sprintf("⚠️ **Stopped due to connection failure:** Could not reconnect after %d attempts (%s). This turn completed %d tool calls. Review their results before asking to continue.", attempts, streamErr.Error(), len(executedTools))
-				}
+				errMsg = fmt.Sprintf(locale.Text(config.DefaultLanguage, locale.AgentStoppedDueToConnectionFailure), attempts, streamErr.Error(), len(executedTools))
 				persistTurnMessage(llm.Message{Role: llm.RoleAssistant, Content: errMsg})
 				_ = emit(AgentEvent{Type: EventDone, Content: errMsg})
 				return &AgentResponse{
@@ -695,15 +678,9 @@ modelLoop:
 					for _, skipped := range assistantMsg.ToolCalls[index+1:] {
 						persistTurnMessage(llm.Message{Role: llm.RoleTool, ToolCallID: skipped.ID, Name: skipped.Function.Name, Content: `{"status":"skipped_after_safety_stop"}`})
 					}
-					finalResponseContent = "Safety approval expired. This turn stopped."
+					finalResponseContent = locale.Text(a.sessionLanguage(ctx), locale.SafetyTurnExpired)
 					if errors.Is(toolErr, safety.ErrRejected) {
-						finalResponseContent = "Command rejected. This turn stopped."
-					}
-					if a.sessionLanguage(ctx) == "fa" {
-						finalResponseContent = "مهلت تأیید تمام شد. اجرای این درخواست متوقف شد."
-						if errors.Is(toolErr, safety.ErrRejected) {
-							finalResponseContent = "عملیات رد شد. اجرای این درخواست متوقف شد."
-						}
+						finalResponseContent = locale.Text(a.sessionLanguage(ctx), locale.SafetyTurnRejected)
 					}
 					persistTurnMessage(llm.Message{Role: llm.RoleAssistant, Content: finalResponseContent})
 					break modelLoop
@@ -735,12 +712,8 @@ modelLoop:
 		if scheduledTask {
 			return nil, fmt.Errorf("scheduled task produced no final response after %d iterations", iterationCount)
 		}
-		isFa := strings.EqualFold(config.DefaultLanguage, "fa")
-		if isFa {
-			finalResponseContent = fmt.Sprintf("⚠️ **سقف تعداد مراحل مجاز (%d مرحله) به پایان رسید:** کارهای انجام‌شده تا این مرحله در سابقه ذخیره شدند. برای ادامه کار کافیست بگویید «ادامه بده».", config.MaxIterations)
-		} else {
-			finalResponseContent = fmt.Sprintf("⚠️ **Iteration limit reached (%d steps):** All intermediate results were saved. Say 'continue' to proceed with the next steps.", config.MaxIterations)
-		}
+
+		finalResponseContent = fmt.Sprintf(locale.Text(config.DefaultLanguage, locale.AgentIterationLimitReachedDSteps), config.MaxIterations)
 		persistTurnMessage(llm.Message{Role: llm.RoleAssistant, Content: finalResponseContent})
 	}
 
@@ -772,7 +745,7 @@ modelLoop:
 }
 
 func (a *Agent) refreshSessionMetadata(sessionID string) {
-	// Auto-compress history based on token volume (Hermes & Muse model)
+	// Auto-compress history based on token volume
 	go func() {
 		bgCtx, cancel := context.WithCancel(context.Background())
 		defer cancel()
@@ -804,7 +777,7 @@ func (a *Agent) refreshSessionMetadata(sessionID string) {
 	}()
 }
 
-// CompressSession summarizes older messages in the session using Hermes-style structured compaction.
+// CompressSession summarizes older messages in the session using structured compaction.
 func (a *Agent) CompressSession(ctx context.Context, sessionID string) (string, error) {
 	return a.compressSession(ctx, sessionID, "")
 }

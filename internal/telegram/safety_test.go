@@ -164,7 +164,7 @@ func TestTelegramApprovalButtonResumesExactCommand(t *testing.T) {
 	}
 	buttons := next(func(r sendMessagePayload) bool { return r.ReplyMarkup != nil })
 	require.Contains(t, buttons.Text, "printf reboot &gt;&gt; marker")
-	require.Contains(t, buttons.Text, "2 دقیقه")
+	require.Contains(t, buttons.Text, "2 minutes")
 	waitDone := func(r sendMessagePayload) bool { return r.Text == "Fixture turn finished" }
 	next(waitDone)
 	require.NoFileExists(t, filepath.Join(dir, "marker"))
@@ -194,4 +194,22 @@ waitForTyping:
 	next(waitDone)
 	require.FileExists(t, filepath.Join(dir, "marker"))
 	require.Empty(t, mgr.ListPending())
+}
+
+func TestSafetyReplyUsesCurrentPanelLanguage(t *testing.T) {
+	bot, replies, _ := testBot(t)
+	bot.SetAllowedUsers([]string{"42"})
+	for _, tc := range []struct{ lang, want string }{
+		{"en", "Command approvals are unavailable on this server."},
+		{"fa", "سیستم ایمنی در این سرور فعال نشده است."},
+	} {
+		bot.agent.UpdateConfig(agent.AgentConfig{DefaultLanguage: tc.lang})
+		bot.handleMessage(&Message{From: &User{ID: 42}, Chat: Chat{ID: 42, Type: "private"}, Text: "/safety"})
+		select {
+		case reply := <-replies:
+			require.Contains(t, reply.Text, tc.want)
+		case <-time.After(3 * time.Second):
+			t.Fatal("missing /safety reply")
+		}
+	}
 }

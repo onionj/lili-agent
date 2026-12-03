@@ -33,7 +33,7 @@ const input = {value: ''};
 const document = {getElementById: () => input};
 const sessionStorage = {removeItem() {}};
 const oldQueueKey = 'old-queue';
-const chatIsRTL = false;
+const chatLabels = {voiceIdle:"Record voice",voiceOpening:"Waiting for microphone…",voiceRecording:"Recording voice",voiceFinishing:"Preparing voice…",voiceStop:"Stop recording",noVoiceWasRecordedTryAgain:"No voice was recorded. Try again."};
 const signal = {aborted: false};
 let chatFiles = [], uploads = [], stoppedTracks = 0;
 let activeRecording = null, openingMicrophone = false, submittingRecording = false;

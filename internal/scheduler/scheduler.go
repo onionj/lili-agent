@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/onionj/lili-agent/internal/locale"
 	"strings"
 	"sync"
 	"time"
@@ -25,8 +26,7 @@ const (
 type Job struct {
 	ID          string      `json:"id"`
 	SessionID   string      `json:"session_id"`
-	ChatID      int64       `json:"chat_id"`
-	ThreadID    int         `json:"thread_id"`
+	Destination Destination `json:"destination"`
 	TaskPrompt  string      `json:"task_prompt"`
 	ContextMode ContextMode `json:"context_mode"`
 	Mode        Mode        `json:"mode"`
@@ -54,8 +54,8 @@ func NewManager(db *sql.DB) *Manager {
 }
 
 // CreateReminder schedules a one-off reminder.
-func (m *Manager) CreateReminder(ctx context.Context, sessionID string, chatID int64, threadID int, text string, runAt time.Time) (*Job, error) {
-	return m.Create(ctx, Job{SessionID: sessionID, ChatID: chatID, ThreadID: threadID, TaskPrompt: text, Mode: ModeReminder, RunAt: &runAt})
+func (m *Manager) CreateReminder(ctx context.Context, sessionID string, text string, runAt time.Time) (*Job, error) {
+	return m.Create(ctx, Job{SessionID: sessionID, TaskPrompt: text, Mode: ModeReminder, RunAt: &runAt})
 }
 
 // Create saves a new one-off or recurring job.
@@ -63,6 +63,9 @@ func (m *Manager) Create(ctx context.Context, job Job) (*Job, error) {
 	now := time.Now().UTC()
 	job.ID = uuid.New().String()
 	job.SessionID = deliverySession(job.SessionID)
+	if job.Destination.Channel == "" {
+		job.Destination = DestinationFromContext(ctx)
+	}
 	job.Status = "active"
 	job.CreatedAt, job.UpdatedAt = now, now
 	job.IsRecurring = job.CronExpr != ""
@@ -96,11 +99,11 @@ func (m *Manager) Create(ctx context.Context, job Job) (*Job, error) {
 
 	query := `
 	INSERT INTO agent_schedules (
-		id, session_id, chat_id, thread_id, task_prompt, mode, context_mode, cron_expr, run_at,
+		id, session_id, channel, destination_chat, destination_topic, task_prompt, mode, context_mode, cron_expr, run_at,
 		is_recurring, status, next_run_at, created_at, updated_at
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
-	_, err := m.db.ExecContext(ctx, query, job.ID, job.SessionID, job.ChatID, job.ThreadID, job.TaskPrompt,
+	_, err := m.db.ExecContext(ctx, query, job.ID, job.SessionID, job.Destination.Channel, job.Destination.Chat, job.Destination.Topic, job.TaskPrompt,
 		job.Mode, job.ContextMode, job.CronExpr, job.RunAt, job.IsRecurring, job.Status, job.NextRunAt, now, now)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create schedule: %w", err)
@@ -120,7 +123,7 @@ func (m *Manager) ListInSession(ctx context.Context, sessionID string) ([]Job, e
 
 func (m *Manager) listJobs(ctx context.Context, clause string, args ...any) ([]Job, error) {
 	query := `
-	SELECT id, session_id, chat_id, thread_id, task_prompt, mode, context_mode, COALESCE(cron_expr, ''), run_at,
+	SELECT id, session_id, channel, destination_chat, destination_topic, task_prompt, mode, context_mode, COALESCE(cron_expr, ''), run_at,
 	       is_recurring, status, last_run_at, next_run_at, COALESCE(last_result, ''), created_at, updated_at
 	FROM agent_schedules ` + clause
 
@@ -134,7 +137,7 @@ func (m *Manager) listJobs(ctx context.Context, clause string, args ...any) ([]J
 	for rows.Next() {
 		var j Job
 		err := rows.Scan(
-			&j.ID, &j.SessionID, &j.ChatID, &j.ThreadID, &j.TaskPrompt, &j.Mode, &j.ContextMode, &j.CronExpr,
+			&j.ID, &j.SessionID, &j.Destination.Channel, &j.Destination.Chat, &j.Destination.Topic, &j.TaskPrompt, &j.Mode, &j.ContextMode, &j.CronExpr,
 			&j.RunAt, &j.IsRecurring, &j.Status, &j.LastRunAt, &j.NextRunAt, &j.LastResult,
 			&j.CreatedAt, &j.UpdatedAt,
 		)
@@ -257,7 +260,7 @@ type Runner struct {
 	language     func() string
 	timeouts     func() Timeouts
 	persistFn    persistDeliveryFunc
-	notifyFn     func(chatID int64, threadID int, message string) error
+	routes       Routes
 	cancelRun    context.CancelFunc
 	mu           sync.Mutex
 	isRunning    bool
@@ -281,14 +284,14 @@ func NewRunner(
 	log *logger.Logger,
 	processFn func(ctx context.Context, sessionID, taskPrompt string) (string, error),
 	persistFn persistDeliveryFunc,
-	notifyFn func(chatID int64, threadID int, message string) error,
+	routes Routes,
 ) *Runner {
 	return &Runner{
 		manager:   mgr,
 		logger:    log,
 		processFn: processFn,
 		persistFn: persistFn,
-		notifyFn:  notifyFn,
+		routes:    routes,
 	}
 }
 
@@ -395,9 +398,9 @@ func (r *Runner) runJob(runCtx context.Context, job Job) {
 		return
 	}
 
-	if delivered && job.ChatID != 0 && r.notifyFn != nil {
-		if err := r.notifyFn(job.ChatID, job.ThreadID, message); err != nil {
-			r.logger.Warn("Failed to send Telegram notification for job", map[string]any{
+	if delivered {
+		if err := r.routes.Send(runCtx, job.Destination, message); err != nil {
+			r.logger.Warn("Failed to send channel notification for job", map[string]any{
 				"job_id": job.ID,
 				"error":  err.Error(),
 			})
@@ -406,34 +409,21 @@ func (r *Runner) runJob(runCtx context.Context, job Job) {
 }
 
 func (r *Runner) failureNotice(job Job, err error) (errorLine string, hint string) {
-	persian := r.language != nil && strings.EqualFold(r.language(), "fa")
-	timedOut := errors.Is(err, context.DeadlineExceeded)
-	idle := errors.Is(err, ErrTaskIdle)
-	if persian {
-		errorLine = "خطا در اجرای برنامه: " + err.Error()
-		if timedOut {
-			errorLine = "زمان اجرای برنامه به پایان رسید."
-		}
-		if idle {
-			errorLine = "برنامه به دلیل بی‌فعالیتی متوقف شد."
-		}
-		if job.IsRecurring {
-			hint = "\n\nبرای توقف پیام‌های بعدی، در همین گفتگو به لیلی بفرستید:\n" +
-				fmt.Sprintf("`برنامهٔ %s را متوقف کن.`", job.ID)
-		}
-		return errorLine, hint
+	lang := "en"
+	if r.language != nil {
+		lang = r.language()
 	}
-	errorLine = "Execution error: " + err.Error()
-	if timedOut {
-		errorLine = "Execution timed out."
+	errorLine = locale.Text(lang, locale.ScheduleExecutionError) + err.Error()
+	if errors.Is(err, context.DeadlineExceeded) {
+		errorLine = locale.Text(lang, locale.ScheduleTimedOut)
 	}
-	if idle {
-		errorLine = "Execution stopped after a period of inactivity."
+	if errors.Is(err, ErrTaskIdle) {
+		errorLine = locale.Text(lang, locale.ScheduleIdle)
 	}
 	if job.IsRecurring {
-		hint = "\n\nTo stop future messages, send Lili this in the same conversation:\n" +
-			fmt.Sprintf("`Pause schedule %s.`", job.ID)
+		hint = fmt.Sprintf(locale.Text(lang, locale.ScheduleStopHint), job.ID)
 	}
+
 	return errorLine, hint
 }
 
@@ -455,7 +445,7 @@ func (r *Runner) executeTask(ctx context.Context, job Job) (string, error) {
 
 	ctx, stop := watchActivity(ctx, timeouts.Idle)
 	defer stop()
-	ctx = WithTelegramDestination(ctx, job.ChatID, job.ThreadID)
+	ctx = WithDestination(ctx, job.Destination)
 	run := job.runContext()
 	run.ModelRequestTimeout = timeouts.ModelRequest
 	result, err := r.processFn(WithRunContext(ctx, run), deliverySession(job.SessionID), job.TaskPrompt)

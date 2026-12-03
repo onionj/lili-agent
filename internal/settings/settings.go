@@ -131,10 +131,10 @@ func (s *Store) reload(ctx context.Context) error {
 		ContextWindow:        128000,
 		CompactRatio:         0.50,
 		MaxHistoryTurns:      100,
-		AutoCompressTokens:   64000, // Hermes 50% threshold of 128k context
-		MaxToolIterations:    30,    // Hermes parity standard multi-step limit
+		AutoCompressTokens:   64000,
+		MaxToolIterations:    30,
 		PinnedMemoryChars:    DefaultPinnedMemoryChars,
-		CodeTimeoutSeconds:   120, // Hermes parity 2min default code runner timeout
+		CodeTimeoutSeconds:   120,
 		TelegramAllowedUsers: "",
 		SafetyGuardEnabled:   true,
 	}

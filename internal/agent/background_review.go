@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/onionj/lili-agent/internal/locale"
 	"io"
 	"regexp"
 	"slices"
@@ -340,41 +341,26 @@ func (a *Agent) runBackgroundReview(ctx context.Context, sessionID string, turn 
 	}
 	noticeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	fa := a.GetConfig().DefaultLanguage == "fa"
-	header := "💾 Self-improvement review"
+	lang := a.GetConfig().DefaultLanguage
+	header := locale.Text(lang, locale.ReviewSelfImprovementReview)
 	var changes []string
-	if fa {
-		header = "💾 مرور یادگیری خودکار"
-	}
 	if saved > 0 {
-		change := fmt.Sprintf("%d memory entries saved", saved)
-		if fa {
-			change = fmt.Sprintf("%d فکت در حافظه ذخیره شد", saved)
-		}
+		change := fmt.Sprintf(locale.Text(lang, locale.ReviewDMemoryEntriesSaved), saved)
 		changes = append(changes, change)
 	}
 	if pinned > 0 {
-		change := fmt.Sprintf("%d pinned", pinned)
-		if fa {
-			change = fmt.Sprintf("%d فکت پین شد", pinned)
-		}
+		change := fmt.Sprintf(locale.Text(lang, locale.ReviewDPinned), pinned)
 		changes = append(changes, change)
 	}
 	if updated > 0 {
-		change := fmt.Sprintf("%d memory entries updated", updated)
+		change := fmt.Sprintf(locale.Text(lang, locale.ReviewDMemoryEntriesUpdated), updated)
 		if updated == 1 {
-			change = "1 memory entry updated"
-		}
-		if fa {
-			change = fmt.Sprintf("%d فکت حافظه به‌روز شد", updated)
+			change = locale.Text(lang, locale.ReviewOneUpdated)
 		}
 		changes = append(changes, change)
 	}
 	if len(paths) > 0 {
-		change := fmt.Sprintf("Skill %q updated (%s)", plan.Skill.Name, strings.Join(paths, ", "))
-		if fa {
-			change = fmt.Sprintf("اسکیل %q به‌روز شد (%s)", plan.Skill.Name, strings.Join(paths, ", "))
-		}
+		change := fmt.Sprintf(locale.Text(lang, locale.ReviewSkillQUpdatedS), plan.Skill.Name, strings.Join(paths, ", "))
 		changes = append(changes, change)
 	}
 	notice := header + " — " + strings.Join(changes, " · ")

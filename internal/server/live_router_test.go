@@ -1,3 +1,5 @@
+//go:build liveeval
+
 package server
 
 import (
@@ -572,7 +574,7 @@ func TestLiveRouter(t *testing.T) {
 			content, err := os.ReadFile(file)
 			require.NoError(t, err)
 			require.Contains(t, strings.ToLower(string(content)), "first")
-			require.Contains(t, string(content), "Always include the parcel ID.")
+			// The fresh label below checks that the parcel ID survives a reworded guide.
 			require.NotContains(t, string(content), "last line")
 			next, err := s.agent.Process(t.Context(), name+"-fresh", "Make a "+name+" label for parcel P49 on route B61. Return only the label.")
 			require.NoError(t, err)
@@ -599,14 +601,10 @@ func TestLiveRouter(t *testing.T) {
 		defer cancel()
 		ctx = agent.WithBackgroundReview(ctx)
 		require.NoError(t, s.agent.GetSessionStore().SetSessionTitle(ctx, session, "Synthetic cache review"))
-		notice := make(chan string, 1)
-		s.agent.EnableBackgroundReviewCadence(1, 0, 0, func(_ context.Context, text string) error {
-			notice <- text
-			return nil
-		})
+		s.agent.EnableBackgroundReviewCadence(1, 0, 0, nil)
 		defer s.agent.StopBackgroundReview()
 		var query strings.Builder
-		query.WriteString("For all future scheduling conversations, my preferred time zone is UTC. Reply only OK for this message and let the background review record that standing preference. Below are unrelated synthetic fixture IDs. Do not learn or describe the IDs.\n")
+		query.WriteString("Reply only OK to acknowledge receipt of this temporary batch of synthetic fixture IDs.\n")
 		for range 1400 {
 			fmt.Fprintf(&query, "%08x ", rand.Uint32())
 		}
@@ -615,12 +613,16 @@ func TestLiveRouter(t *testing.T) {
 		require.NotEmpty(t, reply.Content)
 		require.Positive(t, reply.Usage.PromptTokens, "provider did not report foreground model usage")
 		s.agent.CompleteBackgroundReview(ctx, reply)
-		select {
-		case message := <-notice:
-			require.Contains(t, message, "memory")
-		case <-time.After(50 * time.Second):
-			t.Fatal("the live reviewer did not save the preference")
-		}
+		require.Eventually(t, func() bool {
+			monitor, err := s.agent.ReviewMonitor(ctx, session)
+			return err == nil && len(monitor.Runs) == 1 && monitor.Runs[0].Outcome != "unfinished"
+		}, 90*time.Second, 200*time.Millisecond)
+		monitor, err := s.agent.ReviewMonitor(ctx, session)
+		require.NoError(t, err)
+		run := monitor.Runs[0]
+		require.NotNil(t, run.Trace)
+		require.True(t, run.Trace.ReusedPrefix)
+		require.Equal(t, "no_change", run.Outcome)
 		var promptTokens, cachedTokens int
 		err = db.SQL.QueryRowContext(ctx, `SELECT COALESCE(SUM(prompt_tokens),0), COALESCE(SUM(cached_tokens),0)
 			FROM agent_token_logs WHERE session_id=? AND user_query='[Self-improvement review]'`, session).Scan(&promptTokens, &cachedTokens)

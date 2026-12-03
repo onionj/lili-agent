@@ -1,5 +1,7 @@
 package telegram
 
+import "github.com/onionj/lili-agent/internal/locale"
+
 import (
 	"context"
 	"fmt"
@@ -108,16 +110,9 @@ func (b *Bot) handleMessage(msg *Message) {
 		busy := session != nil && (session.active != nil || len(session.pending) != 0)
 		b.sessionMu.Unlock()
 
-		lang := b.agent.GetConfig().DefaultLanguage
-		reply := "Send a question or use /help to see the commands."
-		if lang == "fa" {
-			reply = "سؤالت رو بفرست، یا برای دیدن دستورها /help رو بزن."
-		}
+		reply := b.text(locale.ChatHint)
 		if busy || b.agent.IsSessionRunning(sessionID) {
-			reply = "I'm still working on your previous message."
-			if lang == "fa" {
-				reply = "هنوز دارم روی پیام قبلی کار می‌کنم."
-			}
+			reply = b.text(locale.ChatBusy)
 		}
 		go b.sendReply(work.chatID, work.threadID, reply)
 		return
@@ -128,9 +123,9 @@ func (b *Bot) handleMessage(msg *Message) {
 		cancel()
 		go func() {
 			if err != nil {
-				b.sendReply(work.chatID, work.threadID, "وضعیت خواندن ذخیره نشد. دوباره امتحان کنید.")
+				b.sendReply(work.chatID, work.threadID, b.text(locale.ReadFailed))
 			} else {
-				b.sendReply(work.chatID, work.threadID, "نشان پیام خوانده‌نشده در پنل پاک شد.")
+				b.sendReply(work.chatID, work.threadID, b.text(locale.ReadDone))
 			}
 		}()
 		return
@@ -139,9 +134,9 @@ func (b *Bot) handleMessage(msg *Message) {
 		stopped := b.stopSession(sessionID)
 		go func() {
 			if stopped {
-				b.sendReply(work.chatID, work.threadID, "⏹️ دستور توقف پردازش با موفقیت اعمال شد.")
+				b.sendReply(work.chatID, work.threadID, b.text(locale.StopDone))
 			} else {
-				b.sendReply(work.chatID, work.threadID, "هیچ پردازش فعالی برای متوقف کردن در این تاپیک وجود ندارد.")
+				b.sendReply(work.chatID, work.threadID, b.text(locale.StopIdle))
 			}
 		}()
 		return
@@ -215,7 +210,7 @@ func (b *Bot) runSession(sessionID string, session *telegramSession) {
 		session.pending[0] = telegramWork{}
 		session.pending = session.pending[1:]
 
-		ctx := scheduler.WithTelegramDestination(context.Background(), work.chatID, work.threadID)
+		ctx := scheduler.WithDestination(context.Background(), notificationDestination(work.chatID, work.threadID))
 		ctx = agent.WithSessionOrigin(ctx, work.origin)
 		ctx = tools.WithTelegramSessionHistory(ctx, work.chatID)
 		if work.command == "" {

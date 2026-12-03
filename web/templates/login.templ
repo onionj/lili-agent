@@ -1,5 +1,7 @@
 package templates
 
+import "github.com/onionj/lili-agent/internal/locale"
+
 import "github.com/onionj/lili-agent/internal/types"
 
 templ LoginPage(errorMsg string, initialUser string, challenge *types.CaptchaResponse, unavailable bool) {
@@ -8,7 +10,7 @@ templ LoginPage(errorMsg string, initialUser string, challenge *types.CaptchaRes
 		<head>
 			<meta charset="UTF-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-			<title>{ T(ctx, "Sign In", "ورود به سیستم") } - Lili Agent</title>
+			<title>{ T(ctx, locale.LoginSignIn) } - Lili Agent</title>
 			<link rel="icon" type="image/svg+xml" href="/static/favicon.svg"/>
 			<style>
 				@font-face {
@@ -132,34 +134,34 @@ templ LoginPage(errorMsg string, initialUser string, challenge *types.CaptchaRes
 				<div class="login-brand">
 					<div class="login-identity">
 						<span class="login-mark" aria-hidden="true">@Icon("robot")</span>
-						<strong>{ T(ctx, "Lili", "لیلی") }</strong>
+						<strong>{ T(ctx, locale.LoginLili) }</strong>
 					</div>
-					<p>{ T(ctx, "Private AI workspace", "فضای کاری خصوصی هوش مصنوعی") }</p>
+					<p>{ T(ctx, locale.LoginPrivateAiWorkspace) }</p>
 				</div>
 				<section class="login-box">
-					<h1>{ T(ctx, "Sign in", "ورود") }</h1>
+					<h1>{ T(ctx, locale.LoginSignIn2) }</h1>
 					if errorMsg != "" {
 						<p class="login-error" role="alert">{ errorMsg }</p>
 					}
 					if !unavailable {
 						<form action="/login" method="POST">
 							<div>
-								<label for="username">{ T(ctx, "Username", "نام کاربری") }</label>
+								<label for="username">{ T(ctx, locale.LoginUsername) }</label>
 								<input id="username" type="text" name="username" value={ initialUser } autocomplete="username" autocapitalize="none" dir="auto" required autofocus/>
 							</div>
 							<div>
-								<label for="password">{ T(ctx, "Password", "رمز عبور") }</label>
+								<label for="password">{ T(ctx, locale.LoginPassword) }</label>
 								<input id="password" type="password" name="password" autocomplete="current-password" required/>
 							</div>
 							if challenge != nil {
 									<div class="login-captcha">
-									<label for="captcha-answer">{ T(ctx, "Enter the digits in the image", "عددهای داخل تصویر را وارد کنید") }</label>
-									<img class="captcha-image" src={ challenge.Image } alt={ T(ctx, "Verification code", "کد امنیتی") } width="240" height="80"/>
+									<label for="captcha-answer">{ T(ctx, locale.LoginEnterTheDigitsInTheImage) }</label>
+									<img class="captcha-image" src={ challenge.Image } alt={ T(ctx, locale.LoginVerificationCode) } width="240" height="80"/>
 									<input type="hidden" name="captcha_id" value={ challenge.ID }/>
 									<input id="captcha-answer" name="captcha_answer" type="text" inputmode="numeric" autocomplete="off" dir="ltr" required/>
 								</div>
 							}
-							<button type="submit">{ T(ctx, "Sign in", "ورود") }</button>
+							<button type="submit">{ T(ctx, locale.LoginSignIn2) }</button>
 						</form>
 					}
 				</section>

@@ -1,5 +1,7 @@
 package telegram
 
+import "github.com/onionj/lili-agent/internal/locale"
+
 import (
 	"bytes"
 	"context"
@@ -205,20 +207,20 @@ type botCommand struct {
 
 func (b *Bot) setMyCommands(ctx context.Context) error {
 	commands := []botCommand{
-		{Command: "start", Description: "معرفی و شروع به کار با لیلی"},
-		{Command: "ask", Description: "ارسال درخواست یا پیام تکمیلی به لیلی"},
-		{Command: "read", Description: "علامت‌گذاری پاسخ‌های این گفتگو به عنوان خوانده‌شده در پنل"},
-		{Command: "stop", Description: "توقف پردازش جاری"},
-		{Command: "clear", Description: "پاکسازی تاریخچه گفتگو"},
-		{Command: "compact", Description: "فشرده‌سازی و خلاصه‌سازی تاریخچه"},
-		{Command: "learn", Description: "حلقه خودیادگیری: استخراج و ثبت دائمی دانش از گفتگو"},
-		{Command: "safety", Description: "وضعیت و مدیریت سیستم تایید دستورات خطرناک"},
-		{Command: "prompt", Description: "مشاهده وضعیت پرامپت و کشینگ"},
-		{Command: "memory", Description: "مشاهده حافظه‌های ذخیره‌شده"},
-		{Command: "refresh_memory", Description: "به‌روزرسانی حافظهٔ سنجاق‌شده برای این گفتگو"},
-		{Command: "remember", Description: "ثبت مستقیم یک فکت در حافظه"},
-		{Command: "status", Description: "وضعیت سیستم و سشن"},
-		{Command: "help", Description: "راهنمای کامل دستورات"},
+		{Command: "start", Description: b.text(locale.MenuStart)},
+		{Command: "ask", Description: b.text(locale.MenuAsk)},
+		{Command: "read", Description: b.text(locale.MenuRead)},
+		{Command: "stop", Description: b.text(locale.MenuStop)},
+		{Command: "clear", Description: b.text(locale.MenuClear)},
+		{Command: "compact", Description: b.text(locale.MenuCompact)},
+		{Command: "learn", Description: b.text(locale.MenuLearn)},
+		{Command: "safety", Description: b.text(locale.MenuSafety)},
+		{Command: "prompt", Description: b.text(locale.MenuPrompt)},
+		{Command: "memory", Description: b.text(locale.MenuMemory)},
+		{Command: "refresh_memory", Description: b.text(locale.MenuRefreshMemory)},
+		{Command: "remember", Description: b.text(locale.MenuRemember)},
+		{Command: "status", Description: b.text(locale.MenuStatus)},
+		{Command: "help", Description: b.text(locale.MenuHelp)},
 	}
 
 	payload := map[string]any{
@@ -382,7 +384,7 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 
 		switch cmd {
 		case "/ask":
-			b.sendReply(chatID, threadID, "درخواست خود را بعد از دستور بنویسید: `/ask <متن>`")
+			b.sendReply(chatID, threadID, b.text(locale.AskUsage))
 			return
 
 		case "/start", "/help":
@@ -390,24 +392,7 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 			if b.username != "" {
 				groupAsk += "@" + b.username
 			}
-			reply := "**Hi, I'm Lili.** Send me a message, photo, file, or voice note.\n\n" +
-				"In a group, use `" + groupAsk + " <message>` if I don't see your message.\n\n" +
-				"• `/stop` stops the current task.\n" +
-				"• `/status` shows this chat's message and token counts.\n" +
-				"• `/remember <text>` saves a fact. `/memory` shows saved facts.\n" +
-				"• `/refresh_memory` refreshes pinned memory for this chat.\n" +
-				"• `/compact` summarizes older messages. `/clear` clears this conversation.\n" +
-				"• `/read` clears the unread indicator in the web panel."
-			if b.agent.GetConfig().DefaultLanguage == "fa" {
-				reply = "**سلام، من لیلی‌ام.** می‌تونی برام پیام، عکس، فایل یا ویس بفرستی.\n\n" +
-					"اگر در گروه پیامت رو ندیدم، از `" + groupAsk + " <متن>` استفاده کن.\n\n" +
-					"• `/stop` کار جاری رو متوقف می‌کنه.\n" +
-					"• `/status` تعداد پیام‌ها و توکن‌های این گفتگو رو نشون می‌ده.\n" +
-					"• `/remember <متن>` یک نکته رو ذخیره می‌کنه. `/memory` حافظه رو نشون می‌ده.\n" +
-					"• `/refresh_memory` حافظهٔ سنجاق‌شده رو برای این گفتگو به‌روز می‌کنه.\n" +
-					"• `/compact` پیام‌های قدیمی رو خلاصه می‌کنه. `/clear` این گفتگو رو پاک می‌کنه.\n" +
-					"• `/read` نشان خوانده‌نشده رو در پنل برمی‌داره."
-			}
+			reply := fmt.Sprintf(b.text(locale.HelpText), groupAsk)
 			b.sendReply(chatID, threadID, reply)
 			return
 
@@ -416,10 +401,10 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 			defer cancel()
 			if err := b.agent.ClearSession(ctx, sessionID); err != nil {
 				b.logger.Warn("could not clear Telegram conversation", map[string]any{"error": err.Error()})
-				b.sendReply(chatID, threadID, "تاریخچه گفتگو پاک نشد. دوباره امتحان کنید.")
+				b.sendReply(chatID, threadID, b.text(locale.ClearFailed))
 				return
 			}
-			b.sendReply(chatID, threadID, "🧹 تاریخچه گفتگوی این تاپیک با موفقیت پاک شد.")
+			b.sendReply(chatID, threadID, b.text(locale.ClearDone))
 			return
 
 		case "/compact", "/compress":
@@ -427,14 +412,14 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 			summary, err := b.agent.CompressSession(turnCtx, sessionID)
 			stopTyping()
 			if err != nil {
-				b.sendReply(chatID, threadID, "❌ خطا در فشرده‌سازی تاریخچه: "+err.Error())
+				b.sendReply(chatID, threadID, b.text(locale.CompactFailed)+err.Error())
 				return
 			}
 			if summary == "" {
-				b.sendReply(chatID, threadID, "نوبت قدیمی دیگری برای فشرده‌سازی وجود ندارد.")
+				b.sendReply(chatID, threadID, b.text(locale.CompactEmpty))
 				return
 			}
-			b.sendReply(chatID, threadID, "🗜️ **تاریخچه با موفقیت فشرده شد:**\n\n"+summary)
+			b.sendReply(chatID, threadID, b.text(locale.CompactDone)+summary)
 			return
 
 		case "/memory", "/facts":
@@ -442,11 +427,11 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 			defer cancel()
 			memories, err := b.agent.GetMemoryManager().List(ctx, 15)
 			if err != nil || len(memories) == 0 {
-				b.sendReply(chatID, threadID, "📭 هیچ فکت یا حافظه‌ای در سیستم ثبت نشده است.")
+				b.sendReply(chatID, threadID, b.text(locale.MemoryEmpty))
 				return
 			}
 			var sb strings.Builder
-			sb.WriteString("🧠 **حافظه‌های پایدار ثبت‌شده:**\n\n")
+			sb.WriteString(b.text(locale.MemoryList))
 			for i, mem := range memories {
 				sb.WriteString(fmt.Sprintf("%d. %s\n", i+1, mem))
 			}
@@ -454,34 +439,28 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 			return
 
 		case "/refresh_memory":
-			isFa := b.agent.GetConfig().DefaultLanguage == "fa"
-			reply := "Pinned memory refreshed for this chat."
-			if isFa {
-				reply = "حافظهٔ سنجاق‌شده برای این گفتگو به‌روز شد."
-			}
+
+			reply := b.text(locale.MemoryRefreshed)
 			if err := b.agent.RefreshSessionPinnedMemory(turnCtx, sessionID); err != nil {
 				b.logger.Warn("could not refresh pinned memory", map[string]any{"session_id": sessionID, "error": err.Error()})
-				reply = "Could not refresh pinned memory. Try again."
-				if isFa {
-					reply = "حافظهٔ سنجاق‌شده به‌روز نشد. دوباره امتحان کنید."
-				}
+				reply = b.text(locale.MemoryRefreshFailed)
 			}
 			b.sendReply(chatID, threadID, reply)
 			return
 
 		case "/remember":
 			if len(fields) < 2 {
-				b.sendReply(chatID, threadID, "لطفاً متنی که می‌خواهید به خاطر بسپرم را بعد از دستور بنویسید:\nمثال: `/remember من عاشق زبان Go و پایتون هستم`")
+				b.sendReply(chatID, threadID, b.text(locale.RememberUsage))
 				return
 			}
 			fact := strings.TrimSpace(strings.TrimPrefix(text, fields[0]))
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			if err := b.agent.GetMemoryManager().Save(scheduler.WithSession(ctx, sessionID), fact); err != nil {
-				b.sendReply(chatID, threadID, "خطا در ذخیره حافظه: "+err.Error())
+				b.sendReply(chatID, threadID, b.text(locale.RememberFailed)+err.Error())
 				return
 			}
-			b.sendReply(chatID, threadID, "✅ فکت با موفقیت در حافظه پایدار ثبت شد:\n«"+fact+"»")
+			b.sendReply(chatID, threadID, fmt.Sprintf(b.text(locale.RememberDone), fact))
 			return
 
 		case "/learn":
@@ -493,18 +472,18 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 			savedItems, purgedCount, err := b.agent.LearnFromSession(ctx, sessionID, topic, b.agent.GetConfig().DefaultLanguage)
 			stopTyping()
 			if err != nil {
-				b.sendReply(chatID, threadID, "❌ خطا در اجرای حلقه یادگیری: "+err.Error())
+				b.sendReply(chatID, threadID, b.text(locale.LearnFailed)+err.Error())
 				return
 			}
 
-			reply := "🧠 **دانش و ترجیحات جدید در حافظه ثبت شد:**\n\n"
+			reply := b.text(locale.LearnTitle)
 			if len(savedItems) > 0 {
 				reply += strings.Join(savedItems, "\n")
 			} else {
-				reply += "نکته جدیدی فراتر از دانش قبلی یافت نشد."
+				reply += b.text(locale.LearnEmpty)
 			}
 			if purgedCount > 0 {
-				reply += fmt.Sprintf("\n\n🧹 *تعداد %d فکت منسوخ و متناقض قبلی از حافظه پاکسازی شدند.*", purgedCount)
+				reply += fmt.Sprintf(b.text(locale.LearnPurged), purgedCount)
 			}
 			b.sendReply(chatID, threadID, reply)
 			return
@@ -514,24 +493,18 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 			defer cancel()
 			count, _ := b.agent.GetSessionStore().GetHistoryCount(ctx, sessionID)
 			tokens, _ := b.agent.GetSessionStore().GetSessionEstimatedTokens(ctx, sessionID)
-			safetyStatus := "❌ خاموش"
+			safetyStatus := b.text(locale.StatusOff)
 			if b.safetyMgr != nil && b.safetyMgr.IsEnabled() {
-				safetyStatus = "✅ روشن"
+				safetyStatus = b.text(locale.StatusOn)
 			}
-			statusMsg := fmt.Sprintf("📊 **وضعیت سشن جاری:**\n\n"+
-				"• سشن ID: `%s`\n"+
-				"• تعداد پیام‌های تاریخچه: `%d`\n"+
-				"• توکن‌های تخمینی فعلی: `%d`\n"+
-				"• حدنصاب فشرده‌سازی خودکار: `%d` توکن (Hermes 50%%)\n"+
-				"• سیستم محافظت دستورات (Safety Guard): %s\n"+
-				"• تاپیک تلگرام: %d",
+			statusMsg := fmt.Sprintf(b.text(locale.StatusSummary),
 				sessionID, count, tokens, b.agent.GetConfig().AutoCompressTokens, safetyStatus, threadID)
 			b.sendReply(chatID, threadID, statusMsg)
 			return
 
 		case "/safety":
 			if b.safetyMgr == nil {
-				b.sendReply(chatID, threadID, "سیستم ایمنی در این سرور فعال نشده است.")
+				b.sendReply(chatID, threadID, b.text(locale.SafetyUnavailable))
 				return
 			}
 			arg := ""
@@ -541,55 +514,48 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 			switch arg {
 			case "on", "enable", "1":
 				b.safetyMgr.SetEnabled(true)
-				b.sendReply(chatID, threadID, "🛡️ سیستم تایید دستورات خطرناک (Safety Guard) **فعال شد**.")
+				b.sendReply(chatID, threadID, b.text(locale.SafetyEnabled))
 			case "off", "disable", "0":
 				b.safetyMgr.SetEnabled(false)
-				b.sendReply(chatID, threadID, "⚠️ سیستم تایید دستورات خطرناک **غیرفعال شد** (تمام دستورات بدون تایید اجرا می‌شوند).")
+				b.sendReply(chatID, threadID, b.text(locale.SafetyDisabled))
 			default:
-				statusStr := "❌ غیرفعال"
+				statusStr := b.text(locale.SafetyOff)
 				if b.safetyMgr.IsEnabled() {
-					statusStr = "✅ فعال"
+					statusStr = b.text(locale.SafetyOn)
 				}
 				pending := b.safetyMgr.ListPending()
-				b.sendReply(chatID, threadID, fmt.Sprintf("🛡️ **وضعیت سیستم محافظت دستورات (Safety Guard):**\n\n"+
-					"• وضعیت: %s\n"+
-					"• درخواست‌های در انتظار تایید: `%d`\n\n"+
-					"دستورات مدیریت:\n"+
-					"• `/safety on` : فعال‌سازی محافظت\n"+
-					"• `/safety off` : غیرفعال‌سازی موقت\n"+
-					"• `/approve <id>` : تایید مستقیم با شناسه\n"+
-					"• `/reject <id>` : رد مستقیم با شناسه",
+				b.sendReply(chatID, threadID, fmt.Sprintf(b.text(locale.SafetySummary),
 					statusStr, len(pending)))
 			}
 			return
 
 		case "/approve":
 			if b.safetyMgr == nil || len(fields) < 2 {
-				b.sendReply(chatID, threadID, "لطفاً شناسه درخواست را وارد کنید: `/approve <id>`")
+				b.sendReply(chatID, threadID, b.text(locale.ApproveUsage))
 				return
 			}
 			reqID := strings.TrimSpace(fields[1])
 			req, err := b.safetyMgr.Decide(reqID, sessionID, true)
 			if err != nil {
-				b.sendReply(chatID, threadID, "❌ خطا: "+err.Error())
+				b.sendReply(chatID, threadID, b.text(locale.ApproveFailed)+err.Error())
 				return
 			}
-			b.sendReply(chatID, threadID, fmt.Sprintf("✅ دستور با شناسه `%s` تایید شد و به مدل گزارش شد.", req.ID))
+			b.sendReply(chatID, threadID, fmt.Sprintf(b.text(locale.ApproveDone), req.ID))
 			go b.reportSafetyDecision(chatID, threadID, work.typingThreadID, sessionID, req)
 			return
 
 		case "/reject":
 			if b.safetyMgr == nil || len(fields) < 2 {
-				b.sendReply(chatID, threadID, "لطفاً شناسه درخواست را وارد کنید: `/reject <id>`")
+				b.sendReply(chatID, threadID, b.text(locale.RejectUsage))
 				return
 			}
 			reqID := strings.TrimSpace(fields[1])
 			req, err := b.safetyMgr.Decide(reqID, sessionID, false)
 			if err != nil {
-				b.sendReply(chatID, threadID, "❌ خطا: "+err.Error())
+				b.sendReply(chatID, threadID, b.text(locale.RejectFailed)+err.Error())
 				return
 			}
-			b.sendReply(chatID, threadID, fmt.Sprintf("❌ دستور با شناسه `%s` رد شد و به مدل گزارش شد.", req.ID))
+			b.sendReply(chatID, threadID, fmt.Sprintf(b.text(locale.RejectDone), req.ID))
 			go b.reportSafetyDecision(chatID, threadID, work.typingThreadID, sessionID, req)
 			return
 
@@ -598,14 +564,10 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 			defer cancel()
 			inspection, err := b.agent.InspectSessionPrompt(ctx, sessionID, "Hello")
 			if err != nil {
-				b.sendReply(chatID, threadID, "خطا در بررسی پرامپت: "+err.Error())
+				b.sendReply(chatID, threadID, b.text(locale.PromptFailed)+err.Error())
 				return
 			}
-			summary := fmt.Sprintf("🔍 **وضعیت پرامپت این سشن:**\n"+
-				"• کل توکن‌های تخمینی: `%d`\n"+
-				"• توکن‌های قابل کش (Prefix): `%d` (%.1f%%)\n"+
-				"• توکن‌های پویا: `%d`\n"+
-				"• تعداد بخش‌های تشکیل‌دهنده: `%d`",
+			summary := fmt.Sprintf(b.text(locale.PromptSummary),
 				inspection.TotalEstimatedTokens,
 				inspection.CacheableTokens,
 				inspection.CacheRatioPercentage,
@@ -627,9 +589,9 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 			if err != nil {
 				attachments.Remove(b.workspaceDir, received)
 				if turnCtx.Err() == nil {
-					message := "فایل از تلگرام دریافت نشد. دوباره امتحان کن."
+					message := b.text(locale.AttachmentFailed)
 					if errors.Is(err, attachments.ErrTooLarge) {
-						message = "حجم فایل بیشتر از سقف ۲۰ مگابایت است."
+						message = b.text(locale.AttachmentTooLarge)
 					}
 					b.sendReply(chatID, threadID, message)
 				}
@@ -646,7 +608,7 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 		})
 	}
 
-	// 2. Progressive status log (only created when tools are actually called, Hermes style)
+	// 2. Progressive status log (only created when tools are actually called)
 	var retryMsgID int
 	defer func() {
 		if retryMsgID != 0 {
@@ -669,10 +631,7 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 		if ev.Type == agent.EventRetry && ev.Retry != nil {
 			retry := ev.Retry
 			at := retry.NextAt.UTC().Format("15:04:05 UTC")
-			label := fmt.Sprintf("Model connection interrupted. Attempt %d of %d at %s.", retry.Attempt, retry.Limit, at)
-			if strings.EqualFold(b.agent.GetConfig().DefaultLanguage, "fa") {
-				label = fmt.Sprintf("ارتباط با مدل قطع شد. تلاش %d از %d ساعت %s.", retry.Attempt, retry.Limit, at)
-			}
+			label := fmt.Sprintf(b.text(locale.RetryScheduled), retry.Attempt, retry.Limit, at)
 			if retryMsgID == 0 {
 				retryMsgID = b.sendInitialMessage(turnCtx, chatID, threadID, label)
 			} else {
@@ -680,10 +639,7 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 			}
 		}
 		if ev.Type == agent.EventRetryStarted && retryMsgID != 0 {
-			label := "Reconnecting…"
-			if strings.EqualFold(b.agent.GetConfig().DefaultLanguage, "fa") {
-				label = "در حال تلاش مجدد…"
-			}
+			label := b.text(locale.RetryStarted)
 			b.editMessageContext(turnCtx, chatID, retryMsgID, label)
 		}
 		if ev.Type == agent.EventToolCall {
@@ -698,13 +654,13 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 
 			if statusMsgID == 0 {
 				// Only send the status message on the first real tool execution
-				statusMsgID = b.sendInitialMessage(turnCtx, chatID, threadID, renderStepsMessage(steps))
+				statusMsgID = b.sendInitialMessage(turnCtx, chatID, threadID, b.renderStepsMessage(steps))
 				resumeTyping()
 				lastEditTime = time.Now()
 			} else if time.Since(lastEditTime) >= 1200*time.Millisecond {
 				// Enforce rate-limit of at least 1200ms between edits to prevent Telegram 429
 				lastEditTime = time.Now()
-				if b.editMessageContext(turnCtx, chatID, statusMsgID, renderStepsMessage(steps)) {
+				if b.editMessageContext(turnCtx, chatID, statusMsgID, b.renderStepsMessage(steps)) {
 					resumeTyping()
 				}
 			}
@@ -748,7 +704,7 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 			"error":     err.Error(),
 			"sessionID": sessionID,
 		})
-		errReply := "⚠️ متاسفانه در پردازش درخواست مشکلی پیش آمد: " + err.Error()
+		errReply := b.text(locale.ChatFailed) + err.Error()
 		if statusMsgID != 0 {
 			b.editMessageContext(turnCtx, chatID, statusMsgID, errReply)
 		} else {
@@ -759,7 +715,7 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 
 	finalText := strings.TrimSpace(resp.Content)
 	if finalText == "" {
-		finalText = "پاسخی از مدل دریافت نشد."
+		finalText = b.text(locale.ChatEmpty)
 	}
 
 	// 1. Detect and extract any raw inline SVG dumped by the model into chat text
@@ -776,7 +732,7 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 			escaped := strings.ReplaceAll(match, "&", "&amp;")
 			escaped = strings.ReplaceAll(escaped, "<", "&lt;")
 			escaped = strings.ReplaceAll(escaped, ">", "&gt;")
-			return fmt.Sprintf("\n<blockquote expandable>🎨 <b>کد وکتور SVG (کلیک کنید تا باز شود):</b>\n<pre><code>%s</code></pre></blockquote>\n", escaped)
+			return fmt.Sprintf(b.text(locale.SvgSource), escaped)
 		})
 	}
 
@@ -811,7 +767,7 @@ func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work tel
 				json.Unmarshal([]byte(tc.Arguments), &args) == nil {
 				if err := b.sendWorkspaceFile(turnCtx, chatID, threadID, args.Path, result.Caption); err != nil && turnCtx.Err() == nil {
 					b.logger.Warn("could not deliver Telegram file", map[string]any{"error": err.Error()})
-					_ = b.sendReplyContext(turnCtx, chatID, threadID, "⚠️ ارسال فایل به تلگرام ممکن نشد.")
+					_ = b.sendReplyContext(turnCtx, chatID, threadID, b.text(locale.FileSendFailed))
 				}
 			}
 		}
@@ -846,15 +802,15 @@ func (b *Bot) deliverWhiteboard(ctx context.Context, chatID int64, threadID int,
 }
 
 // renderStepsMessage formats accumulated steps preserving past states while capping display length
-func renderStepsMessage(steps []string) string {
+func (b *Bot) renderStepsMessage(steps []string) string {
 	var sb strings.Builder
-	sb.WriteString("⚡ *لیلی در حال اجرای ابزارها:*\n\n")
+	sb.WriteString(b.text(locale.ToolsTitle))
 
 	// Limit to the last 4 active/recent steps so the message stays compact
 	start := 0
 	if len(steps) > 4 {
 		start = len(steps) - 4
-		sb.WriteString(fmt.Sprintf("_(%d گام پیشین تکمیل شد)_\n", start))
+		sb.WriteString(fmt.Sprintf(b.text(locale.ToolsEarlier), start))
 	}
 
 	for i := start; i < len(steps); i++ {
@@ -893,7 +849,7 @@ func (b *Bot) sendInlineSVG(ctx context.Context, chatID int64, threadID int, svg
 		return
 	}
 	if pngPath, err := convertSVGToPNG(ctx, file.Name()); err == nil {
-		_ = b.sendMediaFile(ctx, "sendPhoto", "photo", chatID, threadID, pngPath, "🎨 تصویر وکتور استخراج‌شده از گفتگو")
+		_ = b.sendMediaFile(ctx, "sendPhoto", "photo", chatID, threadID, pngPath, b.text(locale.SvgCaption))
 	}
 }
 
@@ -1300,15 +1256,15 @@ func (b *Bot) handleCallbackQuery(cq *CallbackQuery) {
 		sessionID := telegramSessionID(cq.Message.Chat.ID, cq.Message.topicID())
 		req, err := b.safetyMgr.Decide(reqID, sessionID, approve)
 		if err != nil {
-			b.sendReply(cq.Message.Chat.ID, cq.Message.topicID(), "⚠️ مهلت درخواست گذشته، یا درخواست نامعتبر است یا قبلاً تعیین تکلیف شده است.")
+			b.sendReply(cq.Message.Chat.ID, cq.Message.topicID(), b.text(locale.SafetyExpired))
 			return
 		}
 
 		var decisionText string
 		if approve {
-			decisionText = fmt.Sprintf("✅ دستور توسط کاربر تأیید شد.\nشناسه: `%s`", req.ID)
+			decisionText = fmt.Sprintf(b.text(locale.SafetyApproved), req.ID)
 		} else {
-			decisionText = fmt.Sprintf("❌ دستور توسط کاربر رد شد.\nشناسه: `%s`", req.ID)
+			decisionText = fmt.Sprintf(b.text(locale.SafetyRejected), req.ID)
 		}
 
 		b.editMessage(cq.Message.Chat.ID, cq.Message.MessageID, decisionText)
@@ -1317,7 +1273,7 @@ func (b *Bot) handleCallbackQuery(cq *CallbackQuery) {
 }
 
 func (b *Bot) reportSafetyDecision(chatID int64, threadID, typingThreadID int, sessionID string, req *safety.ApprovalRequest) {
-	ctx, cancel := context.WithTimeout(scheduler.WithTelegramDestination(context.Background(), chatID, threadID), 60*time.Second)
+	ctx, cancel := context.WithTimeout(scheduler.WithDestination(context.Background(), notificationDestination(chatID, threadID)), 60*time.Second)
 	defer cancel()
 	if req.ToolName == "file_ops" {
 		message := b.decideFileDeletion(scheduler.WithSession(ctx, sessionID), req)
@@ -1337,35 +1293,26 @@ func (b *Bot) reportSafetyDecision(chatID int64, threadID, typingThreadID int, s
 	resp, err := b.agent.Process(ctx, sessionID, notice)
 	stopTyping()
 	if err != nil {
-		b.sendReply(chatID, threadID, "پیگیری تصمیم با خطا روبه‌رو شد. برای نتیجه، تاریخچهٔ گفتگو را بررسی کنید.")
+		b.sendReply(chatID, threadID, b.text(locale.SafetyFollowupFailed))
 	} else if resp != nil && strings.TrimSpace(resp.Content) != "" {
 		b.sendReply(chatID, threadID, resp.Content)
 	}
 }
 
 func (b *Bot) decideFileDeletion(ctx context.Context, req *safety.ApprovalRequest) string {
-	fa := b.agent.GetConfig().DefaultLanguage == "fa"
+
 	if req.Status != safety.StatusApproved {
-		if fa {
-			return "حذف فایل رد شد."
-		}
-		return "File deletion rejected."
+		return b.text(locale.SafetyDeleteRejected)
 	}
 	tool, _ := b.agent.GetToolsRegistry().Get(req.ToolName)
 	if files, ok := tool.(*tools.FileOpsTool); ok {
 		if _, err := files.ExecuteApproved(ctx, req); err == nil {
-			if fa {
-				return "مسیر تأییدشده حذف شد."
-			}
-			return "The approved path was deleted."
+			return b.text(locale.SafetyDeleteDone)
 		} else {
 			b.logger.Warn("approved file deletion failed", map[string]any{"error": err.Error()})
 		}
 	}
-	if fa {
-		return "حذف مسیر تأییدشده ممکن نشد."
-	}
-	return "The approved path could not be deleted."
+	return b.text(locale.SafetyDeleteFailed)
 }
 
 func (b *Bot) answerCallbackQuery(callbackQueryID string) {
@@ -1382,26 +1329,18 @@ func (b *Bot) answerCallbackQuery(callbackQueryID string) {
 
 func (b *Bot) sendApprovalPrompt(ctx context.Context, chatID int64, threadID int, req *safety.ApprovalRequest) bool {
 	reqID := req.ID
-	text := fmt.Sprintf("⚠️ <b>هشدار امنیتی دستور حساس:</b>\n\n"+
-		"دلیل: <i>%s</i>\n"+
-		"زبان: <code>%s</code>\n"+
-		"دستور: <code>%s</code>\n"+
-		"شناسه: <code>%s</code>\n\n"+
-		"برای تأیید اجرای این دستور %d دقیقه فرصت دارید.",
+	text := fmt.Sprintf(b.text(locale.SafetyRequest),
 		html.EscapeString(req.Reason), html.EscapeString(req.Execution.Language), html.EscapeString(req.Command), reqID, safety.ApprovalTimeout/time.Minute)
 	if req.ToolName == "file_ops" {
-		format := "<b>Approve external file deletion?</b>\n\n<code>%s</code>\n\nYou have %d minutes to decide."
-		if b.agent.GetConfig().DefaultLanguage == "fa" {
-			format = "<b>حذف این مسیر خارج از ورک‌اسپیس تأیید شود؟</b>\n\n<code>%s</code>\n\nبرای تصمیم‌گیری %d دقیقه فرصت دارید."
-		}
+		format := b.text(locale.SafetyDeletePrompt)
 		text = fmt.Sprintf(format, html.EscapeString(req.Command), safety.ApprovalTimeout/time.Minute)
 	}
 
 	markup := &InlineKeyboardMarkup{
 		InlineKeyboard: [][]InlineKeyboardButton{
 			{
-				{Text: "✅ تایید و اجرا", CallbackData: fmt.Sprintf("safety:approve:%s", reqID)},
-				{Text: "❌ رد و لغو", CallbackData: fmt.Sprintf("safety:reject:%s", reqID)},
+				{Text: b.text(locale.SafetyApproveButton), CallbackData: fmt.Sprintf("safety:approve:%s", reqID)},
+				{Text: b.text(locale.SafetyRejectButton), CallbackData: fmt.Sprintf("safety:reject:%s", reqID)},
 			},
 		},
 	}

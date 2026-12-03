@@ -162,6 +162,10 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 		}
 	})
 
+	routes := scheduler.Routes{}
+	if bot != nil {
+		routes[telegram.NotificationChannel] = bot.SendNotification
+	}
 	schedulerRunner := scheduler.NewRunner(
 		schedulerMgr,
 		logger,
@@ -175,12 +179,7 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 		func(ctx context.Context, tx *sql.Tx, sessionID, message string) error {
 			return sessionStore.AddMessageTx(ctx, tx, sessionID, llm.Message{Role: llm.RoleAssistant, Content: message})
 		},
-		func(chatID int64, threadID int, message string) error {
-			if bot != nil {
-				return bot.SendMessage(chatID, threadID, message)
-			}
-			return fmt.Errorf("Telegram bot is unavailable")
-		},
+		routes,
 	)
 
 	schedulerRunner.SetLanguage(func() string { return ag.GetConfig().DefaultLanguage })
@@ -188,7 +187,7 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 		return settingsStore.Get().ScheduleTimeouts.Durations()
 	})
 
-	// Hermes parity: direct deterministic code execution for scheduled jobs
+	// Run scheduled scripts directly
 	schedulerRunner.SetCodeRunner(func(ctx context.Context, lang, code string) (string, error) {
 		payload, _ := json.Marshal(map[string]string{
 			"language": lang,
@@ -246,11 +245,7 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 
 	if env.AgentBackgroundReviewEnabled {
 		ag.EnableBackgroundReviewCadence(env.AgentBackgroundMemoryReviewEvery, env.AgentBackgroundSkillReviewEvery, 30*time.Second, func(ctx context.Context, message string) error {
-			_, chatID, threadID := scheduler.DestinationFromContext(ctx)
-			if bot == nil || chatID == 0 {
-				return nil
-			}
-			return bot.SendMessageContext(ctx, chatID, threadID, message)
+			return routes.Send(ctx, scheduler.DestinationFromContext(ctx), message)
 		})
 	}
 

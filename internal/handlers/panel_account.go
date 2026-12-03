@@ -1,5 +1,7 @@
 package handlers
 
+import "github.com/onionj/lili-agent/internal/locale"
+
 import (
 	"database/sql"
 	"errors"
@@ -27,19 +29,19 @@ func (h *WebHandler) PanelAccount(c *gin.Context) {
 	}
 	name := strings.TrimSpace(c.PostForm("username"))
 	newPass := c.PostForm("new_password")
-	fail := func(code int, en, fa string) {
-		renderTempl(c, code, templates.PanelAccount(name, info.Username, templates.T(ctx, en, fa)))
+	fail := func(code int, m *locale.Message) {
+		renderTempl(c, code, templates.PanelAccount(name, info.Username, templates.T(ctx, m)))
 	}
 	if n := utf8.RuneCountInString(name); name == "" || (name != info.Username && (n < 3 || n > 100)) {
-		fail(422, "Use 3–100 characters for the username.", "نام کاربری باید بین ۳ تا ۱۰۰ نویسه باشد.")
+		fail(422, locale.PanelAccountUse3100CharactersForTheUsername)
 		return
 	}
 	if n := utf8.RuneCountInString(newPass); newPass != "" && (n < 8 || n > 128) {
-		fail(422, "Use 8–128 characters for the new password.", "رمز جدید باید بین ۸ تا ۱۲۸ نویسه باشد.")
+		fail(422, locale.PanelAccountUse8128CharactersForTheNewPassword)
 		return
 	}
 	if newPass != c.PostForm("confirm_password") {
-		fail(422, "The new passwords do not match.", "رمز جدید و تکرار آن یکسان نیستند.")
+		fail(422, locale.PanelAccountTheNewPasswordsDoNotMatch)
 		return
 	}
 	user, err := h.userManager.GetByID(ctx, info.UserID)
@@ -49,7 +51,7 @@ func (h *WebHandler) PanelAccount(c *gin.Context) {
 	}
 	current := c.PostForm("current_password")
 	if !password.Verify(current, user.PasswordHash) {
-		fail(403, "Current password is incorrect.", "رمز عبور فعلی اشتباه است.")
+		fail(403, locale.PanelAccountCurrentPasswordIsIncorrect)
 		return
 	}
 	hash := user.PasswordHash
@@ -61,11 +63,11 @@ func (h *WebHandler) PanelAccount(c *gin.Context) {
 		}
 	}
 	if name == user.Username && hash == user.PasswordHash {
-		fail(422, "Enter a different username or password.", "نام کاربری یا رمز جدیدی وارد کنید.")
+		fail(422, locale.PanelAccountEnterADifferentUsernameOrPassword)
 		return
 	}
 	if err = h.userManager.ChangeCredentials(ctx, user, name, hash); errors.Is(err, sql.ErrNoRows) {
-		fail(409, "Username unavailable or account changed. Reload and try again.", "نام کاربری در دسترس نیست یا حساب تغییر کرده است. صفحه را دوباره باز کنید.")
+		fail(409, locale.PanelAccountUsernameUnavailableOrAccountChangedReloadAndTry)
 		return
 	} else if err != nil {
 		c.AbortWithStatus(500)

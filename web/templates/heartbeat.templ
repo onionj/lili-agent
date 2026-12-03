@@ -1,5 +1,7 @@
 package templates
 
+import "github.com/onionj/lili-agent/internal/locale"
+
 import (
 	"fmt"
 
@@ -23,7 +25,7 @@ templ HeartbeatMount() {
 		hx-on::after-swap="const button = this.querySelector('.heartbeat-workers-toggle'); if (button) { button.setAttribute('aria-expanded', String(this.dataset.workersOpen === 'true')); if (this.dataset.workersFocused === 'true') button.focus({preventScroll: true}); }"
 	>
 		<div hx-get="/heartbeat" hx-trigger="load, every 3s" hx-swap="outerHTML">
-			{ T(ctx, "Connecting to pulse…", "در حال اتصال به ضربان…") }
+			{ T(ctx, locale.HeartbeatConnectingToPulse) }
 		</div>
 	</div>
 }
@@ -45,13 +47,13 @@ templ HeartbeatWidget(status agent.AgentStatus) {
 		<div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;">
 			<div id="heartbeat-status-box" class="heartbeat-status" aria-live="polite">
 				<span class="heartbeat-dot" aria-hidden="true"></span>
-				<strong id="heartbeat-status-text">
+				<strong id="heartbeat-status-text" data-disconnected={ T(ctx, locale.HeartbeatDisconnected) }>
 					if status.ActiveTools > 0 {
-						{ T(ctx, "Running tools", "در حال اجرای ابزار") }
+						{ T(ctx, locale.HeartbeatRunningTools) }
 					} else if status.ActiveRequests > 0 {
-						{ T(ctx, "Working", "در حال کار") }
+						{ T(ctx, locale.HeartbeatWorking) }
 					} else {
-						{ T(ctx, "Ready", "آماده") }
+						{ T(ctx, locale.HeartbeatReady) }
 					}
 				</strong>
 			</div>
@@ -63,7 +65,7 @@ templ HeartbeatWidget(status agent.AgentStatus) {
 					aria-expanded="false"
 					onclick="const mount = this.closest('.heartbeat-mount'); if (mount) { const open = mount.dataset.workersOpen !== 'true'; mount.dataset.workersOpen = String(open); this.setAttribute('aria-expanded', String(open)); }"
 					style="background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: 9999px; padding: 0.12rem 0.45rem; font-size: 0.65rem; color: var(--text-primary); cursor: pointer; white-space: nowrap; font-family: monospace; display: flex; align-items: center; gap: 0.25rem;"
-					title={ T(ctx, "Click to view background workers and goroutine tasks", "مشاهده پردازه‌ها و تسک‌های فعال سیستم") }
+					title={ T(ctx, locale.HeartbeatClickToViewBackgroundWorkersAndGoroutineTasks) }
 				>
 					<span>{ fmt.Sprintf("%d gr", status.Goroutines) }</span>
 					<span style="font-size: 0.55rem;">▾</span>
@@ -72,7 +74,7 @@ templ HeartbeatWidget(status agent.AgentStatus) {
 		</div>
 
 		<div class="heartbeat-activity-count">
-			{ T(ctx, fmt.Sprintf("Active conversations: %d", status.ActiveRequests), fmt.Sprintf("گفتگوهای در حال کار: %d", status.ActiveRequests)) }
+			{ fmt.Sprintf(T(ctx, locale.HeartbeatActiveCount), status.ActiveRequests) }
 		</div>
 		<div class="heartbeat-trace" aria-hidden="true">
 			<svg viewBox="0 0 300 20" preserveAspectRatio="none">
@@ -86,13 +88,13 @@ templ HeartbeatWidget(status agent.AgentStatus) {
 		<!-- Clickable Popover: Breakdown of active Goroutines & Workers -->
 		<div id="worker-breakdown-drawer" class="heartbeat-workers" style=" margin-top: 0.5rem; padding-top: 0.45rem; border-top: 1px solid var(--border); font-size: 0.68rem;">
 			<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem; color: var(--text-primary); font-weight: 600;">
-				<span>{ T(ctx, "Active Background Workers", "پردازه‌های پس‌زمینه") }</span>
+				<span>{ T(ctx, locale.HeartbeatActiveBackgroundWorkers) }</span>
 				<span style="font-size: 0.6rem; color: var(--text-muted); font-family: monospace;">{ fmt.Sprintf("Total: %d", status.Goroutines) }</span>
 			</div>
 			<div style="display: flex; flex-direction: column; gap: 0.25rem;">
 				if len(status.Workers) == 0 {
 					<div style="color: var(--text-muted); font-size: 0.65rem;">
-						{ T(ctx, "All workers idle.", "تمام پردازه‌ها در حالت آماده‌باش هستند.") }
+						{ T(ctx, locale.HeartbeatAllWorkersIdle) }
 					</div>
 				}
 				for _, w := range status.Workers {
@@ -115,7 +117,7 @@ templ HeartbeatWidget(status agent.AgentStatus) {
 				if (!el) return;
 				el.dataset.phase = 'offline';
 				const status = el.querySelector('#heartbeat-status-text');
-				if (status) status.textContent = document.documentElement.dir === 'rtl' ? 'ارتباط قطع است' : 'Disconnected';
+				if (status) status.textContent = status.dataset.disconnected;
 			}
 		</script>
 	</div>

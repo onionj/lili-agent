@@ -1,5 +1,7 @@
 package tools
 
+import "github.com/onionj/lili-agent/internal/locale"
+
 import (
 	"context"
 	"encoding/json"
@@ -24,7 +26,7 @@ func (t *ManageSettingsTool) Name() string {
 }
 
 func (t *ManageSettingsTool) Description() string {
-	return "Inspects or updates Lili's system settings (e.g. active LLM model, default language 'en'/'fa', max tool iterations, max history turns, code runner and scheduled task timeouts). For Telegram not responding, get the effective Telegram allowlist status first. If all senders are blocked, explain the configuration fix before any connectivity tests. Always use this when the user asks to change settings, models, language, or system limits."
+	return "Inspects or updates Lili's system settings (e.g. active LLM model, default interface language, max tool iterations, max history turns, code runner and scheduled task timeouts). For Telegram not responding, get the effective Telegram allowlist status first. If all senders are blocked, explain the configuration fix before any connectivity tests. Always use this when the user asks to change settings, models, language, or system limits."
 }
 
 func (t *ManageSettingsTool) Parameters() map[string]any {
@@ -42,8 +44,8 @@ func (t *ManageSettingsTool) Parameters() map[string]any {
 			},
 			"default_language": map[string]any{
 				"type":        "string",
-				"enum":        []string{"en", "fa"},
-				"description": "Optional: Default interface and agent language ('en' or 'fa')",
+				"enum":        locale.Codes(),
+				"description": "Optional: Default interface and agent language",
 			},
 			"max_tool_iterations": map[string]any{
 				"type":        "integer",
@@ -128,7 +130,7 @@ func (t *ManageSettingsTool) Execute(ctx context.Context, rawArgs json.RawMessag
 		}
 		if args.DefaultLanguage != nil {
 			lang := strings.ToLower(strings.TrimSpace(*args.DefaultLanguage))
-			if lang == "en" || lang == "fa" {
+			if locale.Supported(lang) {
 				updated.DefaultLanguage = lang
 				changes["default_language"] = lang
 			}
