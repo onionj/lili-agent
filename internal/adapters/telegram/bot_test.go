@@ -3,7 +3,7 @@ package telegram_test
 import (
 	"testing"
 
-	"github.com/onionj/lili-agent/internal/telegram"
+	"github.com/onionj/lili-agent/internal/adapters/telegram"
 	"github.com/onionj/lili-agent/pkg/logger"
 )
 

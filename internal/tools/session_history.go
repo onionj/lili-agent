@@ -12,7 +12,7 @@ import (
 type sessionHistoryKey struct{}
 
 type sessionHistoryAccess struct {
-	telegramChat string
+	chatScope string
 }
 
 // WithAdminSessionHistory grants access for an authenticated admin turn. A
@@ -35,9 +35,15 @@ func WithTelegramSessionHistory(ctx context.Context, chatID int64) context.Conte
 	if chatID == 0 {
 		return ctx
 	}
-	return context.WithValue(ctx, sessionHistoryKey{}, sessionHistoryAccess{
-		telegramChat: fmt.Sprintf("tg:%d", chatID),
-	})
+	return WithChatSessionHistory(ctx, fmt.Sprintf("tg:%d", chatID))
+}
+
+// WithChatSessionHistory scopes retrieval to a verified chat and its :topic: sessions.
+func WithChatSessionHistory(ctx context.Context, chatSession string) context.Context {
+	if chatSession == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, sessionHistoryKey{}, sessionHistoryAccess{chatScope: chatSession})
 }
 
 type SessionHistorySummary struct {
@@ -52,7 +58,7 @@ type SessionHistoryMessage struct {
 }
 
 type sessionHistoryStore interface {
-	FindSessionHistory(ctx context.Context, telegramChat, query string, limit, offset int) ([]SessionHistorySummary, error)
+	FindSessionHistory(ctx context.Context, chatScope, query string, limit, offset int) ([]SessionHistorySummary, error)
 	ReadSessionHistory(ctx context.Context, sessionID string, limit, offset int) ([]SessionHistoryMessage, error)
 }
 
@@ -113,7 +119,7 @@ func (t *SessionHistoryTool) Execute(ctx context.Context, rawArgs json.RawMessag
 		if len([]rune(query)) > 200 {
 			return nil, errors.New("session history query exceeds 200 characters")
 		}
-		sessions, err := t.store.FindSessionHistory(ctx, access.telegramChat, query, args.Limit+1, args.Offset)
+		sessions, err := t.store.FindSessionHistory(ctx, access.chatScope, query, args.Limit+1, args.Offset)
 		if err != nil {
 			return nil, fmt.Errorf("list session history: %w", err)
 		}
@@ -128,7 +134,7 @@ func (t *SessionHistoryTool) Execute(ctx context.Context, rawArgs json.RawMessag
 		if id == "" {
 			return nil, errors.New("session_id is required to read conversation history")
 		}
-		if access.telegramChat != "" && id != access.telegramChat && !strings.HasPrefix(id, access.telegramChat+":topic:") {
+		if access.chatScope != "" && id != access.chatScope && !strings.HasPrefix(id, access.chatScope+":topic:") {
 			return nil, errors.New("session history is unavailable for this conversation")
 		}
 		messages, err := t.store.ReadSessionHistory(ctx, id, args.Limit+1, args.Offset)

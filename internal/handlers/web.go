@@ -31,6 +31,7 @@ import (
 	"github.com/onionj/lili-agent/internal/agent"
 	"github.com/onionj/lili-agent/internal/attachments"
 	"github.com/onionj/lili-agent/internal/backup"
+	"github.com/onionj/lili-agent/internal/channel"
 	"github.com/onionj/lili-agent/internal/database"
 	"github.com/onionj/lili-agent/internal/middleware"
 	"github.com/onionj/lili-agent/internal/prompt"
@@ -40,6 +41,7 @@ import (
 	"github.com/onionj/lili-agent/internal/services"
 	"github.com/onionj/lili-agent/internal/settings"
 	"github.com/onionj/lili-agent/internal/tools"
+	"github.com/onionj/lili-agent/internal/transport"
 	"github.com/onionj/lili-agent/internal/types"
 
 	"github.com/onionj/lili-agent/pkg/llm"
@@ -445,49 +447,44 @@ func (h *WebHandler) ChatSend(c *gin.Context) {
 
 	isStream := c.Query("stream") == "1" || submission.stream == "1" || strings.Contains(c.GetHeader("Accept"), "text/event-stream")
 
-	// Immediate Stop / Cancel Slash Command
-	if len(received) == 0 && (message == "/stop" || message == "/cancel") {
-		stopped := h.agent.CancelSession(sessionID)
-		reply := templates.T(c.Request.Context(), locale.WebStop)
-		if !stopped {
-			reply = templates.T(c.Request.Context(), locale.WebIdle)
+	in := transport.ParseInput(message, len(received) > 0)
+	message = in.Text
+	if in.Command.Name != "" || in.Hint {
+		ctx := c.Request.Context()
+		commands := transport.Commands{Agent: h.agent, Safety: h.safetyMgr, Logger: h.logger}
+		request := transport.CommandRequest{
+			SessionID: sessionID, Args: in.Args, Language: templates.GetLang(ctx), Help: locale.WebWelcome,
+			CanManageSafety: webSafetyAdmin(c) && safetyDecisionOrigin.Check(c.Request) == nil, WaitForApproval: true,
 		}
+		var reply transport.CommandReply
+		if in.Hint {
+			reply = commands.Hint(request)
+			reply.Role = llm.RoleAssistant
+		} else {
+			reply = commands.Execute(context.WithoutCancel(ctx), in.Command, request)
+		}
+		component := templates.ChatMessageItem(reply.Role, reply.Text, nil)
 		if isStream {
 			c.Header("Content-Type", "text/event-stream")
 			var buf bytes.Buffer
-			_ = templates.ChatMessageItem("assistant", reply, nil).Render(c.Request.Context(), &buf)
+			_ = component.Render(ctx, &buf)
 			b, _ := json.Marshal(buf.String())
 			fmt.Fprintf(c.Writer, "event: done\ndata: %s\n\n", string(b))
 			return
 		}
 		c.Header("Content-Type", "text/html; charset=utf-8")
 		c.Writer.WriteString(`<div id="pending-thinking-bubble" hx-swap-oob="delete"></div>`)
-		renderMultiple(c, http.StatusOK, templates.ChatMessageItem("assistant", reply, nil))
+		renderMultiple(c, http.StatusOK, component)
 		return
 	}
 
-	if len(received) == 0 && strings.HasPrefix(message, "/") {
-		if role, reply := h.handleWebSlashCommand(c.Request.Context(), sessionID, message); role != "" {
-			if isStream {
-				c.Header("Content-Type", "text/event-stream")
-				var buf bytes.Buffer
-				_ = templates.ChatMessageItem(role, reply, nil).Render(c.Request.Context(), &buf)
-				b, _ := json.Marshal(buf.String())
-				fmt.Fprintf(c.Writer, "event: done\ndata: %s\n\n", string(b))
-				return
-			}
-			c.Header("Content-Type", "text/html; charset=utf-8")
-			c.Writer.WriteString(`<div id="pending-thinking-bubble" hx-swap-oob="delete"></div>`)
-			renderMultiple(c, http.StatusOK, templates.ChatMessageItem(role, reply, nil))
-			return
-		}
-	}
-
 	// Web turns survive disconnect and a new submission interrupts an active turn.
-	turnCtx := agent.WithInterruptingTurn(agent.WithSessionLanguage(context.Background(), templates.GetLang(c.Request.Context())))
+	turnCtx := (transport.Turn{Destination: channel.Destination{Channel: channel.WebID}, Language: templates.GetLang(c.Request.Context()), Interrupt: true}).Context(context.Background())
+	input := attachments.TurnInput{Files: received, Workspace: h.attachmentWorkspace()}
 	if len(received) > 0 {
-		turnCtx = attachments.WithTurn(turnCtx, attachments.TurnInput{Files: received, Workspace: h.attachmentWorkspace(), Transcriber: h.transcriptionSettings().Transcriber()})
+		input.Transcriber = h.transcriptionSettings().Transcriber()
 	}
+	chat := transport.Chat{Agent: h.agent, Safety: h.safetyMgr}
 	value, _ := c.Get("web_roles")
 	roles, _ := value.([]string)
 	if slices.Contains(roles, "admin") {
@@ -523,7 +520,7 @@ func (h *WebHandler) ChatSend(c *gin.Context) {
 		}
 
 		var call agent.ToolExecutionRecord
-		resp, err := h.agent.ProcessStream(turnCtx, sessionID, message, func(ev agent.AgentEvent) error {
+		resp, err := chat.Run(turnCtx, sessionID, message, input, func(ev transport.ChatEvent) error {
 			if ev.Type == agent.EventRetry || ev.Type == agent.EventRetryStarted {
 				sendSSE(string(ev.Type), ev.Retry)
 			}
@@ -539,12 +536,10 @@ func (h *WebHandler) ChatSend(c *gin.Context) {
 					sendSSE("steps", gin.H{"html": buf.String(), "complete": complete})
 				}
 			}
-			if ev.Type == agent.EventToolResult && ev.ToolName == "whiteboard" {
-				if board, ok := templates.ParseWhiteboardResult(ev.ToolResult); ok {
-					var buf bytes.Buffer
-					if err := templates.WhiteboardBlock(board).Render(viewCtx, &buf); err == nil {
-						sendSSE("whiteboard", buf.String())
-					}
+			if board := ev.Output.Board; board != nil {
+				var buf bytes.Buffer
+				if err := templates.WhiteboardBlock(board).Render(viewCtx, &buf); err == nil {
+					sendSSE("whiteboard", buf.String())
 				}
 			}
 			return nil
@@ -567,7 +562,7 @@ func (h *WebHandler) ChatSend(c *gin.Context) {
 		return
 	}
 
-	resp, err := h.agent.Process(turnCtx, sessionID, message)
+	resp, err := chat.Run(turnCtx, sessionID, message, input, nil)
 	if err != nil {
 		h.logger.Error("web chat error", map[string]any{"error": err.Error()})
 		reply := templates.T(c.Request.Context(), locale.WebProcessingError) + err.Error()
@@ -581,121 +576,6 @@ func (h *WebHandler) ChatSend(c *gin.Context) {
 	c.Writer.WriteString(`<div id="pending-thinking-bubble" hx-swap-oob="delete"></div>`)
 	renderMultiple(c, http.StatusOK, templates.ChatMessageItem("assistant", resp.Content, resp.ToolCalls))
 	h.agent.CompleteBackgroundReview(turnCtx, resp)
-}
-
-func (h *WebHandler) handleWebSlashCommand(ctx context.Context, sessionID, message string) (string, string) {
-	fields := strings.Fields(message)
-	if len(fields) == 0 {
-		return "", ""
-	}
-	cmd := strings.ToLower(fields[0])
-	if idx := strings.Index(cmd, "@"); idx != -1 {
-		cmd = cmd[:idx]
-	}
-
-	switch cmd {
-	case "/start", "/help":
-		reply := templates.T(ctx, locale.WebWelcome)
-		return llm.RoleAssistant, reply
-
-	case "/clear", "/reset":
-		_ = h.agent.ClearSession(ctx, sessionID)
-		return llm.RoleAssistant, "🧹 " + templates.T(ctx, locale.WebConversationHistorySuccessfullyClearedForThisSession)
-
-	case "/compact", "/compress":
-		heading := "**" + templates.T(ctx, locale.WebContextCompacted) + "**"
-		summary, err := h.agent.CompressSessionWithNotice(context.WithoutCancel(ctx), sessionID, heading)
-		if err != nil {
-			return agent.RoleCompactionNotice, templates.T(ctx, locale.WebCouldNotCompactContext) + err.Error()
-		}
-		if summary == "" {
-			return agent.RoleCompactionNotice, templates.T(ctx, locale.WebThereAreNoOlderMessagesLeftToCompact)
-		}
-		return agent.RoleCompactionNotice, heading + "\n\n" + summary
-
-	case "/memory", "/facts":
-		memories, err := h.agent.GetMemoryManager().List(ctx, 20)
-		if err != nil || len(memories) == 0 {
-			return llm.RoleAssistant, "📭 " + templates.T(ctx, locale.WebNoFactsStoredInLongTermMemoryYet)
-		}
-		var sb strings.Builder
-		sb.WriteString("🧠 **" + templates.T(ctx, locale.WebPersistentLongTermMemories) + "**\n\n")
-		for i, mem := range memories {
-			sb.WriteString(fmt.Sprintf("%d. %s\n", i+1, mem))
-		}
-		return llm.RoleAssistant, sb.String()
-
-	case "/refresh_memory":
-		if err := h.agent.RefreshSessionPinnedMemory(ctx, sessionID); err != nil {
-			h.logger.Warn("could not refresh pinned memory", map[string]any{"session_id": sessionID, "error": err.Error()})
-			return llm.RoleAssistant, templates.T(ctx, locale.WebCouldNotRefreshPinnedMemoryTryAgain)
-		}
-		return llm.RoleAssistant, templates.T(ctx, locale.WebPinnedMemoryRefreshedForThisChat)
-
-	case "/remember":
-		if len(fields) < 2 {
-			return llm.RoleAssistant, templates.T(ctx, locale.WebPleaseProvideTheFactToRememberExampleRemember)
-		}
-		fact := strings.TrimSpace(strings.TrimPrefix(message, fields[0]))
-		if err := h.agent.GetMemoryManager().Save(scheduler.WithSession(ctx, sessionID), fact); err != nil {
-			return llm.RoleAssistant, "❌ " + err.Error()
-		}
-		return llm.RoleAssistant, "✅ " + fmt.Sprintf(templates.T(ctx, locale.RememberDone), fact)
-
-	case "/learn":
-		topic := strings.TrimSpace(strings.TrimPrefix(message, fields[0]))
-		lang := templates.GetLang(ctx)
-		savedItems, purgedCount, err := h.agent.LearnFromSession(ctx, sessionID, topic, lang)
-		if err != nil {
-			return llm.RoleAssistant, "❌ " + err.Error()
-		}
-
-		reply := "🧠 **" + templates.T(ctx, locale.WebActiveLearningCompletedAndUpdated) + "**\n\n"
-		if len(savedItems) > 0 {
-			reply += strings.Join(savedItems, "\n")
-		} else {
-			reply += templates.T(ctx, locale.WebNoNewPersistentPreferencesOrFactsFoundBeyond)
-		}
-		if purgedCount > 0 {
-			reply += fmt.Sprintf("\n\n🧹 *"+templates.T(ctx, locale.WebDObsoleteFactsWerePrunedFromMemory)+"*", purgedCount)
-		}
-		return llm.RoleAssistant, reply
-
-	case "/status":
-		count, _ := h.agent.GetSessionStore().GetHistoryCount(ctx, sessionID)
-		tokens, _ := h.agent.GetSessionStore().GetSessionEstimatedTokens(ctx, sessionID)
-		statusMsg := fmt.Sprintf(templates.T(ctx, locale.WebStatus),
-			sessionID, count, tokens, h.agent.GetConfig().AutoCompressTokens)
-		return llm.RoleAssistant, statusMsg
-
-	case "/prompt":
-		inspection, err := h.agent.InspectSessionPrompt(agent.WithSessionLanguage(ctx, templates.GetLang(ctx)), sessionID, "")
-		if err != nil {
-			return llm.RoleAssistant, "❌ " + err.Error()
-		}
-		summary := fmt.Sprintf(templates.T(ctx, locale.WebPromptInspection),
-			inspection.TotalEstimatedTokens,
-			inspection.CacheableTokens,
-			inspection.CacheRatioPercentage,
-			inspection.DynamicTokens,
-			len(inspection.Sections),
-			sessionID,
-		)
-		return llm.RoleAssistant, summary
-
-	case "/title", "/rename":
-		title, err := h.agent.GenerateSessionTitle(ctx, sessionID)
-		if err != nil {
-			return llm.RoleAssistant, "❌ " + templates.T(ctx, locale.WebFailedToGenerateAiTitle) + err.Error()
-		}
-		return llm.RoleAssistant, fmt.Sprintf("✨ **%s** «%s»",
-			templates.T(ctx, locale.WebSessionTitleUpdatedWithAi),
-			title,
-		)
-
-	default:
-		return "", ""
-	}
 }
 
 func (h *WebHandler) getLang(c *gin.Context) string {

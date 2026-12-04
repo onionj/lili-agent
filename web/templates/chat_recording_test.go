@@ -30,7 +30,7 @@ const microphoneIconPath = 'microphone';
 const recordingLabel = {};
 const recordingTime = {};
 const input = {value: ''};
-const document = {getElementById: () => input};
+const document = {getElementById: () => input, activeElement: input};
 const sessionStorage = {removeItem() {}};
 const oldQueueKey = 'old-queue';
 const chatLabels = {voiceIdle:"Record voice",voiceOpening:"Waiting for microphone…",voiceRecording:"Recording voice",voiceFinishing:"Preparing voice…",voiceStop:"Stop recording",noVoiceWasRecordedTryAgain:"No voice was recorded. Try again."};
@@ -62,6 +62,22 @@ class MediaRecorder {
 `
 	const scenarios = `
 (async () => {
+  let prevented = false;
+  const tap = {button: 0, preventDefault() { prevented = true; }};
+  preserveComposerFocus(tap);
+  assert.equal(prevented, true);
+  assert.equal(document.activeElement, input);
+  document.activeElement = null;
+  prevented = false;
+  preserveComposerFocus(tap);
+  assert.equal(prevented, false);
+
+  document.activeElement = input;
+  input.value = 'Send a text';
+  await handleChatSubmit();
+  assert.equal(uploads.shift().text, 'Send a text');
+  assert.equal(document.activeElement, input);
+
   await toggleChatRecording();
   assert.equal(recordingLabel.textContent, 'Recording voice');
   assert.equal(recordingTime.textContent, '00:00');
@@ -74,6 +90,7 @@ class MediaRecorder {
   await sent;
   assert.equal(uploads.length, 1);
   assert.equal(await uploads[0].files[0].text(), 'final chunk');
+  assert.equal(document.activeElement, input);
   assert.equal(stoppedTracks, 1);
   assert.equal(recordingStatus.hidden, true);
   assert.equal(recordIcon.d, 'microphone');

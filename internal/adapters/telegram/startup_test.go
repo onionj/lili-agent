@@ -54,7 +54,7 @@ func TestTelegramPollingDoesNotWaitForCommandRegistration(t *testing.T) {
 		return nil, context.Canceled
 	})}
 
-	bot.Start()
+	bot.Start(nil)
 	for _, started := range []<-chan struct{}{commands, poll} {
 		select {
 		case <-started:

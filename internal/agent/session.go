@@ -544,8 +544,8 @@ func (s *SessionStore) GetSessionTitle(ctx context.Context, sessionID string) (s
 
 const completedReply = `role = 'assistant' AND COALESCE(tool_calls, '') IN ('', '[]') AND trim(content) <> ''`
 
-// MarkTelegramSessionRead acknowledges the latest completed reply in a Telegram conversation.
-func (s *SessionStore) MarkTelegramSessionRead(ctx context.Context, sessionID string) error {
+// MarkSessionRead acknowledges the latest completed reply in an external conversation.
+func (s *SessionStore) MarkSessionRead(ctx context.Context, sessionID string) error {
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO agent_telegram_reads (session_id, message_id)
 		SELECT session_id, id FROM agent_chat_messages WHERE session_id = ? AND `+completedReply+`

@@ -2,82 +2,13 @@ package templates
 
 import (
 	"encoding/json"
-	"path/filepath"
+
 	"strings"
 
 	"github.com/onionj/lili-agent/internal/agent"
-	"github.com/onionj/lili-agent/internal/tools"
+
 	"github.com/onionj/lili-agent/pkg/llm"
 )
-
-type FileDisplayData struct {
-	FilePath      string `json:"file_path"`
-	FileName      string `json:"file_name"`
-	SizeBytes     int64  `json:"size_bytes"`
-	FormattedSize string `json:"formatted_size"`
-	Caption       string `json:"caption"`
-	IsImage       bool   `json:"is_image"`
-}
-
-func ParseSendFileResult(raw string) (*FileDisplayData, bool) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return nil, false
-	}
-	var res tools.SendFileResult
-	if err := json.Unmarshal([]byte(raw), &res); err != nil {
-		return nil, false
-	}
-	if !res.Success || res.FileName == "" {
-		return nil, false
-	}
-	ext := strings.ToLower(filepath.Ext(res.FileName))
-	isImg := ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".gif" || ext == ".webp"
-	return &FileDisplayData{
-		FilePath:      res.FilePath,
-		FileName:      res.FileName,
-		SizeBytes:     res.SizeBytes,
-		FormattedSize: res.FormattedSize,
-		Caption:       res.Caption,
-		IsImage:       isImg,
-	}, true
-}
-
-type WhiteboardDisplayData struct {
-	ID         string                    `json:"id"`
-	Title      string                    `json:"title"`
-	Format     string                    `json:"format"`
-	SVGContent string                    `json:"svg_content"`
-	Slides     []tools.WhiteboardSlide   `json:"slides"`
-	Stickers   []tools.WhiteboardSticker `json:"stickers"`
-	MediaURL   string                    `json:"media_url"`
-	Caption    string                    `json:"caption"`
-}
-
-func ParseWhiteboardResult(raw string) (*WhiteboardDisplayData, bool) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return nil, false
-	}
-	var data WhiteboardDisplayData
-	if err := json.Unmarshal([]byte(raw), &data); err != nil {
-		return nil, false
-	}
-	if data.Title == "" && data.SVGContent == "" && len(data.Slides) == 0 {
-		return nil, false
-	}
-	return &data, true
-}
-
-func requiresSafetyApproval(call agent.ToolExecutionRecord) bool {
-	if call.Name != "run_code" || call.Result == "" {
-		return false
-	}
-	var result struct {
-		Status string `json:"status"`
-	}
-	return json.Unmarshal([]byte(call.Result), &result) == nil && result.Status == "requires_user_approval"
-}
 
 type ChatDisplayItem struct {
 	Role        string

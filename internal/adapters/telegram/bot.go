@@ -25,12 +25,10 @@ import (
 
 	"github.com/onionj/lili-agent/internal/agent"
 	"github.com/onionj/lili-agent/internal/attachments"
-	"github.com/onionj/lili-agent/internal/channel"
 	"github.com/onionj/lili-agent/internal/safety"
-	"github.com/onionj/lili-agent/internal/scheduler"
 	"github.com/onionj/lili-agent/internal/settings"
 	"github.com/onionj/lili-agent/internal/tools"
-	"github.com/onionj/lili-agent/pkg/llm"
+	"github.com/onionj/lili-agent/internal/transport"
 	"github.com/onionj/lili-agent/pkg/logger"
 )
 
@@ -123,8 +121,8 @@ type Bot struct {
 	transcriber  func() attachments.Transcriber
 	allowedMu    sync.RWMutex
 	allowedUsers map[int64]bool
-	sessionMu    sync.Mutex
-	sessions     map[string]*telegramSession
+	ingress      transport.Ingress
+	gatewayOnce  sync.Once
 	pollCtx      context.Context
 	stopPolling  context.CancelFunc
 	startOnce    sync.Once
@@ -207,21 +205,9 @@ type botCommand struct {
 }
 
 func (b *Bot) setMyCommands(ctx context.Context) error {
-	commands := []botCommand{
-		{Command: "start", Description: b.text(locale.MenuStart)},
-		{Command: "ask", Description: b.text(locale.MenuAsk)},
-		{Command: "read", Description: b.text(locale.MenuRead)},
-		{Command: "stop", Description: b.text(locale.MenuStop)},
-		{Command: "clear", Description: b.text(locale.MenuClear)},
-		{Command: "compact", Description: b.text(locale.MenuCompact)},
-		{Command: "learn", Description: b.text(locale.MenuLearn)},
-		{Command: "safety", Description: b.text(locale.MenuSafety)},
-		{Command: "prompt", Description: b.text(locale.MenuPrompt)},
-		{Command: "memory", Description: b.text(locale.MenuMemory)},
-		{Command: "refresh_memory", Description: b.text(locale.MenuRefreshMemory)},
-		{Command: "remember", Description: b.text(locale.MenuRemember)},
-		{Command: "status", Description: b.text(locale.MenuStatus)},
-		{Command: "help", Description: b.text(locale.MenuHelp)},
+	var commands []botCommand
+	for _, cmd := range transport.CommandMenu() {
+		commands = append(commands, botCommand{Command: cmd.Name, Description: b.text(cmd.Description)})
 	}
 
 	payload := map[string]any{
@@ -271,8 +257,11 @@ func (b *Bot) getMe(ctx context.Context) (*User, error) {
 }
 
 // Start connects to Telegram and begins polling in the background.
-func (b *Bot) Start() {
-	b.startOnce.Do(func() { go b.connectAndPoll() })
+func (b *Bot) Start(ingress transport.Ingress) {
+	b.startOnce.Do(func() {
+		b.ingress = ingress
+		go b.connectAndPoll()
+	})
 }
 
 func (b *Bot) connectAndPoll() {
@@ -378,407 +367,8 @@ func (b *Bot) getUpdates(ctx context.Context, offset, timeout int) ([]Update, er
 	return apiResp.Result, nil
 }
 
-func (b *Bot) processMessage(turnCtx context.Context, sessionID string, work telegramWork) {
-	chatID, threadID, text := work.chatID, work.threadID, work.text
-	if cmd := work.command; cmd != "" {
-		fields := strings.Fields(text)
-
-		switch cmd {
-		case "/ask":
-			b.sendReply(chatID, threadID, b.text(locale.AskUsage))
-			return
-
-		case "/start", "/help":
-			groupAsk := "/ask"
-			if b.username != "" {
-				groupAsk += "@" + b.username
-			}
-			reply := fmt.Sprintf(b.text(locale.HelpText), groupAsk)
-			b.sendReply(chatID, threadID, reply)
-			return
-
-		case "/clear", "/reset":
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			if err := b.agent.ClearSession(ctx, sessionID); err != nil {
-				b.logger.Warn("could not clear Telegram conversation", map[string]any{"error": err.Error()})
-				b.sendReply(chatID, threadID, b.text(locale.ClearFailed))
-				return
-			}
-			b.sendReply(chatID, threadID, b.text(locale.ClearDone))
-			return
-
-		case "/compact", "/compress":
-			_, stopTyping := b.startTyping(turnCtx, chatID, work.typingThreadID)
-			summary, err := b.agent.CompressSession(turnCtx, sessionID)
-			stopTyping()
-			if err != nil {
-				b.sendReply(chatID, threadID, b.text(locale.CompactFailed)+err.Error())
-				return
-			}
-			if summary == "" {
-				b.sendReply(chatID, threadID, b.text(locale.CompactEmpty))
-				return
-			}
-			b.sendReply(chatID, threadID, b.text(locale.CompactDone)+summary)
-			return
-
-		case "/memory", "/facts":
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			memories, err := b.agent.GetMemoryManager().List(ctx, 15)
-			if err != nil || len(memories) == 0 {
-				b.sendReply(chatID, threadID, b.text(locale.MemoryEmpty))
-				return
-			}
-			var sb strings.Builder
-			sb.WriteString(b.text(locale.MemoryList))
-			for i, mem := range memories {
-				sb.WriteString(fmt.Sprintf("%d. %s\n", i+1, mem))
-			}
-			b.sendReply(chatID, threadID, sb.String())
-			return
-
-		case "/refresh_memory":
-
-			reply := b.text(locale.MemoryRefreshed)
-			if err := b.agent.RefreshSessionPinnedMemory(turnCtx, sessionID); err != nil {
-				b.logger.Warn("could not refresh pinned memory", map[string]any{"session_id": sessionID, "error": err.Error()})
-				reply = b.text(locale.MemoryRefreshFailed)
-			}
-			b.sendReply(chatID, threadID, reply)
-			return
-
-		case "/remember":
-			if len(fields) < 2 {
-				b.sendReply(chatID, threadID, b.text(locale.RememberUsage))
-				return
-			}
-			fact := strings.TrimSpace(strings.TrimPrefix(text, fields[0]))
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			if err := b.agent.GetMemoryManager().Save(scheduler.WithSession(ctx, sessionID), fact); err != nil {
-				b.sendReply(chatID, threadID, b.text(locale.RememberFailed)+err.Error())
-				return
-			}
-			b.sendReply(chatID, threadID, fmt.Sprintf(b.text(locale.RememberDone), fact))
-			return
-
-		case "/learn":
-			topic := strings.TrimSpace(strings.TrimPrefix(text, fields[0]))
-			ctx, cancel := context.WithTimeout(turnCtx, 45*time.Second)
-			defer cancel()
-
-			_, stopTyping := b.startTyping(ctx, chatID, work.typingThreadID)
-			savedItems, purgedCount, err := b.agent.LearnFromSession(ctx, sessionID, topic, b.agent.GetConfig().DefaultLanguage)
-			stopTyping()
-			if err != nil {
-				b.sendReply(chatID, threadID, b.text(locale.LearnFailed)+err.Error())
-				return
-			}
-
-			reply := b.text(locale.LearnTitle)
-			if len(savedItems) > 0 {
-				reply += strings.Join(savedItems, "\n")
-			} else {
-				reply += b.text(locale.LearnEmpty)
-			}
-			if purgedCount > 0 {
-				reply += fmt.Sprintf(b.text(locale.LearnPurged), purgedCount)
-			}
-			b.sendReply(chatID, threadID, reply)
-			return
-
-		case "/status":
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			count, _ := b.agent.GetSessionStore().GetHistoryCount(ctx, sessionID)
-			tokens, _ := b.agent.GetSessionStore().GetSessionEstimatedTokens(ctx, sessionID)
-			safetyStatus := b.text(locale.StatusOff)
-			if b.safetyMgr != nil && b.safetyMgr.IsEnabled() {
-				safetyStatus = b.text(locale.StatusOn)
-			}
-			statusMsg := fmt.Sprintf(b.text(locale.StatusSummary),
-				sessionID, count, tokens, b.agent.GetConfig().AutoCompressTokens, safetyStatus, threadID)
-			b.sendReply(chatID, threadID, statusMsg)
-			return
-
-		case "/safety":
-			if b.safetyMgr == nil {
-				b.sendReply(chatID, threadID, b.text(locale.SafetyUnavailable))
-				return
-			}
-			arg := ""
-			if len(fields) > 1 {
-				arg = strings.ToLower(fields[1])
-			}
-			switch arg {
-			case "on", "enable", "1":
-				b.safetyMgr.SetEnabled(true)
-				b.sendReply(chatID, threadID, b.text(locale.SafetyEnabled))
-			case "off", "disable", "0":
-				b.safetyMgr.SetEnabled(false)
-				b.sendReply(chatID, threadID, b.text(locale.SafetyDisabled))
-			default:
-				statusStr := b.text(locale.SafetyOff)
-				if b.safetyMgr.IsEnabled() {
-					statusStr = b.text(locale.SafetyOn)
-				}
-				pending := b.safetyMgr.ListPending()
-				b.sendReply(chatID, threadID, fmt.Sprintf(b.text(locale.SafetySummary),
-					statusStr, len(pending)))
-			}
-			return
-
-		case "/approve":
-			if b.safetyMgr == nil || len(fields) < 2 {
-				b.sendReply(chatID, threadID, b.text(locale.ApproveUsage))
-				return
-			}
-			reqID := strings.TrimSpace(fields[1])
-			req, err := b.safetyMgr.Decide(reqID, sessionID, true)
-			if err != nil {
-				b.sendReply(chatID, threadID, b.text(locale.ApproveFailed)+err.Error())
-				return
-			}
-			b.sendReply(chatID, threadID, fmt.Sprintf(b.text(locale.ApproveDone), req.ID))
-			go b.reportSafetyDecision(chatID, threadID, work.typingThreadID, sessionID, req)
-			return
-
-		case "/reject":
-			if b.safetyMgr == nil || len(fields) < 2 {
-				b.sendReply(chatID, threadID, b.text(locale.RejectUsage))
-				return
-			}
-			reqID := strings.TrimSpace(fields[1])
-			req, err := b.safetyMgr.Decide(reqID, sessionID, false)
-			if err != nil {
-				b.sendReply(chatID, threadID, b.text(locale.RejectFailed)+err.Error())
-				return
-			}
-			b.sendReply(chatID, threadID, fmt.Sprintf(b.text(locale.RejectDone), req.ID))
-			go b.reportSafetyDecision(chatID, threadID, work.typingThreadID, sessionID, req)
-			return
-
-		case "/prompt":
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			inspection, err := b.agent.InspectSessionPrompt(ctx, sessionID, "Hello")
-			if err != nil {
-				b.sendReply(chatID, threadID, b.text(locale.PromptFailed)+err.Error())
-				return
-			}
-			summary := fmt.Sprintf(b.text(locale.PromptSummary),
-				inspection.TotalEstimatedTokens,
-				inspection.CacheableTokens,
-				inspection.CacheRatioPercentage,
-				inspection.DynamicTokens,
-				len(inspection.Sections),
-			)
-			b.sendReply(chatID, threadID, summary)
-			return
-		}
-	}
-
-	resumeTyping, stopTyping := b.startTyping(turnCtx, chatID, work.typingThreadID)
-	defer stopTyping()
-
-	if len(work.files) > 0 {
-		var received []attachments.Received
-		for _, file := range work.files {
-			item, err := b.receiveAttachment(turnCtx, file)
-			if err != nil {
-				attachments.Remove(b.workspaceDir, received)
-				if turnCtx.Err() == nil {
-					message := b.text(locale.AttachmentFailed)
-					if errors.Is(err, attachments.ErrTooLarge) {
-						message = b.text(locale.AttachmentTooLarge)
-					}
-					b.sendReply(chatID, threadID, message)
-				}
-				return
-			}
-			received = append(received, item)
-		}
-		var transcriber attachments.Transcriber
-		if b.transcriber != nil {
-			transcriber = b.transcriber()
-		}
-		turnCtx = attachments.WithTurn(turnCtx, attachments.TurnInput{
-			Files: received, Workspace: b.workspaceDir, Transcriber: transcriber,
-		})
-	}
-
-	// 2. Progressive status log (only created when tools are actually called)
-	var retryMsgID int
-	defer func() {
-		if retryMsgID != 0 {
-			b.deleteMessage(chatID, retryMsgID)
-		}
-	}()
-	var statusMsgID int
-	var steps []string
-	var lastEditTime time.Time
-	defer func() {
-		if turnCtx.Err() != nil && statusMsgID != 0 {
-			go b.deleteMessage(chatID, statusMsgID)
-		}
-	}()
-
-	resp, err := b.agent.ProcessStream(agent.WithBackgroundReview(turnCtx), sessionID, text, func(ev agent.AgentEvent) error {
-		if turnCtx.Err() != nil {
-			return turnCtx.Err()
-		}
-		if ev.Type == agent.EventRetry && ev.Retry != nil {
-			retry := ev.Retry
-			at := retry.NextAt.UTC().Format("15:04:05 UTC")
-			label := fmt.Sprintf(b.text(locale.RetryScheduled), retry.Attempt, retry.Limit, at)
-			if retryMsgID == 0 {
-				retryMsgID = b.sendInitialMessage(turnCtx, chatID, threadID, label)
-			} else {
-				b.editMessageContext(turnCtx, chatID, retryMsgID, label)
-			}
-		}
-		if ev.Type == agent.EventRetryStarted && retryMsgID != 0 {
-			label := b.text(locale.RetryStarted)
-			b.editMessageContext(turnCtx, chatID, retryMsgID, label)
-		}
-		if ev.Type == agent.EventToolCall {
-			// Mark previous step as done
-			if len(steps) > 0 {
-				lastIdx := len(steps) - 1
-				steps[lastIdx] = strings.Replace(steps[lastIdx], "⏳", "✓", 1)
-			}
-			// Add new active step
-			statusText := b.formatToolStatus(ev.ToolName, ev.ToolArgs)
-			steps = append(steps, "⏳ "+statusText)
-
-			if statusMsgID == 0 {
-				// Only send the status message on the first real tool execution
-				statusMsgID = b.sendInitialMessage(turnCtx, chatID, threadID, b.renderStepsMessage(steps))
-				resumeTyping()
-				lastEditTime = time.Now()
-			} else if time.Since(lastEditTime) >= 1200*time.Millisecond {
-				// Enforce rate-limit of at least 1200ms between edits to prevent Telegram 429
-				lastEditTime = time.Now()
-				if b.editMessageContext(turnCtx, chatID, statusMsgID, b.renderStepsMessage(steps)) {
-					resumeTyping()
-				}
-			}
-		} else if ev.Type == agent.EventToolResult && len(steps) > 0 {
-			lastIdx := len(steps) - 1
-			steps[lastIdx] = strings.Replace(steps[lastIdx], "⏳", "✓", 1)
-		}
-		if ev.Type == agent.EventToolResult && (ev.ToolName == "run_code" || ev.ToolName == "file_ops") && b.safetyMgr != nil {
-			var result struct {
-				ID string `json:"approval_request_id"`
-			}
-			if json.Unmarshal([]byte(ev.ToolResult), &result) == nil && result.ID != "" {
-				if req, ok := b.safetyMgr.Get(result.ID); ok && req.Status == safety.StatusPending &&
-					req.Execution.Session == sessionID && !req.Execution.Web && req.ToolName == ev.ToolName {
-					if b.sendApprovalPrompt(turnCtx, chatID, threadID, req) {
-						resumeTyping()
-					}
-				}
-			}
-		}
-		if ev.Type == agent.EventToolResult && ev.ToolName == "whiteboard" {
-			b.deliverWhiteboard(turnCtx, chatID, threadID, ev.ToolResult)
-			resumeTyping()
-		}
-		return nil
-	})
-	stopTyping()
-
-	if turnCtx.Err() != nil {
-		return
-	}
-	if resp != nil && resp.Interrupted {
-		if statusMsgID != 0 {
-			go b.deleteMessage(chatID, statusMsgID)
-		}
-		return
-	}
-
-	if err != nil {
-		b.logger.Error("telegram message processing failed", map[string]any{
-			"error":     err.Error(),
-			"sessionID": sessionID,
-		})
-		errReply := b.text(locale.ChatFailed) + err.Error()
-		if statusMsgID != 0 {
-			b.editMessageContext(turnCtx, chatID, statusMsgID, errReply)
-		} else {
-			_ = b.sendReplyContext(turnCtx, chatID, threadID, errReply)
-		}
-		return
-	}
-
-	finalText := strings.TrimSpace(resp.Content)
-	if finalText == "" {
-		finalText = b.text(locale.ChatEmpty)
-	}
-
-	// 1. Detect and extract any raw inline SVG dumped by the model into chat text
-	reRawSVG := regexp.MustCompile(`(?s)<svg[\s\S]*?<\/svg>`)
-	if svgMatches := reRawSVG.FindAllString(finalText, -1); len(svgMatches) > 0 {
-		for _, rawSVG := range svgMatches {
-			if turnCtx.Err() != nil {
-				return
-			}
-			b.sendInlineSVG(turnCtx, chatID, threadID, rawSVG)
-		}
-		// Collapse the large raw SVG block into an expandable compact quote
-		finalText = reRawSVG.ReplaceAllStringFunc(finalText, func(match string) string {
-			escaped := strings.ReplaceAll(match, "&", "&amp;")
-			escaped = strings.ReplaceAll(escaped, "<", "&lt;")
-			escaped = strings.ReplaceAll(escaped, ">", "&gt;")
-			return fmt.Sprintf(b.text(locale.SvgSource), escaped)
-		})
-	}
-
-	if statusMsgID != 0 {
-		if len(finalText) <= maxTelegramChunk {
-			edited := b.editMessageContext(turnCtx, chatID, statusMsgID, finalText)
-			if !edited {
-				_ = b.sendReplyContext(turnCtx, chatID, threadID, finalText)
-			}
-		} else {
-			firstChunk, remainder := splitTelegramMessage(finalText)
-			if !b.editMessageContext(turnCtx, chatID, statusMsgID, firstChunk) {
-				remainder = finalText
-			}
-			_ = b.sendReplyContext(turnCtx, chatID, threadID, remainder)
-		}
-	} else {
-		_ = b.sendReplyContext(turnCtx, chatID, threadID, finalText)
-	}
-
-	// Deliver files requested by the agent.
-	for _, tc := range resp.ToolCalls {
-		if turnCtx.Err() != nil {
-			return
-		}
-		if tc.Name == "send_file" {
-			var result tools.SendFileResult
-			var args struct {
-				Path string `json:"path"`
-			}
-			if json.Unmarshal([]byte(tc.Result), &result) == nil && result.Success &&
-				json.Unmarshal([]byte(tc.Arguments), &args) == nil {
-				if err := b.sendWorkspaceFile(turnCtx, chatID, threadID, args.Path, result.Caption); err != nil && turnCtx.Err() == nil {
-					b.logger.Warn("could not deliver Telegram file", map[string]any{"error": err.Error()})
-					_ = b.sendReplyContext(turnCtx, chatID, threadID, b.text(locale.FileSendFailed))
-				}
-			}
-		}
-	}
-	b.agent.CompleteBackgroundReview(turnCtx, resp)
-}
-
-func (b *Bot) deliverWhiteboard(ctx context.Context, chatID int64, threadID int, result string) {
-	var board tools.WhiteboardResult
-	if err := json.Unmarshal([]byte(result), &board); err != nil || board.FilePath == "" {
+func (b *Bot) deliverWhiteboard(ctx context.Context, chatID int64, threadID int, board *tools.WhiteboardResult) {
+	if board.FilePath == "" {
 		return
 	}
 
@@ -855,41 +445,17 @@ func (b *Bot) sendInlineSVG(ctx context.Context, chatID int64, threadID int, svg
 }
 
 func (b *Bot) sendWorkspaceFile(ctx context.Context, chatID int64, threadID int, path, caption string) error {
-	path = filepath.Clean(path)
-	if !filepath.IsLocal(path) {
-		return fmt.Errorf("invalid workspace file path")
-	}
-	workspaceDir := b.workspaceDir
-	if workspaceDir == "" {
-		workspaceDir = "workspace"
-	}
-	root, err := os.OpenRoot(workspaceDir)
-	if err != nil {
-		return err
-	}
-	defer root.Close()
+	return transport.DeliverFile(b.workspaceDir, path, func(file *os.File, info os.FileInfo) error {
+		return b.uploadWorkspaceFile(ctx, chatID, threadID, file, info, caption)
+	})
+}
 
-	info, err := root.Stat(path)
-	if err != nil {
-		return err
-	}
-	if !info.Mode().IsRegular() {
-		return fmt.Errorf("workspace upload requires a regular file")
-	}
-	file, err := root.Open(path)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-
-	name := filepath.Base(path)
+func (b *Bot) uploadWorkspaceFile(ctx context.Context, chatID int64, threadID int, file *os.File, info os.FileInfo, caption string) error {
+	name := info.Name()
 	if caption == "" {
 		caption = "📁 " + name
 	}
-	info, err = file.Stat()
-	if err != nil {
-		return err
-	}
+
 	extension := strings.ToLower(filepath.Ext(name))
 	if info.Size() <= maxTelegramPhotoSize &&
 		(extension == ".png" || extension == ".jpg" || extension == ".jpeg" || extension == ".webp") {
@@ -1255,65 +821,18 @@ func (b *Bot) handleCallbackQuery(cq *CallbackQuery) {
 		approve := (action == "approve")
 
 		sessionID := telegramSessionID(cq.Message.Chat.ID, cq.Message.topicID())
-		req, err := b.safetyMgr.Decide(reqID, sessionID, approve)
+		target := telegramTarget{chatID: cq.Message.Chat.ID, threadID: cq.Message.topicID(), typingThreadID: cq.Message.typingTopicID()}
+		in := transport.Incoming{
+			SessionID: sessionID, CanManageSafety: true,
+			Turn: transport.Turn{Destination: notificationDestination(target.chatID, target.threadID)},
+		}
+		_, err := b.receiver().Decide(in, &conversation{bot: b, telegramTarget: target, approvalMessageID: cq.Message.MessageID}, reqID, approve)
 		if err != nil {
 			b.sendReply(cq.Message.Chat.ID, cq.Message.topicID(), b.text(locale.SafetyExpired))
 			return
 		}
 
-		var decisionText string
-		if approve {
-			decisionText = fmt.Sprintf(b.text(locale.SafetyApproved), req.ID)
-		} else {
-			decisionText = fmt.Sprintf(b.text(locale.SafetyRejected), req.ID)
-		}
-
-		b.editMessage(cq.Message.Chat.ID, cq.Message.MessageID, decisionText)
-		go b.reportSafetyDecision(cq.Message.Chat.ID, cq.Message.topicID(), cq.Message.typingTopicID(), sessionID, req)
 	}
-}
-
-func (b *Bot) reportSafetyDecision(chatID int64, threadID, typingThreadID int, sessionID string, req *safety.ApprovalRequest) {
-	ctx, cancel := context.WithTimeout(channel.WithDestination(context.Background(), notificationDestination(chatID, threadID)), 60*time.Second)
-	defer cancel()
-	if req.ToolName == "file_ops" {
-		message := b.decideFileDeletion(scheduler.WithSession(ctx, sessionID), req)
-		if err := b.agent.GetSessionStore().AddMessage(ctx, sessionID, llm.Message{Role: llm.RoleAssistant, Content: message}); err != nil {
-			b.logger.Warn("could not store Telegram Safety decision", map[string]any{"error": err.Error()})
-		}
-		b.sendReply(chatID, threadID, message)
-		return
-	}
-	notice := fmt.Sprintf("The operator rejected run_code request %s. Leave it stopped.", req.ID)
-	if req.Status == safety.StatusApproved {
-		ctx = safety.WithApproval(ctx, req.ID)
-		args, _ := json.Marshal(map[string]any{"language": req.Execution.Language, "code": req.Command, "timeout_seconds": req.Execution.TimeoutSeconds})
-		notice = fmt.Sprintf("The operator approved run_code request %s. Retry once with these exact arguments: %s", req.ID, args)
-	}
-	_, stopTyping := b.startTyping(ctx, chatID, typingThreadID)
-	resp, err := b.agent.Process(ctx, sessionID, notice)
-	stopTyping()
-	if err != nil {
-		b.sendReply(chatID, threadID, b.text(locale.SafetyFollowupFailed))
-	} else if resp != nil && strings.TrimSpace(resp.Content) != "" {
-		b.sendReply(chatID, threadID, resp.Content)
-	}
-}
-
-func (b *Bot) decideFileDeletion(ctx context.Context, req *safety.ApprovalRequest) string {
-
-	if req.Status != safety.StatusApproved {
-		return b.text(locale.SafetyDeleteRejected)
-	}
-	tool, _ := b.agent.GetToolsRegistry().Get(req.ToolName)
-	if files, ok := tool.(*tools.FileOpsTool); ok {
-		if _, err := files.ExecuteApproved(ctx, req); err == nil {
-			return b.text(locale.SafetyDeleteDone)
-		} else {
-			b.logger.Warn("approved file deletion failed", map[string]any{"error": err.Error()})
-		}
-	}
-	return b.text(locale.SafetyDeleteFailed)
 }
 
 func (b *Bot) answerCallbackQuery(callbackQueryID string) {

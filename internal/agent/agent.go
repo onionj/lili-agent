@@ -663,6 +663,7 @@ modelLoop:
 
 				_ = emit(AgentEvent{
 					Type:       EventToolResult,
+					ToolArgs:   tc.Function.Arguments,
 					ToolName:   tc.Function.Name,
 					ToolResult: resultStr,
 				})

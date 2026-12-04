@@ -2,7 +2,7 @@
 
 ## Project structure
 
-Lili is a Go agent with web and Telegram interfaces. Start at `cmd/main.go` for CLI entry points and `internal/server/` for route and tool registration. The agent loop and session history live in `internal/agent/`, tool implementations in `internal/tools/`, and provider requests in `pkg/llm/`. Web handlers live in `internal/handlers/` and Telegram message handling in `internal/telegram/`.
+Lili is a Go agent with web and Telegram interfaces. Start at `cmd/main.go` for CLI entry points and `internal/server/` for route and tool registration. The agent loop and session history live in `internal/agent/`, tool implementations in `internal/tools/`, and provider requests in `pkg/llm/`. Web handlers live in `internal/handlers/` and Telegram message handling in `internal/adapters/telegram/`.
 
 Edit dashboard templates in `web/templates/` and styles in `web/static/`. Runtime prompts and bundled skills live under `prompts/`. SQLite schema changes belong in `migrations/`.
 
@@ -28,3 +28,7 @@ Place Go tests alongside their packages in `*_test.go` files using `TestBehavior
 Use a short, descriptive commit subject such as `Restore tool progress after chat refresh`. In pull requests, describe the user-visible behavior, list verification commands, link relevant issues, and include screenshots for visual changes.
 
 Real-model evaluations are excluded from normal Go tests. To run one explicitly with synthetic inputs and the configured router, use `LILI_TEST_LIVE_ROUTER=1 go test -tags=liveeval -count=1 ./internal/agent -run '^TestLiveReviewRecognizesMilestone$'`. These evaluations can incur provider charges.
+
+## Messaging adapters
+
+Put push-channel adapters under `internal/adapters/` and register their factories with `server.New`. Follow the [messaging adapter guide](internal/adapters/README.md) for the ingress contract, presentation methods, and tests.

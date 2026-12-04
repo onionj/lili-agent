@@ -16,6 +16,7 @@ import (
 	"github.com/onionj/lili-agent/docs"
 	_ "github.com/onionj/lili-agent/docs"
 	"github.com/onionj/lili-agent/envs"
+	"github.com/onionj/lili-agent/internal/adapters/telegram"
 	"github.com/onionj/lili-agent/internal/agent"
 	"github.com/onionj/lili-agent/internal/attachments"
 	"github.com/onionj/lili-agent/internal/channel"
@@ -27,8 +28,8 @@ import (
 	"github.com/onionj/lili-agent/internal/scheduler"
 	"github.com/onionj/lili-agent/internal/services"
 	"github.com/onionj/lili-agent/internal/settings"
-	"github.com/onionj/lili-agent/internal/telegram"
 	"github.com/onionj/lili-agent/internal/tools"
+	"github.com/onionj/lili-agent/internal/transport"
 	"github.com/onionj/lili-agent/internal/types"
 	"github.com/onionj/lili-agent/pkg/llm"
 	"github.com/onionj/lili-agent/pkg/logger"
@@ -51,7 +52,7 @@ type Server struct {
 	cache           *database.CacheManager
 	env             *envs.Env
 	agent           *agent.Agent
-	telegramBot     *telegram.Bot
+	adapters        []transport.Adapter
 	schedulerMgr    *scheduler.Manager
 	schedulerRunner *scheduler.Runner
 	safetyMgr       *safety.Manager
@@ -59,7 +60,7 @@ type Server struct {
 }
 
 // New creates a new server instance
-func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *logger.Logger, runTests bool) (*Server, error) {
+func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *logger.Logger, runTests bool, extra ...transport.Factory) (*Server, error) {
 	if env.AccessMode != "" && env.AccessMode != "isolated" && env.AccessMode != "host" {
 		return nil, fmt.Errorf("LILI_ACCESS_MODE must be isolated or host")
 	}
@@ -134,23 +135,21 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 	ag.SetTokenTracker(tokenTracker)
 
 	routes := channel.NewRegistry()
-	var bot *telegram.Bot
-	if env.TelegramBotToken != "" {
-		var botErr error
-		bot, botErr = telegram.NewBot(env.TelegramBotToken, env.TelegramProxyURL, ag, logger)
-		if botErr != nil {
-			logger.Warn("telegram bot could not be initialized (check token or network)", map[string]any{"error": botErr.Error()})
-		} else {
-			if err := routes.Register(bot); err != nil {
-				return nil, err
-			}
-			bot.SetSafetyManager(safetyMgr)
-			bot.SetWorkspaceDir(env.WorkspaceDir)
-			bot.SetTranscriber(func() attachments.Transcriber { return settingsStore.Get().Transcriber() })
-			bot.SetAllowedUsers(strings.Split(st.TelegramAllowedUsers, ","))
+	rt := transport.Runtime{Env: env, Agent: ag, Settings: settingsStore, Safety: safetyMgr, Logger: logger}
+	var adapters []transport.Adapter
+	for _, open := range append([]transport.Factory{telegram.Open}, extra...) {
+		adapter, err := open(rt)
+		if err != nil {
+			return nil, fmt.Errorf("open channel: %w", err)
 		}
+		if adapter == nil {
+			continue
+		}
+		if err = routes.Register(adapter); err != nil {
+			return nil, err
+		}
+		adapters = append(adapters, adapter)
 	}
-
 	// Listen for runtime settings updates
 	settingsStore.OnChange(func(updated settings.Settings) {
 		ag.UpdateConfig(agent.AgentConfig{
@@ -160,9 +159,6 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 			MaxIterations:      updated.MaxToolIterations,
 		})
 		ag.UpdateLLMConfig(updated.RouterBaseURL, updated.RouterAPIKey, updated.RouterModel)
-		if bot != nil {
-			bot.SetAllowedUsers(strings.Split(updated.TelegramAllowedUsers, ","))
-		}
 	})
 
 	schedulerRunner := scheduler.NewRunner(
@@ -221,7 +217,7 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 		cache:           cache,
 		env:             env,
 		agent:           ag,
-		telegramBot:     bot,
+		adapters:        adapters,
 		schedulerMgr:    schedulerMgr,
 		schedulerRunner: schedulerRunner,
 		safetyMgr:       safetyMgr,
@@ -438,9 +434,11 @@ func (s *Server) Start() error {
 		"addr": s.httpServer.Addr,
 	})
 
-	if s.telegramBot != nil {
-		s.logger.Info("starting telegram bot in long polling mode", nil)
-		s.telegramBot.Start()
+	for _, a := range s.adapters {
+		a.Start(&transport.Gateway{
+			Chat: transport.Chat{Agent: s.agent, Safety: s.safetyMgr}, ChannelID: a.ChannelID(), Logger: s.logger, Workspace: s.env.WorkspaceDir,
+			Transcriber: func() attachments.Transcriber { return s.settingsStore.Get().Transcriber() },
+		})
 	}
 
 	if s.schedulerRunner != nil {
@@ -484,9 +482,8 @@ func (s *Server) Shutdown() error {
 		s.agent.StopBackgroundReview()
 	}
 
-	if s.telegramBot != nil {
-		s.logger.Info("stopping telegram bot", nil)
-		s.telegramBot.Stop()
+	for _, a := range s.adapters {
+		a.Stop()
 	}
 
 	if s.schedulerRunner != nil {
@@ -517,9 +514,4 @@ func (s *Server) GetRouter() *gin.Engine {
 // GetAgent returns the underlying Agent instance
 func (s *Server) GetAgent() *agent.Agent {
 	return s.agent
-}
-
-// GetTelegramBot returns the Telegram bot instance if configured
-func (s *Server) GetTelegramBot() *telegram.Bot {
-	return s.telegramBot
 }

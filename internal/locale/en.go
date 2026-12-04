@@ -72,7 +72,7 @@ var (
 	SafetyUnavailable    = defineMessage("Command approvals are unavailable on this server.")
 	StatusOff            = defineMessage("Off")
 	StatusOn             = defineMessage("On")
-	StatusSummary        = defineMessage("**Session status**\n\n• Session ID: `%s`\n• Messages: `%d`\n• Estimated tokens: `%d`\n• Auto-compaction threshold: `%d` tokens\n• Command approvals: %s\n• Telegram topic: %d")
+	StatusSummary        = defineMessage("**Session status**\n\n• Session ID: `%s`\n• Messages: `%d`\n• Estimated tokens: `%d`\n• Auto-compaction threshold: `%d` tokens\n• Command approvals: %s\n• Topic: %s")
 	StopDone             = defineMessage("Stopped the current task.")
 	StopIdle             = defineMessage("There is no active task to stop in this topic.")
 	SvgCaption           = defineMessage("Vector image from the conversation")

@@ -19,7 +19,9 @@ import (
 	"github.com/onionj/lili-agent/internal/agent"
 	"github.com/onionj/lili-agent/internal/handlers"
 	"github.com/onionj/lili-agent/internal/prompt"
+	"github.com/onionj/lili-agent/internal/safety"
 	"github.com/onionj/lili-agent/internal/tools"
+	"github.com/onionj/lili-agent/internal/transport"
 	"github.com/onionj/lili-agent/pkg/llm"
 	"github.com/onionj/lili-agent/pkg/logger"
 	"github.com/stretchr/testify/require"
@@ -178,7 +180,8 @@ func TestTelegramQuestionMarkRepliesWithoutInterrupting(t *testing.T) {
 			active, cancel := context.WithCancelCause(context.Background())
 			defer cancel(nil)
 			if tc.busy {
-				bot.sessions = map[string]*telegramSession{"tg:-123:topic:77": {active: cancel}}
+				bot.ingress = &busyReceiver{bot: bot}
+
 			}
 			bot.handleMessage(&Message{
 				From: &User{ID: 42}, Chat: Chat{ID: -123, Type: "supergroup"},
@@ -551,4 +554,16 @@ func TestMalformedBotTokenRejectedBeforeConnection(t *testing.T) {
 		_, err := NewBot(token, "", nil, logger.NewDefault())
 		require.Error(t, err, "invalid token")
 	}
+}
+
+type busyReceiver struct{ bot *Bot }
+
+func (r *busyReceiver) Submit(in transport.Incoming, view transport.Presenter) {
+	cmd := transport.Commands{Agent: r.bot.agent}
+	reply := cmd.Hint(transport.CommandRequest{SessionID: in.SessionID, Language: r.bot.agent.GetConfig().DefaultLanguage, Busy: func() bool { return true }})
+	view.Reply(context.Background(), reply.Text)
+}
+
+func (*busyReceiver) Decide(transport.Incoming, transport.Presenter, string, bool) (*safety.ApprovalRequest, error) {
+	panic("unexpected decision")
 }

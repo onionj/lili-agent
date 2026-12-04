@@ -1,17 +1,18 @@
 package templates
 
-import "github.com/onionj/lili-agent/internal/locale"
-
 import (
 	"context"
 	"encoding/base64"
 	"fmt"
-	"net/url"
-	"strings"
-
 	"github.com/onionj/lili-agent/internal/agent"
+	"github.com/onionj/lili-agent/internal/locale"
 	"github.com/onionj/lili-agent/internal/safety"
+	"github.com/onionj/lili-agent/internal/tools"
+	"github.com/onionj/lili-agent/internal/transport"
 	"github.com/onionj/lili-agent/pkg/llm"
+	"net/url"
+	"strconv"
+	"strings"
 )
 
 func getSessionTitle(ctx context.Context, sessionID string, sessions []agent.SessionSummary) string {
@@ -50,11 +51,13 @@ templ ChatSessionRows(sessionID string, sessions []agent.SessionSummary) {
 			>
 				<span class="chat-session-source">
 					if strings.HasPrefix(s.ID, "tg:") {
-						<span title={ T(ctx, locale.ChatTelegram) } aria-label={ T(ctx, locale.ChatTelegram) }>@Icon("telegram", "svg-icon-sm")
-</span>
+						<span title={ T(ctx, locale.ChatTelegram) } aria-label={ T(ctx, locale.ChatTelegram) }>
+							@Icon("telegram", "svg-icon-sm")
+						</span>
 					} else {
-						<span title={ T(ctx, locale.ChatWeb) } aria-label={ T(ctx, locale.ChatWeb) }>@Icon("chat", "svg-icon-sm")
-</span>
+						<span title={ T(ctx, locale.ChatWeb) } aria-label={ T(ctx, locale.ChatWeb) }>
+							@Icon("chat", "svg-icon-sm")
+						</span>
 					}
 				</span>
 				<span class="chat-session-copy">
@@ -66,8 +69,9 @@ templ ChatSessionRows(sessionID string, sessions []agent.SessionSummary) {
 				<span class="chat-unread" hidden title={ T(ctx, locale.ChatUnreadMessages) } aria-label={ T(ctx, locale.ChatUnreadMessages) }></span>
 			</a>
 			<div class="chat-session-actions">
-				<span class="chat-session-pin" data-pinned-marker hidden aria-hidden="true">@Icon("pin", "svg-icon-sm")
-</span>
+				<span class="chat-session-pin" data-pinned-marker hidden aria-hidden="true">
+					@Icon("pin", "svg-icon-sm")
+				</span>
 				<button
 					type="button"
 					class="chat-session-icon"
@@ -154,7 +158,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 			data-session-id={ sessionID }
 			data-history-count={ fmt.Sprintf("%d", totalCount) }
 		>
-			<div class="chat-sidebar-scrim" aria-hidden="true" onclick="LiliChat.setChatSidebarOpen(false)"></div>
+			<div class="chat-sidebar-scrim" aria-hidden="true"></div>
 			<div class="chat-sessions-sidebar" id="chat-sessions-sidebar">
 				<div
 					class="chat-sidebar-resize"
@@ -218,7 +222,6 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 							type="button"
 							id="chat-sidebar-toggle"
 							class="chat-sidebar-toggle"
-							onclick="LiliChat.toggleChatSessionsSidebar()"
 							aria-controls="chat-sessions-sidebar"
 							aria-expanded="true"
 							aria-label={ T(ctx, locale.ChatConversations) }
@@ -270,69 +273,16 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 								<span style="font-size: 0.72rem; color: var(--text-muted); font-family: monospace;">ESC { T(ctx, locale.ChatToClose) }</span>
 							</div>
 							<div class="slash-popup-list" id="slash-popup-list">
-								<button type="button" class="slash-item" data-cmd="/help" onclick="LiliChat.selectSlashCommand('/help')">
-									<div class="slash-item-left">
-										<span class="slash-cmd-icon">👋</span>
-										<span class="slash-cmd-tag">/help</span>
-										<span class="slash-cmd-desc">{ T(ctx, locale.ChatSystemOverviewCapabilities) }</span>
-									</div>
-								</button>
-								<button type="button" class="slash-item" data-cmd="/clear" onclick="LiliChat.selectSlashCommand('/clear')">
-									<div class="slash-item-left">
-										<span class="slash-cmd-icon">🧹</span>
-										<span class="slash-cmd-tag">/clear</span>
-										<span class="slash-cmd-desc">{ T(ctx, locale.ChatClearThisSessionSHistory) }</span>
-									</div>
-								</button>
-								<button type="button" class="slash-item" data-cmd="/compact" onclick="LiliChat.selectSlashCommand('/compact')">
-									<div class="slash-item-left">
-										<span class="slash-cmd-icon">🗜️</span>
-										<span class="slash-cmd-tag">/compact</span>
-										<span class="slash-cmd-desc">{ T(ctx, locale.ChatIntelligentlySummarizeCompressChatHistory) }</span>
-									</div>
-								</button>
-								<button type="button" class="slash-item" data-cmd="/learn" onclick="LiliChat.selectSlashCommand('/learn ')">
-									<div class="slash-item-left">
-										<span class="slash-cmd-icon">🧠</span>
-										<span class="slash-cmd-tag">/learn</span>
-										<span class="slash-cmd-desc">{ T(ctx, locale.ChatExtractPreferencesAutoUpdateMemory) }</span>
-									</div>
-								</button>
-								<button type="button" class="slash-item" data-cmd="/memory" onclick="LiliChat.selectSlashCommand('/memory')">
-									<div class="slash-item-left">
-										<span class="slash-cmd-icon">📑</span>
-										<span class="slash-cmd-tag">/memory</span>
-										<span class="slash-cmd-desc">{ T(ctx, locale.ChatViewLongTermStoredFacts) }</span>
-									</div>
-								</button>
-								<button type="button" class="slash-item" data-cmd="/remember" onclick="LiliChat.selectSlashCommand('/remember ')">
-									<div class="slash-item-left">
-										<span class="slash-cmd-icon">✍️</span>
-										<span class="slash-cmd-tag">/remember</span>
-										<span class="slash-cmd-desc">{ T(ctx, locale.ChatSaveANewPersistentFactToMemory) }</span>
-									</div>
-								</button>
-								<button type="button" class="slash-item" data-cmd="/status" onclick="LiliChat.selectSlashCommand('/status')">
-									<div class="slash-item-left">
-										<span class="slash-cmd-icon">📊</span>
-										<span class="slash-cmd-tag">/status</span>
-										<span class="slash-cmd-desc">{ T(ctx, locale.ChatSessionHistoryStatsEstimatedTokens) }</span>
-									</div>
-								</button>
-								<button type="button" class="slash-item" data-cmd="/prompt" onclick="LiliChat.selectSlashCommand('/prompt')">
-									<div class="slash-item-left">
-										<span class="slash-cmd-icon">🔍</span>
-										<span class="slash-cmd-tag">/prompt</span>
-										<span class="slash-cmd-desc">{ T(ctx, locale.ChatInspectPromptBreakdownCacheEfficiency) }</span>
-									</div>
-								</button>
-								<button type="button" class="slash-item" data-cmd="/rename" onclick="LiliChat.selectSlashCommand('/rename')">
-									<div class="slash-item-left">
-										<span class="slash-cmd-icon">✨</span>
-										<span class="slash-cmd-tag">/rename</span>
-										<span class="slash-cmd-desc">{ T(ctx, locale.ChatNameCurrentSessionWithAi) }</span>
-									</div>
-								</button>
+								for _, command := range transport.CommandMenu() {
+									if command.Name != "start" && command.Name != "safety" {
+										<button type="button" class="slash-item" data-cmd={ "/" + command.Name } data-argument={ strconv.FormatBool(command.AcceptsText) } onclick="LiliChat.selectSlashCommand(this.dataset.cmd + (this.dataset.argument === 'true' ? ' ' : ''))">
+											<div class="slash-item-left">
+												<span class="slash-cmd-tag">{ "/" + command.Name }</span>
+												<span class="slash-cmd-desc">{ T(ctx, command.Description) }</span>
+											</div>
+										</button>
+									}
+								}
 							</div>
 						</div>
 						<div id="chat-selected-files" class="chat-selected-files" hidden></div>
@@ -422,7 +372,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 			const lifetime = new AbortController();
 			const { signal } = lifetime;
 			window.LiliChat = {
-				setChatSidebarOpen, toggleChatSessionsSidebar, selectSlashCommand, handleChatSubmit,
+				selectSlashCommand, handleChatSubmit,
 				toggleSlashMenu, toggleChatRecording, handleKeyDown, autoResize, handleMessageInput,
 				stopExecution, setPrompt, downloadWhiteboardSVG, toggleWhiteboardZoom, prevSlide, nextSlide, decideSafety,
 			};
@@ -685,6 +635,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 				return true;
 			}
 
+			document.getElementById('send-btn').addEventListener('pointerdown', preserveComposerFocus, {signal});
 			chatFileInput.addEventListener('change', () => {
 				addChatFiles(chatFileInput.files);
 				chatFileInput.value = '';
@@ -808,6 +759,14 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 					showUploadError(chatLabels.couldNotAccessTheMicrophone);
 				} finally {
 					openingMicrophone = false;
+				}
+			}
+
+			function preserveComposerFocus(event) {
+				const input = document.getElementById('message-input');
+				// Keep an active keyboard open without reopening one the user dismissed.
+				if (event.button === 0 && document.activeElement === input) {
+					event.preventDefault();
 				}
 			}
 
@@ -1354,7 +1313,6 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 			}
 
 			const chatSidebar = document.getElementById('chat-sessions-sidebar');
-			const chatSidebarToggle = document.getElementById('chat-sidebar-toggle');
 			const compactChat = compactNavigation;
 			const resizeHandle = document.getElementById('chat-sidebar-resize');
 			const minSidebar = 230;
@@ -1399,34 +1357,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 				resizeChatSidebar(value, true);
 			});
 
-			function setChatSidebarOpen(open) {
-				chatSidebar.toggleAttribute('data-closed', !open);
-				chatSidebarToggle.setAttribute('aria-expanded', String(open));
-				if (!open && chatSidebar.contains(document.activeElement)) chatSidebarToggle.focus();
-			}
-			function toggleChatSessionsSidebar() {
-				const open = chatSidebar.hasAttribute('data-closed');
-				setChatSidebarOpen(open);
-				if (!compactChat.matches) localStorage.setItem('lili_sessions_collapsed', String(!open));
-			}
-			function initChatSidebar() {
-				setChatSidebarOpen(!compactChat.matches && localStorage.getItem('lili_sessions_collapsed') !== 'true');
-				chatSidebar.closest('.chat-window').dataset.sidebarReady = 'true';
-			}
-			initChatSidebar();
 			if (!compactChat.matches) document.getElementById('message-input').focus({preventScroll:true});
-			sessionList.addEventListener('click', event => {
-				if (compactChat.matches && event.button === 0 && !event.ctrlKey && !event.metaKey &&
-					!event.shiftKey && !event.altKey && event.target.closest('a[data-session-key]')) {
-					setChatSidebarOpen(false);
-				}
-			}, {signal});
-			compactChat.addEventListener('change', initChatSidebar, { signal });
-			document.addEventListener('keydown', function(evt) {
-				if (evt.key === 'Escape' && compactChat.matches && !chatSidebar.hasAttribute('data-closed')) {
-					setChatSidebarOpen(false);
-				}
-			}, { signal });
 
 			async function downloadWhiteboardSVG(wbId) {
 				const image = document.querySelector('#svg-container-' + CSS.escape(wbId) + ' img');
@@ -1541,7 +1472,7 @@ templ ChatSafetyRequests(sessionID string, requests []*safety.ApprovalRequest) {
 	}
 }
 
-templ WhiteboardBlock(wb *WhiteboardDisplayData) {
+templ WhiteboardBlock(wb *tools.WhiteboardResult) {
 	<div class="whiteboard-card" id={ "wb-card-" + wb.ID }>
 		<div class="whiteboard-card-header">
 			<div style="display: flex; align-items: center; gap: 0.5rem;">
@@ -1658,9 +1589,9 @@ templ WhiteboardBlock(wb *WhiteboardDisplayData) {
 	</div>
 }
 
-templ FileAttachmentBlock(f *FileDisplayData) {
+templ FileAttachmentBlock(f *agent.ChatFile) {
 	<div class="chat-file-attachment-card">
-		if f.IsImage {
+		if f.IsImage() {
 			<div class="file-card-preview-wrapper">
 				<a href={ templ.SafeURL("/chat/file?path=" + url.QueryEscape(f.FilePath)) } target="_blank">
 					<img src={ "/chat/file?preview=1&path=" + url.QueryEscape(f.FilePath) } alt={ f.FileName } class="file-card-img-preview"/>
@@ -1670,7 +1601,7 @@ templ FileAttachmentBlock(f *FileDisplayData) {
 		<div class="file-card-info-row">
 			<div class="file-card-meta">
 				<div class="file-card-icon">
-					if f.IsImage {
+					if f.IsImage() {
 						<span>🖼️</span>
 					} else {
 						<span>📄</span>
@@ -1704,15 +1635,12 @@ templ ToolCallsBlock(toolCalls []agent.ToolExecutionRecord) {
 	if len(toolCalls) > 0 {
 		<div class="tool-calls-container">
 			for _, tc := range toolCalls {
-				if tc.Name == "whiteboard" {
-					if wb, ok := ParseWhiteboardResult(tc.Result); ok {
-						@WhiteboardBlock(wb)
-					}
+				{{ output := tc.Output() }}
+				if output.Board != nil {
+					@WhiteboardBlock(output.Board)
 				}
-				if tc.Name == "send_file" {
-					if fileData, ok := ParseSendFileResult(tc.Result); ok {
-						@FileAttachmentBlock(fileData)
-					}
+				if output.File != nil {
+					@FileAttachmentBlock(output.File)
 				}
 				@ToolCallDetail(tc, true)
 			}
@@ -1726,7 +1654,7 @@ templ ToolCallDetail(tc agent.ToolExecutionRecord, complete bool) {
 			<div class="tool-pill-left" style="display: flex; align-items: center; gap: 0.45rem;">
 				@ToolIcon(tc.Name)
 				<span class="tool-name-code">{ tc.Name }</span>
-				if requiresSafetyApproval(tc) {
+				if tc.Output().ApprovalID != "" {
 					<span class="tool-badge-running">{ T(ctx, locale.ChatBlockedBySafety) }</span>
 				} else if complete {
 					<span class="tool-badge-done">{ T(ctx, locale.ChatExecuted) }</span>

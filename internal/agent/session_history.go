@@ -10,13 +10,13 @@ import (
 
 const visibleHistory = `((role = 'user' AND trim(content) <> '') OR (` + completedReply + `))`
 
-func (s *SessionStore) FindSessionHistory(ctx context.Context, telegramChat, query string, limit, offset int) ([]tools.SessionHistorySummary, error) {
+func (s *SessionStore) FindSessionHistory(ctx context.Context, chatScope, query string, limit, offset int) ([]tools.SessionHistorySummary, error) {
 	const statement = `
 		WITH recent AS (
 			SELECT session_id, MAX(created_at) AS last_active
 			FROM agent_chat_messages
 			WHERE ` + visibleHistory + `
-			  AND (@chat = '' OR session_id = @chat OR session_id GLOB @topics)
+			  AND (@chat = '' OR session_id = @chat OR instr(session_id, @topics) = 1)
 			GROUP BY session_id
 		)
 		SELECT recent.session_id, substr(COALESCE(s.title, ''), 1, 120)
@@ -32,7 +32,7 @@ func (s *SessionStore) FindSessionHistory(ctx context.Context, telegramChat, que
 		ORDER BY recent.last_active DESC, recent.session_id
 		LIMIT @limit OFFSET @offset`
 	rows, err := s.db.QueryContext(ctx, statement,
-		sql.Named("chat", telegramChat), sql.Named("topics", telegramChat+":topic:*"), sql.Named("query", query),
+		sql.Named("chat", chatScope), sql.Named("topics", chatScope+":topic:"), sql.Named("query", query),
 		sql.Named("limit", limit), sql.Named("offset", offset))
 	if err != nil {
 		return nil, err
