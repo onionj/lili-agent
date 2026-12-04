@@ -99,3 +99,45 @@ func TestScheduleToolListsRemindersForCurrentConversation(t *testing.T) {
 	assert.Contains(t, gardeningList, "Water tomatoes")
 	assert.NotContains(t, gardeningList, "Buy tea")
 }
+
+func TestScheduleToolPausesNamedScheduleAcrossAdminChats(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	require.NoError(t, err)
+	defer db.Close()
+	ctx := t.Context()
+	for _, migration := range migrations.GetAll() {
+		require.NoError(t, migration.Up(ctx, db, &envs.Env{}))
+	}
+	manager := scheduler.NewManager(db)
+	tool := NewScheduleTool(manager)
+	first := scheduler.WithSession(ctx, "chat-first")
+	second := scheduler.WithSession(ctx, "chat-second")
+	create := json.RawMessage(`{"action":"create_cron","name":"Cedar QA Pulse","task_prompt":"Return the fixture marker","cron_expression":"* * * * *"}`)
+	_, err = tool.Execute(first, create)
+	require.NoError(t, err)
+	lookup := json.RawMessage(`{"action":"list","name":"Cedar QA Pulse"}`)
+	pause := json.RawMessage(`{"action":"pause","name":"  cedar  qa pulse  "}`)
+	reply, err := tool.Execute(second, lookup)
+	require.NoError(t, err)
+	require.NotContains(t, reply, "cedar-qa-pulse")
+	_, err = tool.Execute(second, pause)
+	require.ErrorContains(t, err, "no matching schedule")
+
+	admin := WithScheduleManagement(second)
+	reply, err = tool.Execute(admin, lookup)
+	require.NoError(t, err)
+	require.Contains(t, reply, "cedar-qa-pulse")
+	reply, err = tool.Execute(admin, pause)
+	require.NoError(t, err)
+	require.Contains(t, reply, "is paused")
+	jobs, err := manager.ListInSession(ctx, "chat-first")
+	require.NoError(t, err)
+	require.Len(t, jobs, 1)
+	require.Equal(t, "paused", jobs[0].Status)
+
+	_, err = tool.Execute(second, create)
+	require.ErrorContains(t, err, "schedule name \"cedar-qa-pulse\" is already in use")
+	jobs, err = manager.ListInSession(ctx, "chat-second")
+	require.NoError(t, err)
+	require.Empty(t, jobs)
+}

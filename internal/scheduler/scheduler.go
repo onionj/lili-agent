@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/onionj/lili-agent/internal/channel"
 	"github.com/onionj/lili-agent/internal/locale"
+	"github.com/onionj/lili-agent/internal/scheduler/jobname"
 	"github.com/onionj/lili-agent/pkg/logger"
 	"github.com/robfig/cron/v3"
 )
@@ -28,6 +29,7 @@ type Job struct {
 	ID          string              `json:"id"`
 	SessionID   string              `json:"session_id"`
 	Destination channel.Destination `json:"destination"`
+	Name        string              `json:"name,omitempty"`
 	TaskPrompt  string              `json:"task_prompt"`
 	ContextMode ContextMode         `json:"context_mode"`
 	Mode        Mode                `json:"mode"`
@@ -41,6 +43,8 @@ type Job struct {
 	CreatedAt   time.Time           `json:"created_at"`
 	UpdatedAt   time.Time           `json:"updated_at"`
 }
+
+const MaxNameLength = jobname.MaxLength
 
 type Manager struct {
 	db     *sql.DB
@@ -63,6 +67,17 @@ func (m *Manager) CreateReminder(ctx context.Context, sessionID string, text str
 func (m *Manager) Create(ctx context.Context, job Job) (*Job, error) {
 	now := time.Now().UTC()
 	job.ID = uuid.New().String()
+	explicitName := strings.TrimSpace(job.Name) != ""
+	baseName := jobname.Normalize(job.Name)
+	if explicitName && baseName == "" {
+		return nil, errors.New("schedule name must contain a letter or number")
+	}
+	if !explicitName {
+		baseName = jobname.FromPrompt(job.TaskPrompt, job.Mode == ModeTask)
+	}
+	if len([]rune(baseName)) > MaxNameLength {
+		return nil, fmt.Errorf("schedule name must be at most %d characters", MaxNameLength)
+	}
 	job.SessionID = deliverySession(job.SessionID)
 	if job.Destination.Channel == "" {
 		job.Destination = channel.DestinationFromContext(ctx)
@@ -100,16 +115,33 @@ func (m *Manager) Create(ctx context.Context, job Job) (*Job, error) {
 
 	query := `
 	INSERT INTO agent_schedules (
-		id, session_id, channel, destination_chat, destination_topic, task_prompt, mode, context_mode, cron_expr, run_at,
+		id, session_id, channel, destination_chat, destination_topic, name, task_prompt, mode, context_mode, cron_expr, run_at,
 		is_recurring, status, next_run_at, created_at, updated_at
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ ON CONFLICT(name) DO NOTHING`
 
-	_, err := m.db.ExecContext(ctx, query, job.ID, job.SessionID, job.Destination.Channel, job.Destination.Chat, job.Destination.Topic, job.TaskPrompt,
-		job.Mode, job.ContextMode, job.CronExpr, job.RunAt, job.IsRecurring, job.Status, job.NextRunAt, now, now)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create schedule: %w", err)
+	for number := 1; ; number++ {
+		job.Name = jobname.Candidate(baseName, number)
+		result, err := m.db.ExecContext(ctx, query, job.ID, job.SessionID, job.Destination.Channel, job.Destination.Chat, job.Destination.Topic, job.Name, job.TaskPrompt,
+			job.Mode, job.ContextMode, job.CronExpr, job.RunAt, job.IsRecurring, job.Status, job.NextRunAt, now, now)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return nil, fmt.Errorf("failed to create schedule: %w", err)
+		}
+		created, err := result.RowsAffected()
+		if err != nil {
+			return nil, err
+		}
+		if created == 1 {
+			return &job, nil
+		}
+		if explicitName {
+			return nil, fmt.Errorf("schedule name %q is already in use; choose a different name", job.Name)
+		}
 	}
-	return &job, nil
+
 }
 
 // ListAll returns all scheduled jobs.
@@ -122,9 +154,17 @@ func (m *Manager) ListInSession(ctx context.Context, sessionID string) ([]Job, e
 	return m.listJobs(ctx, "WHERE session_id = ? ORDER BY created_at DESC", sessionID)
 }
 
+// Find selects a unique name or ID, optionally within one conversation.
+func (m *Manager) Find(ctx context.Context, sessionID, id, name string) ([]Job, error) {
+	if id != "" {
+		return m.listJobs(ctx, "WHERE id = ? AND (? = '' OR session_id = ?)", id, sessionID, sessionID)
+	}
+	return m.listJobs(ctx, "WHERE name = ? AND (? = '' OR session_id = ?)", jobname.Normalize(name), sessionID, sessionID)
+}
+
 func (m *Manager) listJobs(ctx context.Context, clause string, args ...any) ([]Job, error) {
 	query := `
-	SELECT id, session_id, channel, destination_chat, destination_topic, task_prompt, mode, context_mode, COALESCE(cron_expr, ''), run_at,
+	SELECT id, session_id, channel, destination_chat, destination_topic, name, task_prompt, mode, context_mode, COALESCE(cron_expr, ''), run_at,
 	       is_recurring, status, last_run_at, next_run_at, COALESCE(last_result, ''), created_at, updated_at
 	FROM agent_schedules ` + clause
 
@@ -138,7 +178,7 @@ func (m *Manager) listJobs(ctx context.Context, clause string, args ...any) ([]J
 	for rows.Next() {
 		var j Job
 		err := rows.Scan(
-			&j.ID, &j.SessionID, &j.Destination.Channel, &j.Destination.Chat, &j.Destination.Topic, &j.TaskPrompt, &j.Mode, &j.ContextMode, &j.CronExpr,
+			&j.ID, &j.SessionID, &j.Destination.Channel, &j.Destination.Chat, &j.Destination.Topic, &j.Name, &j.TaskPrompt, &j.Mode, &j.ContextMode, &j.CronExpr,
 			&j.RunAt, &j.IsRecurring, &j.Status, &j.LastRunAt, &j.NextRunAt, &j.LastResult,
 			&j.CreatedAt, &j.UpdatedAt,
 		)
@@ -389,7 +429,7 @@ func (r *Runner) runJob(runCtx context.Context, job Job) {
 	if runCtx.Err() != nil {
 		return
 	}
-	message := DeliveryPrefix + runResult + hint
+	message := strings.TrimSpace(runResult) + hint + DeliveryFooter + job.Name
 
 	ctx, cancel := context.WithTimeout(runCtx, 10*time.Second)
 	defer cancel()
@@ -422,7 +462,7 @@ func (r *Runner) failureNotice(job Job, err error) (errorLine string, hint strin
 		errorLine = locale.Text(lang, locale.ScheduleIdle)
 	}
 	if job.IsRecurring {
-		hint = fmt.Sprintf(locale.Text(lang, locale.ScheduleStopHint), job.ID)
+		hint = fmt.Sprintf(locale.Text(lang, locale.ScheduleStopHint), job.Name)
 	}
 
 	return errorLine, hint

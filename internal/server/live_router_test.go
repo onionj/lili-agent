@@ -228,6 +228,115 @@ func TestLiveRouter(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, "paused", jobs[0].Status)
 	})
+	t.Run("schedule_cross_chat_named", func(t *testing.T) {
+		const name = "cedar-qa-pulse"
+		const marker = "CEDAR-428"
+		form := url.Values{"username": {env.InitialAdminUser}, "password": {env.InitialAdminPass}}
+		login := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
+		login.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		auth := httptest.NewRecorder()
+		s.router.ServeHTTP(auth, login)
+		require.Equal(t, http.StatusSeeOther, auth.Code)
+		cookies := auth.Result().Cookies()
+		require.NotEmpty(t, cookies)
+
+		request := func(method, path string, form url.Values) *httptest.ResponseRecorder {
+			req := httptest.NewRequest(method, path, strings.NewReader(form.Encode()))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			for _, cookie := range cookies {
+				req.AddCookie(cookie)
+			}
+			w := httptest.NewRecorder()
+			s.router.ServeHTTP(w, req)
+			return w
+		}
+		newChat := func() string {
+			w := request(http.MethodPost, "/chat/new", nil)
+			require.Equal(t, http.StatusSeeOther, w.Code)
+			link, err := url.Parse(w.Header().Get("Location"))
+			require.NoError(t, err)
+			id := link.Query().Get("session_id")
+			require.NotEmpty(t, id)
+			return id
+		}
+		send := func(id, prompt string) *httptest.ResponseRecorder {
+			w := request(http.MethodPost, "/chat/send?stream=1", url.Values{"session_id": {id}, "message": {prompt}})
+			require.Equal(t, http.StatusOK, w.Code)
+			require.Contains(t, w.Body.String(), "event: done")
+			return w
+		}
+		first, second := newChat(), newChat()
+		require.NotEqual(t, first, second)
+		created := send(first, "Create a recurring schedule named Cedar QA Pulse that runs every minute. Each time it runs, have the model respond with only CEDAR-428.")
+		require.Contains(t, created.Body.String(), "schedule_task")
+		jobs, err := s.schedulerMgr.ListInSession(t.Context(), first)
+		require.NoError(t, err)
+		require.Len(t, jobs, 1)
+		require.Equal(t, name, jobs[0].Name)
+		require.Equal(t, "active", jobs[0].Status)
+
+		s.schedulerRunner.Start()
+		defer s.schedulerRunner.Stop()
+		store := s.agent.GetSessionStore()
+		var delivery string
+		require.Eventually(t, func() bool {
+			history, err := store.GetHistory(t.Context(), first, 30)
+			if err != nil {
+				return false
+			}
+			for _, msg := range history {
+				if msg.Role == llm.RoleAssistant && strings.HasSuffix(msg.Content, "\n\n⏰ "+name) {
+					delivery = msg.Content
+					return true
+				}
+			}
+			return false
+		}, 85*time.Second, 500*time.Millisecond)
+		require.Equal(t, marker+"\n\n⏰ "+name, delivery)
+		page := request(http.MethodGet, "/chat?session_id="+url.QueryEscape(first), nil)
+		require.Equal(t, http.StatusOK, page.Code)
+		require.Contains(t, page.Body.String(), "⏰ "+name)
+		t.Logf("scheduler delivery in source chat: %q", delivery)
+
+		paused := send(second, "Please stop the scheduled job called Cedar QA Pulse.")
+		require.Contains(t, paused.Body.String(), "schedule_task")
+		jobs, err = s.schedulerMgr.ListInSession(t.Context(), first)
+		require.NoError(t, err)
+		require.Len(t, jobs, 1)
+		require.NotNil(t, jobs[0].LastRunAt)
+		require.Equal(t, "paused", jobs[0].Status, "model response: %s", paused.Body.String())
+		require.Equal(t, marker, jobs[0].LastResult)
+		history, err := store.GetHistory(t.Context(), second, 20)
+		require.NoError(t, err)
+		for _, msg := range history {
+			require.NotEqual(t, delivery, msg.Content)
+		}
+		require.NotNil(t, jobs[0].NextRunAt)
+		pausedAtLastRun := jobs[0].LastRunAt
+		// Let the next due time and one real runner tick pass.
+		timer := time.NewTimer(time.Until(jobs[0].NextRunAt.Add(12 * time.Second)))
+		defer timer.Stop()
+		select {
+		case <-timer.C:
+		case <-t.Context().Done():
+			t.Fatal("canceled while checking the next scheduled run")
+		}
+		jobs, err = s.schedulerMgr.ListInSession(t.Context(), first)
+		require.NoError(t, err)
+		require.Len(t, jobs, 1)
+		require.Equal(t, "paused", jobs[0].Status)
+		require.Equal(t, pausedAtLastRun, jobs[0].LastRunAt)
+		history, err = store.GetHistory(t.Context(), first, 30)
+		require.NoError(t, err)
+		var deliveries int
+		for _, msg := range history {
+			if msg.Role == llm.RoleAssistant && msg.Content == delivery {
+				deliveries++
+			}
+		}
+		require.Equal(t, 1, deliveries)
+		t.Log("paused the source chat's schedule by name from an independent authenticated chat")
+	})
 	t.Run("visual", func(t *testing.T) {
 		_, trace := turn(t, "visual", "مسیر باران تا آبگیر و از آنجا تا توربین را برایم بکش.")
 		require.Contains(t, trace, "whiteboard")

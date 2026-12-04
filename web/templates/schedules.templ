@@ -27,8 +27,12 @@ templ SchedulesPage(jobs []scheduler.Job) {
 					hx-target="#schedules-table-body"
 					hx-swap="afterbegin"
 					hx-on::config-request="const {parameters} = event.detail; if (parameters.type === 'reminder' && parameters.run_at) { const localTime = new Date(parameters.run_at); if (!Number.isNaN(localTime.getTime())) parameters.run_at = localTime.toISOString(); }"
-					hx-on::after-request="const error = this.querySelector('[role=alert]'); error.hidden = event.detail.successful; error.textContent = event.detail.successful ? '' : event.detail.xhr.responseText; if (event.detail.successful) { this.elements.task_prompt.value = ''; this.closest('details').open = false; this.closest('details').querySelector('summary').focus(); }"
+					hx-on::after-request="const error = this.querySelector('[role=alert]'); error.hidden = event.detail.successful; error.textContent = event.detail.successful ? '' : event.detail.xhr.responseText; if (event.detail.successful) { this.elements.task_prompt.value = ''; this.elements.name.value = ''; this.closest('details').open = false; this.closest('details').querySelector('summary').focus(); }"
 				>
+					<div class="form-group schedule-form-prompt">
+						<label class="form-label" for="schedule-name">{ T(ctx, locale.SchedulesName) }</label>
+						<input type="text" class="form-input" id="schedule-name" name="name" dir="auto" placeholder="daily-briefing" maxlength={ fmt.Sprint(scheduler.MaxNameLength) }/>
+					</div>
 					<div class="form-group schedule-form-prompt">
 						<label class="form-label" for="task-prompt">{ T(ctx, locale.SchedulesInstructionOrReminder) }</label>
 						<textarea id="task-prompt" name="task_prompt" class="form-textarea" dir="auto" rows="3" required></textarea>
@@ -64,7 +68,6 @@ templ SchedulesPage(jobs []scheduler.Job) {
 					</div>
 				</form>
 			</details>
-
 			@ScheduleList(jobs)
 		</div>
 	}
@@ -106,6 +109,9 @@ templ ScheduleContextOptions(mode scheduler.ContextMode) {
 templ ScheduleRow(job scheduler.Job) {
 	<tr id={ "job-row-" + job.ID } class="schedule-row" role="row">
 		<td class="schedule-task" role="cell">
+			if job.Name != "" {
+				<strong dir="auto">{ job.Name }</strong>
+			}
 			<p dir="auto">{ job.TaskPrompt }</p>
 			<a href={ templ.URL("/chat?session_id=" + url.QueryEscape(job.SessionID)) } class="schedule-meta"><bdi dir="ltr">{ job.SessionID }</bdi></a>
 		</td>

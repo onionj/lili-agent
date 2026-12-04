@@ -140,6 +140,51 @@ func TestWebNewChatsHaveDistinctSessionIDs(t *testing.T) {
 	}
 }
 
+func TestWebNewChatDoesNotInheritDeletedTitle(t *testing.T) {
+	ag, router, cleanup := setupTestAgent(t)
+	defer cleanup()
+	handlers.NewWebHandler(ag, nil, nil, nil, nil, logger.NewDefault()).RegisterRoutes(router)
+
+	const oldID = "chat-deleted-fixture"
+	const oldTitle = "Deleted title fixture"
+	store := ag.GetSessionStore()
+	require.NoError(t, store.CreateSession(t.Context(), oldID, "en"))
+	require.NoError(t, store.SetSessionTitle(t.Context(), oldID, oldTitle))
+
+	form := url.Values{"session_id": {oldID}, "from_session": {oldID}}
+	request := httptest.NewRequest(http.MethodPost, "/chat/session/delete", strings.NewReader(form.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	deleted := httptest.NewRecorder()
+	router.ServeHTTP(deleted, request)
+	require.Equal(t, http.StatusSeeOther, deleted.Code)
+
+	created := httptest.NewRecorder()
+	router.ServeHTTP(created, httptest.NewRequest(http.MethodPost, "/chat/new", nil))
+	require.Equal(t, http.StatusSeeOther, created.Code)
+	location, err := url.Parse(created.Header().Get("Location"))
+	require.NoError(t, err)
+	id := location.Query().Get("session_id")
+	require.NotEmpty(t, id)
+	require.NotEqual(t, oldID, id)
+
+	form = url.Values{"session_id": {id}, "message": {"A new and unrelated conversation"}}
+	request = httptest.NewRequest(http.MethodPost, "/chat/send", strings.NewReader(form.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	sent := httptest.NewRecorder()
+	router.ServeHTTP(sent, request)
+	require.Equal(t, http.StatusOK, sent.Code)
+	require.Eventually(t, func() bool {
+		title, err := store.GetSessionTitle(t.Context(), id)
+		return err == nil && title == "Hello from Lili Agent!"
+	}, time.Second, 10*time.Millisecond)
+
+	page := httptest.NewRecorder()
+	router.ServeHTTP(page, httptest.NewRequest(http.MethodGet, location.String(), nil))
+	require.Equal(t, http.StatusOK, page.Code)
+	require.NotContains(t, page.Body.String(), oldTitle)
+	require.Contains(t, page.Body.String(), "Hello from Lili Agent!")
+}
+
 func TestWebClearHistoryControlEncodesSessionID(t *testing.T) {
 	ag, router, cleanup := setupTestAgent(t)
 	defer cleanup()

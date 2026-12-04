@@ -18,7 +18,10 @@ const (
 	ContextBoth         ContextMode = "conversation_and_previous_run"
 )
 
-const DeliveryPrefix = "⏰ "
+const (
+	DeliveryPrefix = "⏰ "
+	DeliveryFooter = "\n\n" + DeliveryPrefix
+)
 
 type RunContext struct {
 	JobID               string

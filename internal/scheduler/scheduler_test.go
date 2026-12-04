@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -41,7 +42,7 @@ func TestRunnerDeliversReminderToOriginWithoutRunningTask(t *testing.T) {
 
 	// IDs are opaque to the scheduler; other adapters can use nonnumeric threads.
 	newChannel := channel.Destination{Channel: "example", Chat: "team/general", Topic: "planning"}
-	_, err = manager.CreateReminder(channel.WithDestination(ctx, newChannel), "example-session", "Review plan", runAt)
+	_, err = manager.Create(channel.WithDestination(ctx, newChannel), Job{SessionID: "example-session", Name: "Planning review", TaskPrompt: "Review plan", Mode: ModeReminder, RunAt: &runAt})
 	require.NoError(t, err)
 	_, err = manager.CreateReminder(ctx, "chat-web", "Read notes", runAt)
 	require.NoError(t, err)
@@ -60,7 +61,7 @@ func TestRunnerDeliversReminderToOriginWithoutRunningTask(t *testing.T) {
 		},
 		testRegistry(t, testAdapter{"example", func(_ context.Context, d channel.Destination, message string) error {
 			require.Equal(t, newChannel, d)
-			require.Equal(t, "⏰ Review plan", message)
+			require.Equal(t, "Review plan\n\n⏰ planning-review", message)
 			notifications++
 			return nil
 		}}, testAdapter{"telegram", func(_ context.Context, d channel.Destination, message string) error {
@@ -78,9 +79,9 @@ func TestRunnerDeliversReminderToOriginWithoutRunningTask(t *testing.T) {
 
 	require.Equal(t, 2, notifications)
 	want := map[string]string{
-		"example-session": "⏰ Review plan", "chat-web": "⏰ Read notes",
-		"tg:-100123456:topic:42": "⏰ python: pick up the Python book",
-		"web-default":            "⏰ Call Mina",
+		"example-session": "Review plan\n\n⏰ planning-review", "chat-web": "Read notes\n\n⏰ read-notes",
+		"tg:-100123456:topic:42": "python: pick up the Python book\n\n⏰ python-pick-up-the-python-book",
+		"web-default":            "Call Mina\n\n⏰ call-mina",
 	}
 	rows, err := db.Query("SELECT session_id, message FROM deliveries")
 	if err != nil {
@@ -103,7 +104,7 @@ func TestRunnerDeliversReminderToOriginWithoutRunningTask(t *testing.T) {
 	if len(want) != 0 {
 		t.Fatalf("missing deliveries: %v", want)
 	}
-	if chatID != "-100123456" || threadID != "42" || notification != "⏰ python: pick up the Python book" {
+	if chatID != "-100123456" || threadID != "42" || notification != "python: pick up the Python book\n\n⏰ python-pick-up-the-python-book" {
 		t.Fatalf("wrong Telegram notification: %s %s %q", chatID, threadID, notification)
 	}
 }
@@ -119,7 +120,7 @@ func TestRecurringFailureIncludesPauseInstructionsInDelivery(t *testing.T) {
 	manager := NewManager(db)
 	job, err := manager.Create(ctx, Job{
 		SessionID: "tg:42", Destination: channel.Destination{Channel: "telegram", Chat: "42"}, Mode: ModeTask, ContextMode: ContextBoth,
-		TaskPrompt: "Check the forecast", CronExpr: "*/5 * * * *",
+		Name: "Weather report", TaskPrompt: "Check the forecast", CronExpr: "*/5 * * * *",
 	})
 	require.NoError(t, err)
 
@@ -146,7 +147,8 @@ func TestRecurringFailureIncludesPauseInstructionsInDelivery(t *testing.T) {
 	require.Contains(t, history, "Partial output")
 	require.NotContains(t, history, job.TaskPrompt)
 	require.Contains(t, history, "Execution timed out")
-	require.Contains(t, history, "Pause schedule "+job.ID)
+	require.Contains(t, history, "Pause schedule "+job.Name)
+	require.True(t, strings.HasSuffix(history, "\n\n⏰ weather-report"))
 	require.Equal(t, telegram, history)
 	jobs, err := manager.ListAll(ctx)
 	require.NoError(t, err)
@@ -246,7 +248,7 @@ func TestLegacySchedulesDeliverAfterUpgrade(t *testing.T) {
 	var sessions []string
 	var sent []channel.Destination
 	runner := NewRunner(mgr, logger.NewDefault(), nil, func(_ context.Context, _ *sql.Tx, id, msg string) error {
-		require.Equal(t, DeliveryPrefix+"fixture", msg)
+		require.True(t, strings.HasPrefix(msg, "fixture"+DeliveryFooter+"fixture"))
 		sessions = append(sessions, id)
 		return nil
 	}, testRegistry(t, testAdapter{"telegram", func(_ context.Context, d channel.Destination, _ string) error { sent = append(sent, d); return nil }}))

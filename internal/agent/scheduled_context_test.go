@@ -23,6 +23,7 @@ func TestScheduledContextKeepsStablePrefixAndBoundsDynamicInput(t *testing.T) {
 		require.NoError(t, store.AddMessage(ctx, sessionID, llm.Message{Role: llm.RoleUser, Content: "Recent detail " + strings.Repeat("الف", 400)}))
 	}
 	require.NoError(t, store.AddMessage(ctx, sessionID, llm.Message{Role: llm.RoleAssistant, Content: "⏰ Old scheduled delivery"}))
+	require.NoError(t, store.AddMessage(ctx, sessionID, llm.Message{Role: llm.RoleAssistant, Content: "New scheduled delivery\n\n⏰ Forecast"}))
 	require.NoError(t, store.AddMessage(ctx, sessionID, llm.Message{Role: llm.RoleTool, Content: "Internal output"}))
 	require.NoError(t, ag.memoryManager.Save(ctx, "Unrelated global preference"))
 	require.NoError(t, ag.memoryManager.Save(ctx, "Project codename is Cedar."))
@@ -60,6 +61,7 @@ func TestScheduledContextKeepsStablePrefixAndBoundsDynamicInput(t *testing.T) {
 	for _, msg := range extended {
 		require.NotContains(t, msg.Content, "Old unrelated detail")
 		require.NotContains(t, msg.Content, "Old scheduled delivery")
+		require.NotContains(t, msg.Content, "New scheduled delivery")
 		require.NotContains(t, msg.Content, "Internal output")
 		require.NotContains(t, msg.Content, "Unrelated global preference")
 	}

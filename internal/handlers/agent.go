@@ -70,7 +70,7 @@ func (h *AgentHandler) RegisterRoutes(rg *gin.RouterGroup, requirePerm func(type
 func apiTurnContext(c *gin.Context, sessionID string) context.Context {
 	ctx := c.Request.Context()
 	if auth, ok := middleware.GetAuthInfo(c); ok && slices.Contains(auth.Roles, "admin") {
-		return tools.WithAdminSessionHistory(ctx, sessionID)
+		return tools.WithScheduleManagement(tools.WithAdminSessionHistory(ctx, sessionID))
 	}
 	return ctx
 }

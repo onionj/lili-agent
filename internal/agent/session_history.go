@@ -59,11 +59,12 @@ func (s *SessionStore) readSessionHistory(ctx context.Context, sessionID string,
 		SELECT role, substr(content, 1, @max_chars), length(content) > @max_chars
 		FROM agent_chat_messages
 		WHERE session_id = @session AND ` + visibleHistory + `
-		  AND (@deliveries OR role <> 'assistant' OR instr(content, @prefix) <> 1)
+		  AND (@deliveries OR role <> 'assistant' OR (instr(content, @prefix) <> 1 AND instr(content, @footer) = 0))
 		ORDER BY created_at DESC, rowid DESC
 		LIMIT @limit OFFSET @offset`
 	rows, err := s.db.QueryContext(ctx, statement, sql.Named("max_chars", maxChars),
 		sql.Named("deliveries", includeDeliveries), sql.Named("prefix", scheduler.DeliveryPrefix),
+		sql.Named("footer", scheduler.DeliveryFooter),
 		sql.Named("session", sessionID), sql.Named("limit", limit), sql.Named("offset", offset))
 	if err != nil {
 		return nil, err

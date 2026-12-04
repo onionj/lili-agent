@@ -488,7 +488,7 @@ func (h *WebHandler) ChatSend(c *gin.Context) {
 	value, _ := c.Get("web_roles")
 	roles, _ := value.([]string)
 	if slices.Contains(roles, "admin") {
-		turnCtx = tools.WithAdminSessionHistory(turnCtx, sessionID)
+		turnCtx = tools.WithScheduleManagement(tools.WithAdminSessionHistory(turnCtx, sessionID))
 		turnCtx = safety.WithWebApprovalRequests(turnCtx)
 		turnCtx = agent.WithBackgroundReview(turnCtx)
 	}
@@ -871,6 +871,7 @@ func (h *WebHandler) ScheduleAdd(c *gin.Context) {
 	}
 
 	taskPrompt := strings.TrimSpace(c.PostForm("task_prompt"))
+	name := c.PostForm("name")
 	schedType := c.DefaultPostForm("type", "cron")
 	cronExpr := strings.TrimSpace(c.PostForm("cron_expr"))
 	runAtStr := strings.TrimSpace(c.PostForm("run_at"))
@@ -894,13 +895,13 @@ func (h *WebHandler) ScheduleAdd(c *gin.Context) {
 			c.String(http.StatusBadRequest, templates.T(c.Request.Context(), locale.ScheduleTimeInvalid)+err.Error())
 			return
 		}
-		job, err = h.schedulerMgr.CreateReminder(c.Request.Context(), sessionID, taskPrompt, runAt.UTC())
+		job, err = h.schedulerMgr.Create(c.Request.Context(), scheduler.Job{SessionID: sessionID, Name: name, TaskPrompt: taskPrompt, Mode: scheduler.ModeReminder, RunAt: &runAt})
 	} else {
 		if cronExpr == "" {
 			cronExpr = "*/30 * * * *"
 		}
 		job, err = h.schedulerMgr.Create(c.Request.Context(), scheduler.Job{
-			SessionID: sessionID, TaskPrompt: taskPrompt, Mode: scheduler.ModeTask, CronExpr: cronExpr,
+			SessionID: sessionID, Name: name, TaskPrompt: taskPrompt, Mode: scheduler.ModeTask, CronExpr: cronExpr,
 			ContextMode: scheduler.ContextMode(c.PostForm("context_mode")),
 		})
 	}

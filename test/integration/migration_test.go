@@ -23,7 +23,7 @@ func TestInitialMigration(t *testing.T) {
 	env := &envs.Env{}
 	applied, err := manager.RunMigrations(ctx, env)
 	require.NoError(t, err)
-	require.Equal(t, []string{"001", "002", "003", "004", "005", "006", "007", "008"}, applied)
+	require.Equal(t, []string{"001", "002", "003", "004", "005", "006", "007", "008", "009"}, applied)
 
 	admin, err := db.Roles.GetByName(ctx, "admin")
 	require.NoError(t, err)
@@ -39,12 +39,15 @@ func TestInitialMigration(t *testing.T) {
 	_, err = db.SQL.ExecContext(ctx, `INSERT INTO agent_chat_messages(id,session_id,role,content,created_at,files,prefix) VALUES('m','s','user','text',CURRENT_TIMESTAMP,'[{"name":"attachment"}]','timestamp')`)
 	require.NoError(t, err)
 	// The migration manager records the version after the schema transaction commits.
-	_, err = db.SQL.ExecContext(ctx, "DELETE FROM schema_migrations WHERE version IN ('007','008')")
+	_, err = db.SQL.ExecContext(ctx, "DELETE FROM schema_migrations WHERE version IN ('007','008','009')")
 	require.NoError(t, err)
 	applied, err = manager.RunMigrations(ctx, env)
 	require.NoError(t, err)
-	require.Equal(t, []string{"007", "008"}, applied)
+	require.Equal(t, []string{"007", "008", "009"}, applied)
 	rolledBack, err := manager.Rollback(ctx, env)
+	require.NoError(t, err)
+	require.Equal(t, "009", rolledBack)
+	rolledBack, err = manager.Rollback(ctx, env)
 	require.NoError(t, err)
 	require.Equal(t, "008", rolledBack)
 	rolledBack, err = manager.Rollback(ctx, env)
@@ -59,8 +62,11 @@ func TestInitialMigration(t *testing.T) {
 	require.NoError(t, db.SQL.QueryRowContext(ctx, `SELECT prefix,files FROM agent_chat_messages WHERE id='m'`).Scan(&prefix, &files))
 	require.Equal(t, "timestamp", prefix)
 	require.Equal(t, `[{"name":"attachment"}]`, files)
-	_, err = manager.Rollback(ctx, env)
-	require.NoError(t, err)
+	for _, version := range []string{"009", "008"} {
+		rolledBack, err = manager.Rollback(ctx, env)
+		require.NoError(t, err)
+		require.Equal(t, version, rolledBack)
+	}
 	rolledBack, err = manager.Rollback(ctx, env)
 	require.NoError(t, err)
 	require.Equal(t, "007", rolledBack)
@@ -97,5 +103,5 @@ func TestInitialMigration(t *testing.T) {
 
 	applied, err = manager.RunMigrations(ctx, env)
 	require.NoError(t, err)
-	require.Equal(t, []string{"001", "002", "003", "004", "005", "006", "007", "008"}, applied)
+	require.Equal(t, []string{"001", "002", "003", "004", "005", "006", "007", "008", "009"}, applied)
 }

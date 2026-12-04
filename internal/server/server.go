@@ -22,6 +22,7 @@ import (
 	"github.com/onionj/lili-agent/internal/channel"
 	"github.com/onionj/lili-agent/internal/database"
 	"github.com/onionj/lili-agent/internal/handlers"
+	"github.com/onionj/lili-agent/internal/locale"
 	"github.com/onionj/lili-agent/internal/middleware"
 	"github.com/onionj/lili-agent/internal/prompt"
 	"github.com/onionj/lili-agent/internal/safety"
@@ -194,20 +195,25 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 		}
 		switch output := res.(type) {
 		case tools.CodeExecutionResult:
+			stdout := strings.TrimSpace(output.Stdout)
+			stderr := strings.TrimSpace(output.Stderr)
 			if !output.Success {
 				details := output.ErrorMessage
-				if output.Stderr != "" {
-					details += "\n" + output.Stderr
+				if stderr != "" {
+					details += "\n" + stderr
 				}
-				return output.Stdout, fmt.Errorf("%s", details)
+				return stdout, fmt.Errorf("%s", details)
 			}
+			if text := strings.TrimSpace(stdout + "\n" + stderr); text != "" {
+				return text, nil
+			}
+			return locale.Text(ag.GetConfig().DefaultLanguage, locale.ScheduleCommandCompleted), nil
 		case map[string]any:
 			if output["status"] == "requires_user_approval" {
 				return "", fmt.Errorf("code execution requires approval (request %v)", output["approval_request_id"])
 			}
 		}
-		b, _ := json.Marshal(res)
-		return string(b), nil
+		return "", fmt.Errorf("unexpected scheduled command result %T", res)
 	})
 
 	server := &Server{

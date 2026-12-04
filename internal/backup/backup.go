@@ -506,7 +506,7 @@ func ApplyPending(ctx context.Context, env *envs.Env, log *logger.Logger) (recov
 			"SELECT id, name, permissions, created_at, updated_at FROM roles LIMIT 0",
 			"SELECT id, username, display_name, password_hash, roles, is_active, created_at, updated_at, deleted_at, deleted_reason FROM users LIMIT 0",
 			"SELECT key, value, updated_at FROM agent_settings LIMIT 0",
-			"SELECT id, session_id, channel, destination_chat, destination_topic, task_prompt, mode, context_mode, cron_expr, run_at, is_recurring, status, last_run_at, next_run_at, last_result, created_at, updated_at FROM agent_schedules LIMIT 0",
+			"SELECT id, session_id, channel, destination_chat, destination_topic, name, task_prompt, mode, context_mode, cron_expr, run_at, is_recurring, status, last_run_at, next_run_at, last_result, created_at, updated_at FROM agent_schedules LIMIT 0",
 			"SELECT id, session_id, model, prompt_tokens, completion_tokens, cached_tokens, total_tokens, duration_ms, tool_iterations, user_query, created_at FROM agent_token_logs LIMIT 0",
 			"SELECT id, session_id, role, content, tool_calls, tool_call_id, created_at, prefix, files FROM agent_chat_messages LIMIT 0",
 			"SELECT id, title, created_at, updated_at FROM agent_sessions LIMIT 0",

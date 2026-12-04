@@ -340,6 +340,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 								class="claude-textarea"
 								placeholder={ T(ctx, locale.ChatMessageLili) }
 								rows="1"
+								enterkeyhint="enter"
 								onkeydown="LiliChat.handleKeyDown(event)"
 								oninput="LiliChat.autoResize(this); LiliChat.handleMessageInput(this);"
 							></textarea>
@@ -556,7 +557,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 					closeSlashMenu();
 					return;
 				}
-				if (e.key === 'Enter' && !e.shiftKey) {
+				if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !compactNavigation.matches) {
 					e.preventDefault();
 					closeSlashMenu();
 					handleChatSubmit(e);
