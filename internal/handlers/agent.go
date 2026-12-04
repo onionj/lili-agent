@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -67,10 +66,10 @@ func (h *AgentHandler) RegisterRoutes(rg *gin.RouterGroup, requirePerm func(type
 	register(http.MethodGet, "/memories", types.PermissionAgentPromptRead, h.ListMemories)
 }
 
-func apiTurnContext(c *gin.Context, sessionID string) context.Context {
+func apiTurnContext(c *gin.Context) context.Context {
 	ctx := c.Request.Context()
-	if auth, ok := middleware.GetAuthInfo(c); ok && slices.Contains(auth.Roles, "admin") {
-		return tools.WithScheduleManagement(tools.WithAdminSessionHistory(ctx, sessionID))
+	if _, ok := middleware.GetAuthInfo(c); ok {
+		return tools.WithSharedSessions(ctx)
 	}
 	return ctx
 }
@@ -88,7 +87,7 @@ func (h *AgentHandler) Chat(c *gin.Context) {
 		sessionID = uuid.New().String()
 	}
 
-	resp, err := h.agent.Process(apiTurnContext(c, sessionID), sessionID, req.Message)
+	resp, err := h.agent.Process(apiTurnContext(c), sessionID, req.Message)
 	if err != nil {
 		h.logger.Error("agent chat failed", map[string]any{"error": err.Error(), "session_id": sessionID})
 		response.Error(c, &types.APIError{
@@ -173,7 +172,7 @@ func (h *AgentHandler) ChatStream(c *gin.Context) {
 		return true
 	}
 
-	ctx := apiTurnContext(c, sessionID)
+	ctx := apiTurnContext(c)
 
 	// Initial session announcement
 	sendSSE("start", sessionID)

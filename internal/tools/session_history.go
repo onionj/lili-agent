@@ -5,45 +5,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 )
 
-type sessionHistoryKey struct{}
+type sharedSessionsKey struct{}
 
-type sessionHistoryAccess struct {
-	chatScope string
+// WithSharedSessions grants an authorized interactive turn access to the
+// installation's conversation history and schedules.
+func WithSharedSessions(ctx context.Context) context.Context {
+	return context.WithValue(ctx, sharedSessionsKey{}, true)
 }
 
-// WithAdminSessionHistory grants access for an authenticated admin turn. A
-// turn inside a Telegram conversation retains that chat's scope.
-func WithAdminSessionHistory(ctx context.Context, sessionID string) context.Context {
-	if chat, telegram := strings.CutPrefix(sessionID, "tg:"); telegram {
-		chat, _, _ = strings.Cut(chat, ":")
-		chatID, err := strconv.ParseInt(chat, 10, 64)
-		if err != nil {
-			return ctx
-		}
-		return WithTelegramSessionHistory(ctx, chatID)
-	}
-	return context.WithValue(ctx, sessionHistoryKey{}, sessionHistoryAccess{})
-}
-
-// WithTelegramSessionHistory allows history retrieval within the chat from
-// the accepted Telegram update, including its saved topics.
-func WithTelegramSessionHistory(ctx context.Context, chatID int64) context.Context {
-	if chatID == 0 {
-		return ctx
-	}
-	return WithChatSessionHistory(ctx, fmt.Sprintf("tg:%d", chatID))
-}
-
-// WithChatSessionHistory scopes retrieval to a verified chat and its :topic: sessions.
-func WithChatSessionHistory(ctx context.Context, chatSession string) context.Context {
-	if chatSession == "" {
-		return ctx
-	}
-	return context.WithValue(ctx, sessionHistoryKey{}, sessionHistoryAccess{chatScope: chatSession})
+func hasSharedSessions(ctx context.Context) bool {
+	return ctx.Value(sharedSessionsKey{}) == true
 }
 
 type SessionHistorySummary struct {
@@ -58,7 +32,7 @@ type SessionHistoryMessage struct {
 }
 
 type sessionHistoryStore interface {
-	FindSessionHistory(ctx context.Context, chatScope, query string, limit, offset int) ([]SessionHistorySummary, error)
+	FindSessionHistory(ctx context.Context, query string, limit, offset int) ([]SessionHistorySummary, error)
 	ReadSessionHistory(ctx context.Context, sessionID string, limit, offset int) ([]SessionHistoryMessage, error)
 }
 
@@ -91,8 +65,7 @@ func (*SessionHistoryTool) Parameters() map[string]any {
 }
 
 func (t *SessionHistoryTool) Execute(ctx context.Context, rawArgs json.RawMessage) (any, error) {
-	access, allowed := ctx.Value(sessionHistoryKey{}).(sessionHistoryAccess)
-	if !allowed {
+	if !hasSharedSessions(ctx) {
 		return nil, errors.New("session history is unavailable for this turn")
 	}
 
@@ -119,7 +92,7 @@ func (t *SessionHistoryTool) Execute(ctx context.Context, rawArgs json.RawMessag
 		if len([]rune(query)) > 200 {
 			return nil, errors.New("session history query exceeds 200 characters")
 		}
-		sessions, err := t.store.FindSessionHistory(ctx, access.chatScope, query, args.Limit+1, args.Offset)
+		sessions, err := t.store.FindSessionHistory(ctx, query, args.Limit+1, args.Offset)
 		if err != nil {
 			return nil, fmt.Errorf("list session history: %w", err)
 		}
@@ -133,9 +106,6 @@ func (t *SessionHistoryTool) Execute(ctx context.Context, rawArgs json.RawMessag
 		id := strings.TrimSpace(args.SessionID)
 		if id == "" {
 			return nil, errors.New("session_id is required to read conversation history")
-		}
-		if access.chatScope != "" && id != access.chatScope && !strings.HasPrefix(id, access.chatScope+":topic:") {
-			return nil, errors.New("session history is unavailable for this conversation")
 		}
 		messages, err := t.store.ReadSessionHistory(ctx, id, args.Limit+1, args.Offset)
 		if err != nil {

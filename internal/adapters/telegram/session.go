@@ -59,10 +59,9 @@ func (b *Bot) handleMessage(msg *Message) {
 	}
 	target := telegramTarget{chatID: msg.Chat.ID, threadID: msg.topicID(), typingThreadID: msg.typingTopicID()}
 	in := transport.Incoming{
-		Turn:         transport.Turn{Destination: notificationDestination(target.chatID, target.threadID), Origin: origin + ")"},
-		SessionID:    telegramSessionID(target.chatID, target.threadID),
-		HistoryScope: telegramSessionID(target.chatID, 0),
-		Text:         text, BotName: b.username, CanManageSafety: true,
+		Turn:      transport.Turn{Destination: notificationDestination(target.chatID, target.threadID), Origin: origin + ")"},
+		SessionID: telegramSessionID(target.chatID, target.threadID),
+		Text:      text, BotName: b.username, CanManageSafety: true,
 	}
 	for _, file := range files {
 		in.Files = append(in.Files, func(ctx context.Context) (attachments.Received, error) { return b.receiveAttachment(ctx, file) })

@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestSessionHistoryToolSearchReadAndScope(t *testing.T) {
+func TestSessionHistoryToolSearchAndReadRequireSharedAccess(t *testing.T) {
 	ag, _ := setupTestAgent(t, nil)
 	store := ag.GetSessionStore()
 	tool := tools.NewSessionHistoryTool(store)
@@ -42,30 +42,27 @@ func TestSessionHistoryToolSearchReadAndScope(t *testing.T) {
 	}
 	_, err := tool.Execute(ctx, json.RawMessage(`{"action":"list"}`))
 	require.Error(t, err)
-	telegram := tools.WithTelegramSessionHistory(ctx, -42)
-	list := execute(telegram, `{"action":"list","query":"نسخه"}`)
+	shared := tools.WithSharedSessions(ctx)
+	list := execute(shared, `{"action":"list","query":"نسخه"}`)
 	require.Contains(t, list, topic)
 	require.Contains(t, list, sibling)
-	require.NotContains(t, list, unrelated)
-	require.NotContains(t, list, "web-other")
-	require.NotContains(t, execute(telegram, `{"action":"list","query":"private payload"}`), topic)
+	require.Contains(t, list, unrelated)
+	require.Contains(t, list, "web-other")
+	require.NotContains(t, execute(shared, `{"action":"list","query":"private payload"}`), topic)
 
-	latest := execute(telegram, `{"action":"read","session_id":"tg:-42:topic:7","limit":1}`)
+	latest := execute(shared, `{"action":"read","session_id":"tg:-42:topic:7","limit":1}`)
 	require.Contains(t, latest, "پاسخ نهایی")
 	require.Contains(t, latest, `"next_offset":1`)
-	older := execute(telegram, `{"action":"read","session_id":"tg:-42:topic:7","offset":1}`)
+	older := execute(shared, `{"action":"read","session_id":"tg:-42:topic:7","offset":1}`)
 	require.Contains(t, older, "نسخهٔ اصلی")
 	require.NotContains(t, older, "internal")
 	require.NotContains(t, older, "private payload")
 
-	_, err = tool.Execute(telegram, json.RawMessage(`{"action":"read","session_id":"tg:-421:topic:7"}`))
-	require.Error(t, err)
-	admin := tools.WithAdminSessionHistory(ctx, "web-default")
-	require.Contains(t, execute(admin, `{"action":"list","query":"نسخه"}`), unrelated)
+	require.Contains(t, execute(shared, `{"action":"read","session_id":"tg:-421:topic:7"}`), "نسخهٔ خصوصی")
 	add("web-other", "assistant", strings.Repeat("الف", 2000))
-	require.Contains(t, execute(admin, `{"action":"read","session_id":"web-other"}`), `"truncated":true`)
+	require.Contains(t, execute(shared, `{"action":"read","session_id":"web-other"}`), `"truncated":true`)
 
-	_, err = tool.Execute(tools.WithAdminSessionHistory(ctx, topic), json.RawMessage(`{"action":"read","session_id":"web-other"}`))
+	_, err = tool.Execute(ctx, json.RawMessage(`{"action":"read","session_id":"web-other"}`))
 	require.Error(t, err)
 }
 

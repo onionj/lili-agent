@@ -24,7 +24,9 @@ These declarations make a missing or mismatched method a compile error.
 
 ## Connect inbound messages and commands
 
-Verify the platform sender before accepting a message or button interaction. Scope the stable session ID to the channel and conversation. Set `Incoming.Destination` to the registered channel ID and source chat and topic. Keep those IDs consistent across messages, approvals and notifications. Set `HistoryScope` to a verified chat's session key if that chat can read its own saved topics. Grant `CanManageSafety` only to authorized operators.
+Authorize the platform sender as a Lili user before accepting a message or button interaction. Interactive turns can read this installation's shared chat history and manage its schedules. Scope the stable session ID to the channel and conversation. Set `Incoming.Destination` to the registered channel ID and source chat and topic. Keep those IDs consistent across messages, approvals and notifications. Grant `CanManageSafety` only to authorized operators.
+
+A reply in a shared chat or topic is visible to that conversation's participants. Sender authorization controls who can ask Lili to retrieve information.
 
 Pass `ingress.Submit(incoming, presenter)` a fresh presenter for the incoming conversation. Expose `transport.CommandMenu()` in the platform's command picker. Convert a native command and its text option to the same slash text a user could type, such as `/ask Summarize this`. The gateway parses aliases, executes commands, and manages turn ordering and interruption. For native approve and reject buttons, pass the verified conversation and approval ID to `ingress.Decide`.
 

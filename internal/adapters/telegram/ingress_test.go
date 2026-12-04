@@ -16,12 +16,15 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/onionj/lili-agent/envs"
 	"github.com/onionj/lili-agent/internal/agent"
 	"github.com/onionj/lili-agent/internal/handlers"
 	"github.com/onionj/lili-agent/internal/prompt"
 	"github.com/onionj/lili-agent/internal/safety"
+	"github.com/onionj/lili-agent/internal/scheduler"
 	"github.com/onionj/lili-agent/internal/tools"
 	"github.com/onionj/lili-agent/internal/transport"
+	"github.com/onionj/lili-agent/migrations"
 	"github.com/onionj/lili-agent/pkg/llm"
 	"github.com/onionj/lili-agent/pkg/logger"
 	"github.com/stretchr/testify/require"
@@ -76,6 +79,77 @@ func TestUnauthorizedTelegramSenderIsIgnored(t *testing.T) {
 		t.Fatalf("unexpected Telegram request from unauthorized update: %s", path)
 	default:
 	}
+}
+
+type sharedSessionsModel struct{}
+
+func (sharedSessionsModel) ListModels(context.Context) ([]string, error) { return nil, nil }
+func (sharedSessionsModel) Chat(context.Context, llm.ChatRequest) (*llm.ChatResponse, error) {
+	return telegramModelResponse("Fixture title"), nil
+}
+func (sharedSessionsModel) ChatStream(_ context.Context, req llm.ChatRequest, _ func(*llm.StreamChunk) error) (*llm.ChatResponse, error) {
+	if req.Messages[len(req.Messages)-1].Role == llm.RoleTool {
+		var results []string
+		for _, msg := range req.Messages {
+			if msg.Role == llm.RoleTool {
+				results = append(results, msg.Content)
+			}
+		}
+		return telegramModelResponse("Shared results\n" + strings.Join(results, "\n")), nil
+	}
+	resp := telegramModelResponse("")
+	resp.Choices[0].Message.ToolCalls = []llm.ToolCall{
+		{ID: "shared-history", Type: "function", Function: llm.ToolCallFunction{Name: "session_history", Arguments: `{"action":"read","session_id":"chat-shared-fixture"}`}},
+		{ID: "shared-schedule", Type: "function", Function: llm.ToolCallFunction{Name: "schedule_task", Arguments: `{"action":"pause","name":"shared-reminder"}`}},
+	}
+	return resp, nil
+}
+
+func TestAllowedTelegramTopicCanReadAndManageOtherSessions(t *testing.T) {
+	bot, replies, _ := testBot(t)
+	db, err := sql.Open("sqlite", ":memory:")
+	require.NoError(t, err)
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = db.Close() })
+	ctx := t.Context()
+	for _, migration := range migrations.GetAll() {
+		require.NoError(t, migration.Up(ctx, db, &envs.Env{}))
+	}
+	store, err := agent.NewSessionStore(db)
+	require.NoError(t, err)
+	memories, err := tools.NewMemoryManager(db)
+	require.NoError(t, err)
+	const origin = "chat-shared-fixture"
+	const fixture = "A report about growing basil"
+	require.NoError(t, store.AddMessage(ctx, origin, llm.Message{Role: llm.RoleUser, Content: fixture}))
+	manager := scheduler.NewManager(db)
+	runAt := time.Now().Add(time.Hour)
+	_, err = manager.Create(ctx, scheduler.Job{SessionID: origin, Name: "shared-reminder", TaskPrompt: "Water the basil", Mode: scheduler.ModeReminder, RunAt: &runAt})
+	require.NoError(t, err)
+	registry := tools.NewRegistry()
+	registry.Register(tools.NewSessionHistoryTool(store))
+	registry.Register(tools.NewScheduleTool(manager))
+	bot.agent = agent.NewAgent(sharedSessionsModel{}, registry, prompt.NewManager(""), memories, store, bot.logger)
+	bot.SetAllowedUsers([]string{"42"})
+	bot.handleMessage(&Message{From: &User{ID: 42}, Chat: Chat{ID: -123, Type: "supergroup"}, IsTopicMessage: true, MessageThreadID: 77, Text: "Read the other chat and pause its reminder"})
+	timeout := time.After(5 * time.Second)
+waitForAnswer:
+	for {
+		select {
+		case reply := <-replies:
+			if strings.Contains(reply.Text, "Shared results") {
+				require.Equal(t, 77, reply.MessageThreadID)
+				require.Contains(t, reply.Text, fixture)
+				break waitForAnswer
+			}
+		case <-timeout:
+			t.Fatal("no final reply in the Telegram topic")
+		}
+	}
+	jobs, err := manager.ListInSession(ctx, origin)
+	require.NoError(t, err)
+	require.Len(t, jobs, 1)
+	require.Equal(t, "paused", jobs[0].Status)
 }
 
 func TestForeignBotCommandIsIgnored(t *testing.T) {

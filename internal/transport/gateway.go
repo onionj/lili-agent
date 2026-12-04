@@ -17,7 +17,7 @@ import (
 )
 
 // Ingress is the entry point an adapter receives when the server starts it.
-// Supply authenticated messages only, with session IDs scoped to the adapter.
+// Supply messages only from authorized Lili users, with session IDs scoped to the adapter.
 type Ingress interface {
 	Submit(Incoming, Presenter)
 	Decide(Incoming, Presenter, string, bool) (*safety.ApprovalRequest, error)
@@ -26,7 +26,6 @@ type Ingress interface {
 type Incoming struct {
 	Turn
 	SessionID       string
-	HistoryScope    string
 	BotName         string
 	Text            string
 	Files           []ReceiveFile
@@ -184,7 +183,7 @@ func (g *Gateway) run(ctx context.Context, id string, work Delivery[inboundView]
 	if len(received) > 0 && g.Transcriber != nil {
 		input.Transcriber = g.Transcriber()
 	}
-	ctx = tools.WithChatSessionHistory(ctx, work.View.HistoryScope)
+	ctx = tools.WithSharedSessions(ctx)
 	ctx = agent.WithBackgroundReview(ctx)
 	resp, err := g.Run(ctx, id, work.Text, input, func(event ChatEvent) error {
 		if ctx.Err() != nil {

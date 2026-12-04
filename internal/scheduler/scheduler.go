@@ -146,12 +146,12 @@ func (m *Manager) Create(ctx context.Context, job Job) (*Job, error) {
 
 // ListAll returns all scheduled jobs.
 func (m *Manager) ListAll(ctx context.Context) ([]Job, error) {
-	return m.listJobs(ctx, "ORDER BY created_at DESC")
+	return m.listJobs(ctx, "ORDER BY created_at DESC, id")
 }
 
 // ListInSession returns scheduled jobs belonging to the originating conversation.
 func (m *Manager) ListInSession(ctx context.Context, sessionID string) ([]Job, error) {
-	return m.listJobs(ctx, "WHERE session_id = ? ORDER BY created_at DESC", sessionID)
+	return m.listJobs(ctx, "WHERE session_id = ? ORDER BY created_at DESC, id", sessionID)
 }
 
 // Find selects a unique name or ID, optionally within one conversation.

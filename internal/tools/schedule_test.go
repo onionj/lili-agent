@@ -4,7 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/onionj/lili-agent/envs"
 	"github.com/onionj/lili-agent/internal/channel"
@@ -100,7 +103,7 @@ func TestScheduleToolListsRemindersForCurrentConversation(t *testing.T) {
 	assert.NotContains(t, gardeningList, "Buy tea")
 }
 
-func TestScheduleToolPausesNamedScheduleAcrossAdminChats(t *testing.T) {
+func TestScheduleToolPausesNamedScheduleAcrossInteractiveChats(t *testing.T) {
 	db, err := sql.Open("sqlite", ":memory:")
 	require.NoError(t, err)
 	defer db.Close()
@@ -123,11 +126,11 @@ func TestScheduleToolPausesNamedScheduleAcrossAdminChats(t *testing.T) {
 	_, err = tool.Execute(second, pause)
 	require.ErrorContains(t, err, "no matching schedule")
 
-	admin := WithScheduleManagement(second)
-	reply, err = tool.Execute(admin, lookup)
+	shared := WithSharedSessions(second)
+	reply, err = tool.Execute(shared, lookup)
 	require.NoError(t, err)
 	require.Contains(t, reply, "cedar-qa-pulse")
-	reply, err = tool.Execute(admin, pause)
+	reply, err = tool.Execute(shared, pause)
 	require.NoError(t, err)
 	require.Contains(t, reply, "is paused")
 	jobs, err := manager.ListInSession(ctx, "chat-first")
@@ -140,4 +143,100 @@ func TestScheduleToolPausesNamedScheduleAcrossAdminChats(t *testing.T) {
 	jobs, err = manager.ListInSession(ctx, "chat-second")
 	require.NoError(t, err)
 	require.Empty(t, jobs)
+}
+
+func TestScheduleToolSearchesAndDeletesAcrossInteractiveChats(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	require.NoError(t, err)
+	defer db.Close()
+	ctx := t.Context()
+	for _, migration := range migrations.GetAll() {
+		require.NoError(t, migration.Up(ctx, db, &envs.Env{}))
+	}
+	manager := scheduler.NewManager(db)
+	tool := NewScheduleTool(manager)
+	first := scheduler.WithSession(ctx, "chat-origin")
+	second := scheduler.WithSession(ctx, "chat-current")
+	_, err = tool.Execute(first, json.RawMessage(`{"action":"create_cron","name":"Travel checker","task_prompt":"هر روز بپرس مسافر الان کجایی","cron_expression":"0 9 * * *"}`))
+	require.NoError(t, err)
+	runAt := time.Now().Add(time.Hour)
+	other, err := manager.Create(ctx, scheduler.Job{
+		SessionID: "chat-origin", Name: "travel-checker-sandbox", Mode: scheduler.ModeReminder, RunAt: &runAt,
+		TaskPrompt: "Weather details\n" + strings.Repeat("بررسی ", 40) + " Weather marker",
+	})
+	require.NoError(t, err)
+	query := json.RawMessage(`{"action":"list","query":"مسافر کجایی"}`)
+	list := json.RawMessage(`{"action":"list"}`)
+	exactDelete := json.RawMessage(`{"action":"delete","name":"travel-checker"}`)
+	result, err := tool.Execute(second, list)
+	require.NoError(t, err)
+	require.NotContains(t, result, "travel-checker")
+	result, err = tool.Execute(second, query)
+	require.NoError(t, err)
+	require.NotContains(t, result, "travel-checker")
+	_, err = tool.Execute(second, exactDelete)
+	require.ErrorContains(t, err, "no matching schedule")
+
+	shared := WithSharedSessions(second)
+	result, err = tool.Execute(shared, list)
+	require.NoError(t, err)
+	require.Contains(t, result, other.Name)
+	require.Contains(t, result, `"Weather details\n`)
+	require.NotContains(t, result, "Weather marker")
+	for _, lookup := range []json.RawMessage{query, json.RawMessage(`{"action":"list","name":"travel-checker"}`)} {
+		result, err = tool.Execute(shared, lookup)
+		require.NoError(t, err)
+		require.Contains(t, result, "travel-checker")
+		require.NotContains(t, result, other.Name)
+	}
+	result, err = tool.Execute(shared, json.RawMessage(`{"action":"list","query":"Weather marker"}`))
+	require.NoError(t, err)
+	require.Contains(t, result, other.Name)
+	require.Contains(t, result, `"Weather details\n`)
+	require.NotContains(t, result, "Weather marker")
+	_, err = tool.Execute(shared, json.RawMessage(`{"action":"delete","name":"مسافر کجایی"}`))
+	require.ErrorContains(t, err, "Use list with a query")
+	jobs, err := manager.ListAll(ctx)
+	require.NoError(t, err)
+	require.Len(t, jobs, 2)
+	result, err = tool.Execute(shared, exactDelete)
+	require.NoError(t, err)
+	require.Contains(t, result, "was deleted")
+	jobs, err = manager.ListAll(ctx)
+	require.NoError(t, err)
+	require.Len(t, jobs, 1)
+	require.Equal(t, other.ID, jobs[0].ID)
+}
+
+func TestScheduleToolPaginatesSearch(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	require.NoError(t, err)
+	defer db.Close()
+	ctx := t.Context()
+	for _, migration := range migrations.GetAll() {
+		require.NoError(t, migration.Up(ctx, db, &envs.Env{}))
+	}
+	manager := scheduler.NewManager(db)
+	runAt := time.Now().Add(time.Hour)
+	for i := 1; i <= scheduleListPageSize+1; i++ {
+		_, err := manager.Create(ctx, scheduler.Job{
+			SessionID: "chat-origin", Name: fmt.Sprintf("greenhouse-%02d", i),
+			TaskPrompt: "Check the greenhouse", Mode: scheduler.ModeReminder, RunAt: &runAt,
+		})
+		require.NoError(t, err)
+	}
+	tool := NewScheduleTool(manager)
+	shared := WithSharedSessions(scheduler.WithSession(ctx, "chat-current"))
+	first, err := tool.Execute(shared, json.RawMessage(`{"action":"list","query":"greenhouse"}`))
+	require.NoError(t, err)
+	require.Contains(t, first, fmt.Sprintf("offset %d", scheduleListPageSize))
+	require.Equal(t, scheduleListPageSize, strings.Count(first.(string), "Schedule ID:"))
+	args := fmt.Sprintf(`{"action":"list","query":"greenhouse","offset":%d}`, scheduleListPageSize)
+	last, err := tool.Execute(shared, json.RawMessage(args))
+	require.NoError(t, err)
+	require.Equal(t, 1, strings.Count(last.(string), "Schedule ID:"))
+	all := first.(string) + last.(string)
+	for i := 1; i <= scheduleListPageSize+1; i++ {
+		require.Equal(t, 1, strings.Count(all, fmt.Sprintf("greenhouse-%02d |", i)))
+	}
 }

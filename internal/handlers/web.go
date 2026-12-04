@@ -485,10 +485,12 @@ func (h *WebHandler) ChatSend(c *gin.Context) {
 		input.Transcriber = h.transcriptionSettings().Transcriber()
 	}
 	chat := transport.Chat{Agent: h.agent, Safety: h.safetyMgr}
+	if _, ok := middleware.GetAuthInfo(c); ok {
+		turnCtx = tools.WithSharedSessions(turnCtx)
+	}
 	value, _ := c.Get("web_roles")
 	roles, _ := value.([]string)
 	if slices.Contains(roles, "admin") {
-		turnCtx = tools.WithScheduleManagement(tools.WithAdminSessionHistory(turnCtx, sessionID))
 		turnCtx = safety.WithWebApprovalRequests(turnCtx)
 		turnCtx = agent.WithBackgroundReview(turnCtx)
 	}

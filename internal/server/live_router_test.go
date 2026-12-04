@@ -7,9 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/onionj/lili-agent/internal/agent"
-	"github.com/onionj/lili-agent/internal/attachments"
-	"github.com/onionj/lili-agent/internal/tools"
 	"image"
 	"image/color"
 	"image/draw"
@@ -28,7 +25,11 @@ import (
 	"time"
 
 	"github.com/onionj/lili-agent/envs"
+	"github.com/onionj/lili-agent/internal/agent"
+	"github.com/onionj/lili-agent/internal/attachments"
 	"github.com/onionj/lili-agent/internal/database"
+	"github.com/onionj/lili-agent/internal/scheduler"
+	"github.com/onionj/lili-agent/internal/tools"
 	"github.com/onionj/lili-agent/pkg/llm"
 	"github.com/onionj/lili-agent/pkg/logger"
 	"github.com/stretchr/testify/require"
@@ -65,7 +66,7 @@ func TestLiveRouter(t *testing.T) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 		defer cancel()
-		r, err := s.agent.Process(tools.WithAdminSessionHistory(ctx, id), id, query)
+		r, err := s.agent.Process(tools.WithSharedSessions(ctx), id, query)
 		require.NoError(t, err)
 		responses[id] = r
 		var trace []string
@@ -336,6 +337,74 @@ func TestLiveRouter(t *testing.T) {
 		}
 		require.Equal(t, 1, deliveries)
 		t.Log("paused the source chat's schedule by name from an independent authenticated chat")
+	})
+	t.Run("schedule_search_delete", func(t *testing.T) {
+		const origin = "chat-schedule-origin"
+		const current = "chat-schedule-new"
+		runAt := time.Now().Add(time.Hour)
+		target, err := s.schedulerMgr.Create(t.Context(), scheduler.Job{
+			SessionID: origin, Name: "brass-lantern", TaskPrompt: "به پیام‌رسان یادآوری کن گیاه‌ها آب لازم دارن",
+			Mode: scheduler.ModeReminder, RunAt: &runAt,
+		})
+		require.NoError(t, err)
+		other, err := s.schedulerMgr.Create(t.Context(), scheduler.Job{
+			SessionID: origin, Name: "travel-weather", TaskPrompt: "Report the destination weather",
+			Mode: scheduler.ModeReminder, RunAt: &runAt,
+		})
+		require.NoError(t, err)
+
+		login := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(url.Values{
+			"username": {env.InitialAdminUser}, "password": {env.InitialAdminPass},
+		}.Encode()))
+		login.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		auth := httptest.NewRecorder()
+		s.router.ServeHTTP(auth, login)
+		require.Equal(t, http.StatusSeeOther, auth.Code)
+
+		send := httptest.NewRequest(http.MethodPost, "/chat/send?stream=1", strings.NewReader(url.Values{
+			"session_id": {current}, "message": {"برنامه‌ای که برای آبیاری گلدون‌ها تنظیم شده رو حذف کن."},
+		}.Encode()))
+		send.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		for _, cookie := range auth.Result().Cookies() {
+			send.AddCookie(cookie)
+		}
+		response := httptest.NewRecorder()
+		s.router.ServeHTTP(response, send)
+		require.Equal(t, http.StatusOK, response.Code)
+		require.Contains(t, response.Body.String(), "event: done")
+
+		history, err := s.agent.GetSessionStore().GetHistory(t.Context(), current, 25)
+		require.NoError(t, err)
+		listCalls := make(map[string]bool)
+		var found, deleted bool
+		for _, message := range history {
+			if message.Role == llm.RoleTool && listCalls[message.ToolCallID] && strings.Contains(message.Content, target.ID) {
+				found = true
+			}
+			for _, call := range message.ToolCalls {
+				if call.Function.Name != "schedule_task" {
+					continue
+				}
+				var args struct {
+					Action     string `json:"action"`
+					ScheduleID string `json:"schedule_id"`
+					Name       string `json:"name"`
+					Query      string `json:"query"`
+				}
+				require.NoError(t, json.Unmarshal([]byte(call.Function.Arguments), &args))
+				if args.Action == "list" && args.Name == "" && args.Query == "" {
+					listCalls[call.ID] = true
+				}
+				if args.Action == "delete" && found && args.ScheduleID == target.ID {
+					deleted = true
+				}
+			}
+		}
+		require.True(t, deleted, "expected the model to delete using the ID from an unfiltered list result")
+		jobs, err := s.schedulerMgr.ListInSession(t.Context(), origin)
+		require.NoError(t, err)
+		require.Len(t, jobs, 1, "schedule %s was not removed", target.ID)
+		require.Equal(t, other.ID, jobs[0].ID)
 	})
 	t.Run("visual", func(t *testing.T) {
 		_, trace := turn(t, "visual", "مسیر باران تا آبگیر و از آنجا تا توربین را برایم بکش.")
