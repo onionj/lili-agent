@@ -718,3 +718,33 @@ func TestSettingsSavePreservesPanelLanguage(t *testing.T) {
 		})
 	}
 }
+
+func TestSettingsSaveAcceptsUnlimitedAndCustomToolIterationLimits(t *testing.T) {
+	ag, router, cleanup := setupTestAgent(t)
+	defer cleanup()
+	db, err := sql.Open("sqlite", ":memory:")
+	require.NoError(t, err)
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	store, err := settings.NewStore(db, nil)
+	require.NoError(t, err)
+	handlers.NewWebHandler(ag, nil, nil, store, nil, logger.NewDefault()).RegisterRoutes(router)
+	require.Equal(t, 100, store.Get().MaxToolIterations)
+	for _, tt := range []struct {
+		input string
+		code  int
+		want  int
+	}{
+		{"0", http.StatusOK, 0},
+		{"250", http.StatusOK, 250},
+		{"-1", http.StatusBadRequest, 250},
+	} {
+		form := url.Values{"router_base_url": {store.Get().RouterBaseURL}, "max_tool_iterations": {tt.input}}
+		req := httptest.NewRequest(http.MethodPost, "/settings/save", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		require.Equal(t, tt.code, w.Code)
+		require.Equal(t, tt.want, store.Get().MaxToolIterations)
+	}
+}

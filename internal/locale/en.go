@@ -449,7 +449,7 @@ var (
 	SettingsTotalTextAcrossAllPinnedFacts                       = defineMessage("Total text across all pinned facts.")
 	SettingsToolCallingSafetyGuard                              = defineMessage("Tool Calling & Safety Guard")
 	SettingsMaxToolIterationsReactLoop                          = defineMessage("Max Tool Iterations (ReAct Loop):")
-	SettingsMaxToolLoopIterationsPermittedPerSingleUser         = defineMessage("Max tool loop iterations permitted per single user prompt.")
+	SettingsMaxToolLoopIterationsPermittedPerSingleUser         = defineMessage("Enter a positive iteration limit per turn, or 0 for no limit.")
 	SettingsCodeExecutionTimeoutSeconds                         = defineMessage("Code Execution Timeout (Seconds):")
 	SettingsMaxTimeAPythonOrBashCommandIs                       = defineMessage("Max time a Python or Bash command is allowed to run before SIGKILL.")
 	SettingsEnableCommandSafetyGuard                            = defineMessage("Enable Command Safety Guard")

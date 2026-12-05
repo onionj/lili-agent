@@ -49,7 +49,8 @@ func (t *ManageSettingsTool) Parameters() map[string]any {
 			},
 			"max_tool_iterations": map[string]any{
 				"type":        "integer",
-				"description": "Optional: Maximum ReAct tool call iterations per turn (e.g. 15, 25, 30)",
+				"minimum":     0,
+				"description": "Maximum tool iterations per turn. Set 0 for no iteration limit.",
 			},
 			"max_history_turns": map[string]any{
 				"type":        "integer",
@@ -135,7 +136,10 @@ func (t *ManageSettingsTool) Execute(ctx context.Context, rawArgs json.RawMessag
 				changes["default_language"] = lang
 			}
 		}
-		if args.MaxToolIterations != nil && *args.MaxToolIterations > 0 {
+		if args.MaxToolIterations != nil {
+			if *args.MaxToolIterations < 0 {
+				return nil, fmt.Errorf("max_tool_iterations must be nonnegative; use 0 for no limit")
+			}
 			updated.MaxToolIterations = *args.MaxToolIterations
 			changes["max_tool_iterations"] = updated.MaxToolIterations
 		}

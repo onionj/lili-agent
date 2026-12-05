@@ -1807,7 +1807,7 @@ func SettingsPage(st settings.Settings, successMsg string) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 152, "\" required min=\"1\" max=\"50\"> <span style=\"font-size: 0.75rem; color: var(--text-muted); display: block; margin-top: 0.25rem;\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 152, "\" required min=\"0\"> <span style=\"font-size: 0.75rem; color: var(--text-muted); display: block; margin-top: 0.25rem;\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

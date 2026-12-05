@@ -448,7 +448,7 @@ var persianMessages = translations{
 	SettingsTotalTextAcrossAllPinnedFacts:                       "مجموع طول متن همهٔ نکته‌های سنجاق‌شده.",
 	SettingsToolCallingSafetyGuard:                              "اجرای ابزارها و سیستم ایمنی",
 	SettingsMaxToolIterationsReactLoop:                          "حداکثر دفعات فراخوانی متوالی ابزارها:",
-	SettingsMaxToolLoopIterationsPermittedPerSingleUser:         "سقف گام‌های متوالی ReAct برای اجرای اسکریپت‌ها و جستجوها در یک دور.",
+	SettingsMaxToolLoopIterationsPermittedPerSingleUser:         "سقف ایتریشن در هر نوبت را با یک عدد مثبت تعیین کنید. صفر یعنی بدون سقف.",
 	SettingsCodeExecutionTimeoutSeconds:                         "تایم‌اوت اجرای اسکریپت‌ها (ثانیه):",
 	SettingsMaxTimeAPythonOrBashCommandIs:                       "مدت زمان مجاز اجرای کد پیش از خاتمه خودکار توسط پروسس منیجر.",
 	SettingsEnableCommandSafetyGuard:                            "فعال‌سازی سپر حفاظتی دستورات خطرناک",

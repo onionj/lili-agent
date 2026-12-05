@@ -494,6 +494,30 @@ func TestReviewForkRejectsLateProposal(t *testing.T) {
 	require.Empty(t, plan.Facts)
 }
 
+func TestUnlimitedChatPreservesReviewFinalProposal(t *testing.T) {
+	ag, db := setupTestAgent(t, nil)
+	defer db.Close()
+	ag.UpdateConfig(AgentConfig{MaxIterations: UnlimitedIterations})
+	calls := 0
+	turn := reviewCandidate{client: reviewTestModel{review: func(_ context.Context, req llm.ChatRequest) (*llm.ChatResponse, error) {
+		calls++
+		if calls == 100 {
+			require.Equal(t, "none", req.ToolChoice)
+			return testReviewResponse(`{}`), nil
+		}
+		return &llm.ChatResponse{Choices: []llm.Choice{{Message: llm.Message{
+			Role: llm.RoleAssistant,
+			ToolCalls: []llm.ToolCall{{
+				ID: fmt.Sprintf("call-%d", calls), Type: "function",
+				Function: llm.ToolCallFunction{Name: "save_memory", Arguments: `{"action":"list"}`},
+			}},
+		}}}}, nil
+	}}}
+	_, err := ag.reviewFork(t.Context(), &turn, memoryReview, &reviewInput{}, nil, &ReviewRun{})
+	require.NoError(t, err)
+	require.Equal(t, 100, calls)
+}
+
 func TestReviewForkCountsUsageWithoutChoice(t *testing.T) {
 	ag, db := setupTestAgent(t, nil)
 	defer db.Close()

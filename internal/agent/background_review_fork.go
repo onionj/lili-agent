@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/onionj/lili-agent/envs"
 	"github.com/onionj/lili-agent/internal/scheduler"
 	"github.com/onionj/lili-agent/internal/tools"
 	"github.com/onionj/lili-agent/pkg/llm"
@@ -54,6 +55,10 @@ func (a *Agent) reviewFork(ctx context.Context, turn *reviewCandidate, mode revi
 	}
 	client := turn.client
 	limit := a.GetConfig().MaxIterations
+	if limit == UnlimitedIterations {
+		// Unattended reviews still need a final step to return their proposal.
+		limit = envs.DefaultAgentMaxToolIterations
+	}
 	timeout := scheduler.RunContextFrom(ctx).ModelRequestTimeout
 	if timeout <= 0 {
 		timeout = 2 * time.Minute

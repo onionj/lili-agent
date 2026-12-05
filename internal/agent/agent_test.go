@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -240,6 +241,29 @@ func TestTurnKeepsIterationLimitWhenSettingsChange(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "Finished the turn.", response.Content)
 	require.Equal(t, 1, ag.GetConfig().MaxIterations)
+}
+
+func TestUnlimitedTurnContinuesPastDefaultIterationLimit(t *testing.T) {
+	responses := make([]*llm.ChatResponse, 102)
+	for i := 0; i < len(responses)-1; i++ {
+		responses[i] = &llm.ChatResponse{Choices: []llm.Choice{{Message: llm.Message{
+			Role: llm.RoleAssistant,
+			ToolCalls: []llm.ToolCall{{
+				ID: strconv.Itoa(i + 1), Type: "function",
+				Function: llm.ToolCallFunction{Name: "example_tool", Arguments: "{}"},
+			}},
+		}}}}
+	}
+	responses[len(responses)-1] = &llm.ChatResponse{Choices: []llm.Choice{{Message: llm.Message{Role: llm.RoleAssistant, Content: "Finished all steps."}}}}
+	ag, db := setupTestAgent(t, responses)
+	defer db.Close()
+	ctx := t.Context()
+	require.NoError(t, ag.sessionStore.SetSessionTitle(ctx, "chat", "Unlimited turn"))
+	ag.UpdateConfig(AgentConfig{MaxIterations: UnlimitedIterations})
+	response, err := ag.Process(ctx, "chat", "Complete the work")
+	require.NoError(t, err)
+	require.Equal(t, "Finished all steps.", response.Content)
+	require.Len(t, response.ToolCalls, 101)
 }
 
 func TestAgent_ToolExecutionLoop(t *testing.T) {

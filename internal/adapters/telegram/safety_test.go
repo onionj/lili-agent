@@ -59,13 +59,15 @@ func (m approvalModel) ChatStream(ctx context.Context, req llm.ChatRequest, _ fu
 	return &llm.ChatResponse{Choices: []llm.Choice{{Message: msg}}}, nil
 }
 
-func TestTelegramExternalFileDeletionUsesTopicApproval(t *testing.T) {
+func TestTelegramExternalFileDeletionFollowsSafetySetting(t *testing.T) {
 	for _, scenario := range []struct {
 		name, expected string
 		button         int
+		safetyEnabled  bool
 	}{
-		{"approve", "The approved path was deleted.", 0},
-		{"reject", "File deletion rejected.", 1},
+		{"approve", "The approved path was deleted.", 0, true},
+		{"reject", "File deletion rejected.", 1, true},
+		{"disabled", "Fixture turn finished", 0, false},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			bot, replies, _ := testBot(t)
@@ -79,7 +81,7 @@ func TestTelegramExternalFileDeletionUsesTopicApproval(t *testing.T) {
 			require.NoError(t, err)
 			external := filepath.Join(t.TempDir(), "external.txt")
 			require.NoError(t, os.WriteFile(external, []byte("fixture"), 0600))
-			mgr := safety.NewManager(false)
+			mgr := safety.NewManager(scenario.safetyEnabled)
 			registry := tools.NewRegistry()
 			registry.Register(tools.NewHostFileOpsTool(t.TempDir(), mgr))
 			bot.agent = agent.NewAgent(approvalModel{filePath: external}, registry, prompt.NewManager(""), memories, sessions, bot.logger)
@@ -102,6 +104,15 @@ func TestTelegramExternalFileDeletionUsesTopicApproval(t *testing.T) {
 						t.Fatal("timed out waiting for Telegram reply")
 					}
 				}
+			}
+			if !scenario.safetyEnabled {
+				reply := next(func(r sendMessagePayload) bool { return r.ReplyMarkup != nil || r.Text == scenario.expected })
+				require.Equal(t, scenario.expected, reply.Text)
+				require.Nil(t, reply.ReplyMarkup)
+				require.Equal(t, msg.MessageThreadID, reply.MessageThreadID)
+				require.NoFileExists(t, external)
+				require.Empty(t, mgr.ListPending())
+				return
 			}
 			buttons := next(func(r sendMessagePayload) bool { return r.ReplyMarkup != nil })
 			require.Equal(t, msg.MessageThreadID, buttons.MessageThreadID)

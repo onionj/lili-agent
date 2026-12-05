@@ -1084,7 +1084,7 @@ func (h *WebHandler) SettingsPage(c *gin.Context) {
 		CompactRatio:         0.50,
 		MaxHistoryTurns:      100,
 		AutoCompressTokens:   64000,
-		MaxToolIterations:    30,
+		MaxToolIterations:    h.env.ToolIterationLimit(),
 		PinnedMemoryChars:    settings.DefaultPinnedMemoryChars,
 		CodeTimeoutSeconds:   120,
 		TelegramAllowedUsers: "",
@@ -1120,9 +1120,6 @@ func (h *WebHandler) SettingsPage(c *gin.Context) {
 		}
 		if h.env.AgentAutoCompressTokens > 0 {
 			st.AutoCompressTokens = h.env.AgentAutoCompressTokens
-		}
-		if h.env.AgentMaxToolIterations > 0 {
-			st.MaxToolIterations = h.env.AgentMaxToolIterations
 		}
 		if h.env.AgentCodeTimeoutSeconds > 0 {
 			st.CodeTimeoutSeconds = h.env.AgentCodeTimeoutSeconds
@@ -1222,7 +1219,12 @@ func (h *WebHandler) SettingsSave(c *gin.Context) {
 	if n, err := strconv.Atoi(c.PostForm("max_history_turns")); err == nil && n > 0 {
 		st.MaxHistoryTurns = n
 	}
-	if n, err := strconv.Atoi(c.PostForm("max_tool_iterations")); err == nil && n > 0 {
+	if value, provided := c.GetPostForm("max_tool_iterations"); provided {
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 0 {
+			c.String(http.StatusBadRequest, templates.T(c.Request.Context(), locale.SettingsMaxToolLoopIterationsPermittedPerSingleUser))
+			return
+		}
 		st.MaxToolIterations = n
 	}
 	if n, err := strconv.Atoi(c.PostForm("code_timeout_seconds")); err == nil && n > 0 {

@@ -132,7 +132,7 @@ func (s *Store) reload(ctx context.Context) error {
 		CompactRatio:         0.50,
 		MaxHistoryTurns:      100,
 		AutoCompressTokens:   64000,
-		MaxToolIterations:    30,
+		MaxToolIterations:    s.env.ToolIterationLimit(),
 		PinnedMemoryChars:    DefaultPinnedMemoryChars,
 		CodeTimeoutSeconds:   120,
 		TelegramAllowedUsers: "",
@@ -164,9 +164,6 @@ func (s *Store) reload(ctx context.Context) error {
 		}
 		if s.env.AgentAutoCompressTokens > 0 {
 			st.AutoCompressTokens = s.env.AgentAutoCompressTokens
-		}
-		if s.env.AgentMaxToolIterations > 0 {
-			st.MaxToolIterations = s.env.AgentMaxToolIterations
 		}
 		if s.env.AgentCodeTimeoutSeconds > 0 {
 			st.CodeTimeoutSeconds = s.env.AgentCodeTimeoutSeconds
@@ -229,7 +226,7 @@ func (s *Store) reload(ctx context.Context) error {
 				st.AutoCompressTokens = n
 			}
 		case "max_tool_iterations":
-			if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			if n, err := strconv.Atoi(v); err == nil && n >= 0 {
 				st.MaxToolIterations = n
 			}
 		case "pinned_memory_chars":
@@ -291,6 +288,9 @@ func (s *Store) update(ctx context.Context, updated Settings, operatorUpdate boo
 	}
 	if updated.PinnedMemoryChars <= 0 {
 		return fmt.Errorf("pinned memory limit must be positive")
+	}
+	if updated.MaxToolIterations < 0 {
+		return fmt.Errorf("tool iteration limit must be nonnegative")
 	}
 
 	if err := updated.ScheduleTimeouts.Validate(); err != nil {

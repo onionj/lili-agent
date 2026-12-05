@@ -60,7 +60,7 @@ bash -c '
 For a named instance, add `--instance NAME` to the `sudo bash` command.
 The installer tracks instance paths in `/opt/lili-agent-instances`. Each instance keeps its configuration and data in its own installation directory.
 
-New systemd installs default to **Host** access. Lili runs as root, and its file tool accepts absolute paths. Deleting a path outside the workspace requires Safety approval. **Isolated** uses a dedicated service account with systemd filesystem restrictions and keeps the file tool inside the workspace.
+New systemd installs default to **Host** access. Lili runs as root, and its file tool accepts absolute paths. If Safety is enabled, deleting a path outside the workspace requires approval. **Isolated** uses a dedicated service account with systemd filesystem restrictions and keeps the file tool inside the workspace.
 
 Choose an access mode in setup or `--configure`, or pass `--access host` or `--access isolated`. Updates keep the existing service identity. If your current Host installation still runs under a service account, explicitly choose `host` to switch it to root.
 

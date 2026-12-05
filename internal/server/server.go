@@ -124,14 +124,20 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 		return nil, fmt.Errorf("failed to load prompts: %w", err)
 	}
 	llmClient := llm.NewRouterClient(st.RouterBaseURL, st.RouterAPIKey, st.RouterModel, nil)
-	agCfg := agent.AgentConfig{
-		DefaultLanguage:         st.DefaultLanguage,
-		MaxHistoryTurns:         st.MaxHistoryTurns,
-		AutoCompressTokens:      st.AutoCompressTokens,
-		MaxIterations:           st.MaxToolIterations,
-		PinnedMemoryRefreshIdle: env.AgentPinnedMemoryRefreshIdle,
+	agentConfig := func(st settings.Settings) agent.AgentConfig {
+		limit := st.MaxToolIterations
+		if limit == 0 {
+			limit = agent.UnlimitedIterations
+		}
+		return agent.AgentConfig{
+			DefaultLanguage:         st.DefaultLanguage,
+			MaxHistoryTurns:         st.MaxHistoryTurns,
+			AutoCompressTokens:      st.AutoCompressTokens,
+			MaxIterations:           limit,
+			PinnedMemoryRefreshIdle: env.AgentPinnedMemoryRefreshIdle,
+		}
 	}
-	ag := agent.NewAgent(llmClient, toolsReg, promptMgr, memMgr, sessionStore, logger, agCfg)
+	ag := agent.NewAgent(llmClient, toolsReg, promptMgr, memMgr, sessionStore, logger, agentConfig(st))
 	tokenTracker := agent.NewTokenTracker(db.SQL)
 	ag.SetTokenTracker(tokenTracker)
 
@@ -153,12 +159,7 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 	}
 	// Listen for runtime settings updates
 	settingsStore.OnChange(func(updated settings.Settings) {
-		ag.UpdateConfig(agent.AgentConfig{
-			DefaultLanguage:    updated.DefaultLanguage,
-			MaxHistoryTurns:    updated.MaxHistoryTurns,
-			AutoCompressTokens: updated.AutoCompressTokens,
-			MaxIterations:      updated.MaxToolIterations,
-		})
+		ag.UpdateConfig(agentConfig(updated))
 		ag.UpdateLLMConfig(updated.RouterBaseURL, updated.RouterAPIKey, updated.RouterModel)
 	})
 

@@ -74,7 +74,7 @@ var skillSlug = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{N}\p{M}_-]{0,63}$`)
 
 func (t *FileOpsTool) Description() string {
 	if t.hostAccess {
-		return "Read, write, or list files. Relative paths are confined to the workspace. Absolute paths can access the filesystem available to Lili. Delete a single file, symbolic link, or empty directory only at the user's explicit request. Deleting an external path requires Safety approval."
+		return "Read, write, or list files. Relative paths are confined to the workspace. Absolute paths can access the filesystem available to Lili. To edit a file, read its full contents and use write directly. Delete a single file, symbolic link, or empty directory only at the user's explicit request. Deleting an external path requires approval when Safety is enabled."
 	}
 	return "Read, write, or list workspace files. Delete a file, symbolic link, or empty directory only when the user explicitly requests its removal."
 }
@@ -241,7 +241,7 @@ func (t *FileOpsTool) Execute(ctx context.Context, rawArgs json.RawMessage) (any
 			return nil, errors.New("delete requires a path without parent components")
 		}
 		if filepath.IsAbs(path) {
-			return t.requestHostDelete(ctx, path)
+			return t.deleteHostPath(ctx, path)
 		}
 		if !filepath.IsAbs(args.Path) {
 			path = args.Path

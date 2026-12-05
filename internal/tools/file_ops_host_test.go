@@ -106,7 +106,7 @@ func TestFileOpsHostDeleteRequiresExactLiveApproval(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				const session = "test-session"
 				ctx := safety.WithWebApprovalRequests(scheduler.WithSession(context.Background(), session))
-				mgr := safety.NewManager(false)
+				mgr := safety.NewManager(true)
 				tool := NewHostFileOpsTool(t.TempDir(), mgr)
 				parent := t.TempDir()
 				path := filepath.Join(parent, "delete-me")
@@ -160,4 +160,29 @@ func TestFileOpsHostDeleteRequiresExactLiveApproval(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestFileOpsHostDeleteHonorsDisabledSafety(t *testing.T) {
+	ctx := t.Context()
+	workspace := t.TempDir()
+	parent := t.TempDir()
+	path := filepath.Join(parent, "delete-me")
+	require.NoError(t, os.WriteFile(path, []byte("fixture"), 0600))
+	mgr := safety.NewManager(true)
+	tool := NewHostFileOpsTool(workspace, mgr)
+
+	mgr.SetEnabled(false)
+	_, err := executeFileOp(t, NewFileOpsTool(workspace), ctx, "delete", path, "")
+	require.ErrorContains(t, err, "outside workspace")
+	_, err = executeFileOp(t, NewHostFileOpsTool(workspace, nil), ctx, "delete", path, "")
+	require.ErrorContains(t, err, "requires approval")
+	for _, protected := range []string{"/", workspace, parent} {
+		_, err := executeFileOp(t, tool, ctx, "delete", protected, "")
+		require.Error(t, err)
+	}
+	result, err := executeFileOp(t, tool, ctx, "delete", path, "")
+	require.NoError(t, err)
+	require.Equal(t, map[string]any{"path": path, "success": true}, result)
+	require.NoFileExists(t, path)
+	require.Empty(t, mgr.ListPending())
 }

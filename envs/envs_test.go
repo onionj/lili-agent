@@ -1,6 +1,7 @@
 package envs
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -83,5 +84,43 @@ func TestNewEnvBackgroundReviewCadence(t *testing.T) {
 					tc.wantEnabled, tc.wantMemory, tc.wantSkill)
 			}
 		})
+	}
+}
+
+func TestNewEnvToolIterationDefaultAndOverride(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("JWT_SECRET", "only-for-environment-test-at-least-32-bytes")
+	for _, tt := range []struct {
+		name, value string
+		want        int
+	}{
+		{"default", "", 100},
+		{"override", "60", 60},
+		{"unlimited", "0", 0},
+		{"invalid negative uses default", "-2", 100},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("AGENT_MAX_TOOL_ITERATIONS", tt.value)
+			if got := NewEnv().ToolIterationLimit(); got != tt.want {
+				t.Fatalf("tool iteration limit = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestDotenvToolIterationLimitDistinguishesBlankFromZero(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("AGENT_MAX_TOOL_ITERATIONS", "")
+	t.Setenv("JWT_SECRET", "only-for-environment-test-at-least-32-bytes")
+	for _, tt := range []struct {
+		value string
+		want  int
+	}{{"", 100}, {`" "`, 100}, {"0", 0}} {
+		if err := os.WriteFile(".env", []byte("AGENT_MAX_TOOL_ITERATIONS="+tt.value+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if got := NewEnv().ToolIterationLimit(); got != tt.want {
+			t.Errorf("dot-env value %q resolved to %d, want %d", tt.value, got, tt.want)
+		}
 	}
 }

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/onionj/lili-agent/internal/locale"
 	"io"
 	"math/rand/v2"
 	"net"
@@ -19,7 +18,9 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/onionj/lili-agent/envs"
 	"github.com/onionj/lili-agent/internal/attachments"
+	"github.com/onionj/lili-agent/internal/locale"
 	"github.com/onionj/lili-agent/internal/prompt"
 	"github.com/onionj/lili-agent/internal/safety"
 	"github.com/onionj/lili-agent/internal/scheduler"
@@ -93,12 +94,16 @@ type AgentConfig struct {
 	PinnedMemoryRefreshIdle time.Duration
 }
 
+// UnlimitedIterations disables the iteration cap. Zero in an AgentConfig
+// update leaves the current limit untouched.
+const UnlimitedIterations = -1
+
 func DefaultAgentConfig() AgentConfig {
 	return AgentConfig{
 		DefaultLanguage:         "en",
 		MaxHistoryTurns:         200,
 		AutoCompressTokens:      64000,
-		MaxIterations:           25,
+		MaxIterations:           envs.DefaultAgentMaxToolIterations,
 		PinnedMemoryRefreshIdle: time.Hour,
 	}
 }
@@ -140,7 +145,7 @@ func NewAgent(
 		if c.AutoCompressTokens > 0 {
 			config.AutoCompressTokens = c.AutoCompressTokens
 		}
-		if c.MaxIterations > 0 {
+		if c.MaxIterations > 0 || c.MaxIterations == UnlimitedIterations {
 			config.MaxIterations = c.MaxIterations
 		}
 		if c.PinnedMemoryRefreshIdle > 0 {
@@ -221,7 +226,7 @@ func (a *Agent) UpdateConfig(cfg AgentConfig) {
 	if cfg.AutoCompressTokens > 0 {
 		a.config.AutoCompressTokens = cfg.AutoCompressTokens
 	}
-	if cfg.MaxIterations > 0 {
+	if cfg.MaxIterations > 0 || cfg.MaxIterations == UnlimitedIterations {
 		a.config.MaxIterations = cfg.MaxIterations
 	}
 	if cfg.PinnedMemoryRefreshIdle > 0 {
@@ -436,7 +441,7 @@ func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, on
 	modelTimeout := scheduler.RunContextFrom(runCtx).ModelRequestTimeout
 	// 4. ReAct loop
 modelLoop:
-	for iteration := 0; iteration < config.MaxIterations; iteration++ {
+	for iteration := 0; config.MaxIterations == UnlimitedIterations || iteration < config.MaxIterations; iteration++ {
 		if errors.Is(runCtx.Err(), context.Canceled) {
 			return saveStopCheckpoint()
 		}
@@ -714,7 +719,11 @@ modelLoop:
 			return nil, fmt.Errorf("scheduled task produced no final response after %d iterations", iterationCount)
 		}
 
-		finalResponseContent = fmt.Sprintf(locale.Text(config.DefaultLanguage, locale.AgentIterationLimitReachedDSteps), config.MaxIterations)
+		if config.MaxIterations == UnlimitedIterations {
+			finalResponseContent = locale.Text(config.DefaultLanguage, locale.ChatEmpty)
+		} else {
+			finalResponseContent = fmt.Sprintf(locale.Text(config.DefaultLanguage, locale.AgentIterationLimitReachedDSteps), config.MaxIterations)
+		}
 		persistTurnMessage(llm.Message{Role: llm.RoleAssistant, Content: finalResponseContent})
 	}
 

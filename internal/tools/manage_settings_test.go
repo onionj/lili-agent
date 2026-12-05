@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/onionj/lili-agent/envs"
 	"github.com/onionj/lili-agent/internal/settings"
+	"github.com/onionj/lili-agent/migrations"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
 )
@@ -46,4 +48,46 @@ func TestModelCannotChangeSafetyGuard(t *testing.T) {
 	require.Error(t, err)
 	require.True(t, store.Get().SafetyGuardEnabled)
 	require.NotEqual(t, "test", store.Get().RouterModel)
+}
+
+func TestManageSettingsToolIterationLimitPersists(t *testing.T) {
+	override, unlimited := 60, 0
+	for _, tt := range []struct {
+		name string
+		env  *envs.Env
+		want int
+	}{
+		{"default", nil, 100},
+		{"explicit override", &envs.Env{AgentMaxToolIterations: &override}, 60},
+		{"environment disables the limit", &envs.Env{AgentMaxToolIterations: &unlimited}, 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := t.Context()
+			db, err := sql.Open("sqlite", ":memory:")
+			require.NoError(t, err)
+			defer db.Close()
+			db.SetMaxOpenConns(1)
+			require.NoError(t, (&migrations.Migration001{}).Up(ctx, db, tt.env))
+			store, err := settings.NewStore(db, tt.env)
+			require.NoError(t, err)
+			tool := NewManageSettingsTool(store)
+			result, err := tool.Execute(ctx, json.RawMessage(`{"action":"get"}`))
+			require.NoError(t, err)
+			require.Equal(t, tt.want, result.(map[string]any)["max_tool_iterations"])
+
+			_, err = tool.Execute(ctx, json.RawMessage(`{"action":"update","max_tool_iterations":150}`))
+			require.NoError(t, err)
+			reopened, err := settings.NewStore(db, nil)
+			require.NoError(t, err)
+			require.Equal(t, 150, reopened.Get().MaxToolIterations)
+
+			_, err = tool.Execute(ctx, json.RawMessage(`{"action":"update","max_tool_iterations":0}`))
+			require.NoError(t, err)
+			reopened, err = settings.NewStore(db, nil)
+			require.NoError(t, err)
+			require.Zero(t, reopened.Get().MaxToolIterations)
+			_, err = tool.Execute(ctx, json.RawMessage(`{"action":"update","max_tool_iterations":-1}`))
+			require.Error(t, err)
+		})
+	}
 }

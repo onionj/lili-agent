@@ -11,6 +11,8 @@ import (
 	"github.com/spf13/viper"
 )
 
+const DefaultAgentMaxToolIterations = 100
+
 type Env struct {
 	noCopy             nocopy.NoCopy
 	ServerAddress      string `mapstructure:"SERVER_ADDRESS"`
@@ -73,7 +75,7 @@ type Env struct {
 	AgentCompactRatio                float64       `mapstructure:"AGENT_COMPACT_RATIO"`
 	AgentMaxHistoryTurns             int           `mapstructure:"AGENT_MAX_HISTORY_TURNS"`
 	AgentAutoCompressTokens          int           `mapstructure:"AGENT_AUTO_COMPRESS_TOKENS"`
-	AgentMaxToolIterations           int           `mapstructure:"AGENT_MAX_TOOL_ITERATIONS"`
+	AgentMaxToolIterations           *int          `mapstructure:"AGENT_MAX_TOOL_ITERATIONS"`
 	AgentCodeTimeoutSeconds          int           `mapstructure:"AGENT_CODE_TIMEOUT_SECONDS"`
 	AgentBackgroundReviewEnabled     bool          `mapstructure:"AGENT_BACKGROUND_REVIEW_ENABLED"`
 	AgentBackgroundMemoryReviewEvery int           `mapstructure:"AGENT_BACKGROUND_MEMORY_REVIEW_EVERY"`
@@ -105,6 +107,10 @@ func NewEnv() *Env {
 	err := config.ReadInConfig()
 	if err != nil {
 		log.Println("Note: .env file not found or couldn't be read, relying on environment variables:", err)
+	}
+	const iterationLimitKey = "AGENT_MAX_TOOL_ITERATIONS"
+	if strings.TrimSpace(config.GetString(iterationLimitKey)) == "" {
+		config.Set(iterationLimitKey, DefaultAgentMaxToolIterations)
 	}
 
 	err = config.Unmarshal(&env)
@@ -160,10 +166,6 @@ func NewEnv() *Env {
 		env.AgentAutoCompressTokens = int(float64(env.AgentContextWindow) * env.AgentCompactRatio) // e.g. 64,000 tokens
 	}
 
-	if env.AgentMaxToolIterations <= 0 {
-		env.AgentMaxToolIterations = 30
-	}
-
 	if env.AgentCodeTimeoutSeconds <= 0 {
 		env.AgentCodeTimeoutSeconds = 120
 	}
@@ -178,6 +180,14 @@ func NewEnv() *Env {
 	}
 
 	return &env
+}
+
+// ToolIterationLimit resolves an optional environment override. Zero is unlimited.
+func (env *Env) ToolIterationLimit() int {
+	if env != nil && env.AgentMaxToolIterations != nil && *env.AgentMaxToolIterations >= 0 {
+		return *env.AgentMaxToolIterations
+	}
+	return DefaultAgentMaxToolIterations
 }
 
 // TrustedProxyList splits TRUSTED_PROXIES for gin; gin validates the entries.

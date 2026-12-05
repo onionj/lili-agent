@@ -12,14 +12,22 @@ import (
 	"github.com/onionj/lili-agent/internal/scheduler"
 )
 
-func (t *FileOpsTool) requestHostDelete(ctx context.Context, path string) (any, error) {
+func (t *FileOpsTool) deleteHostPath(ctx context.Context, path string) (any, error) {
 	session := scheduler.SessionFromContext(ctx)
-	if t.safety == nil || session == "" {
+	requireApproval := t.safety == nil || t.safety.IsEnabled()
+	if requireApproval && (t.safety == nil || session == "") {
 		return nil, errors.New("deleting an external path requires approval in a chat session")
 	}
 	root, identity, err := t.openHostDelete(path)
 	if err != nil {
 		return nil, err
+	}
+	if !requireApproval {
+		defer root.Close()
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		return removeHostEntry(root, path)
 	}
 	_ = root.Close()
 	req := t.safety.CreatePending(t.Name(), path, "Deleting a path outside the workspace", safety.Execution{
@@ -57,10 +65,14 @@ func (t *FileOpsTool) ExecuteApproved(ctx context.Context, req *safety.ApprovalR
 	if identity != req.Execution.FileIdentity {
 		return nil, errors.New("the target or its parent changed after approval was requested")
 	}
-	if err := root.Remove(filepath.Base(req.Command)); err != nil {
+	return removeHostEntry(root, req.Command)
+}
+
+func removeHostEntry(root *os.Root, path string) (any, error) {
+	if err := root.Remove(filepath.Base(path)); err != nil {
 		return nil, fmt.Errorf("failed to delete external entry: %w", err)
 	}
-	return map[string]any{"path": req.Command, "success": true}, nil
+	return map[string]any{"path": path, "success": true}, nil
 }
 
 func (t *FileOpsTool) openHostDelete(path string) (*os.Root, string, error) {
