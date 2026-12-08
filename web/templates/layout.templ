@@ -29,6 +29,7 @@ templ Layout(title string, activeNav string) {
 			<script defer src="/static/js/local-time.js"></script>
 			<script defer src="/static/js/chat-shell.js"></script>
 			<script defer src="/static/js/panel-navigation.js"></script>
+			<script defer src="/static/js/panel-updates.js"></script>
 			<script>
 				function toggleWhiteboardTheme() {
 					const current = document.documentElement.getAttribute('data-theme') || 'whiteboard-dark';
@@ -64,6 +65,9 @@ templ Layout(title string, activeNav string) {
 				data-loading={ T(ctx, locale.LayoutLoading) }
 				data-error={ T(ctx, locale.LayoutCouldNotOpenThePageTryAgain) }
 			></div>
+			<div role="status" aria-live="polite">
+				<a id="panel-reply-alert" class="btn btn-primary" data-panel-link hidden>{ T(ctx, locale.PanelNewReply) }</a>
+			</div>
 			@PanelDialog()
 			if activeNav != "chat" {
 				<!-- Navigation Sidebar for Settings/Tools pages -->

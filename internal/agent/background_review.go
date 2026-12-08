@@ -98,7 +98,7 @@ func reviewFileRead(name, args, result string) string {
 
 func foregroundReviewWrites(records []ToolExecutionRecord) (memory, skill bool) {
 	for _, record := range records {
-		if record.Name != "save_memory" && record.Name != "file_ops" {
+		if record.Name != "save_memory" && record.Name != "manage_memory" && record.Name != "file_ops" {
 			continue
 		}
 		var args struct{ Action, Path string }
@@ -110,7 +110,7 @@ func foregroundReviewWrites(records []ToolExecutionRecord) (memory, skill bool) 
 			json.Unmarshal([]byte(record.Result), &result) != nil {
 			continue
 		}
-		if record.Name == "save_memory" {
+		if record.Name == "manage_memory" || record.Name == "save_memory" {
 			switch args.Action {
 			case "", "save", "update", "delete", "pin", "unpin":
 				memory = memory || result.ID != ""

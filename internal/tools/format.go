@@ -54,7 +54,7 @@ func FormatToolStatusWithLang(lang, toolName, toolArgs string) string {
 		}
 		return locale.Text(lang, locale.ToolRunningPythonScript)
 
-	case "save_memory", "memory_manager":
+	case "manage_memory", "save_memory", "memory_manager":
 		return locale.Text(lang, locale.ToolUpdatingPersistentMemory)
 
 	case "schedule_task":

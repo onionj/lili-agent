@@ -56,3 +56,5 @@ trap - EXIT
 ```
 
 Tell the operator before handoff that the restart can interrupt this chat. A successful handoff means the update started. After reconnecting, check the latest invocation in the updater’s journal with `journalctl -u lili-update-NAME.service -n 40 --no-pager` and compare the reported running version with the target release. Report success only after verification.
+
+Settings supports a separate OpenAI-compatible embedding URL, optional key and model picker. A blank dedicated URL uses the chat router and its key. Local Ollama can use http://127.0.0.1:11434/v1 on the same host. EMBEDDING_* variables supply installation defaults. Facts, skill metadata and visible chat history are selected by default. Before enabling indexing, tell the user which sources will go to which endpoint. A new endpoint or model rebuilds those vectors and may incur charges. Check embedding_state with manage_settings. During indexing or outages lexical search remains available. Each search result reports matched_by.

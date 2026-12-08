@@ -26,6 +26,8 @@ type Registry struct {
 	mu               sync.RWMutex
 	tools            map[string]Tool
 	activeExecutions atomic.Int64
+	// OnActivity runs when the first tool starts or the last tool finishes. Set at startup.
+	OnActivity func()
 }
 
 func NewRegistry() *Registry {
@@ -43,6 +45,9 @@ func (r *Registry) Register(tool Tool) {
 func (r *Registry) Get(name string) (Tool, bool) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
+	if name == "save_memory" {
+		name = "manage_memory"
+	}
 	tool, exists := r.tools[name]
 	return tool, exists
 }
@@ -79,8 +84,14 @@ func (r *Registry) Execute(ctx context.Context, name string, args json.RawMessag
 	if !exists {
 		return nil, fmt.Errorf("tool '%s' not found", name)
 	}
-	r.activeExecutions.Add(1)
-	defer r.activeExecutions.Add(-1)
+	if r.activeExecutions.Add(1) == 1 && r.OnActivity != nil {
+		r.OnActivity()
+	}
+	defer func() {
+		if r.activeExecutions.Add(-1) == 0 && r.OnActivity != nil {
+			r.OnActivity()
+		}
+	}()
 	return tool.Execute(ctx, args)
 }
 

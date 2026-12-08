@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/onionj/lili-agent/internal/tools"
 	"github.com/onionj/lili-agent/pkg/llm"
@@ -106,6 +107,7 @@ func TestSessionHistoryFindsMessageAndReadsNeighbors(t *testing.T) {
 	require.Contains(t, string(result), "Before the match")
 	require.Contains(t, string(result), "After the match")
 	require.Contains(t, string(result), `"message_number":2`)
+	require.Contains(t, string(result), `"created_at":`)
 	require.NotContains(t, string(result), "payload")
 	require.NoError(t, store.ClearSession(ctx, "first"))
 	resultAny, err := tool.Execute(ctx, json.RawMessage(`{"action":"search","query":"کلید"}`))
@@ -115,17 +117,35 @@ func TestSessionHistoryFindsMessageAndReadsNeighbors(t *testing.T) {
 	require.NotContains(t, string(result), "سرور")
 	require.Contains(t, string(result), "لپتاپ")
 	require.NoError(t, store.AddMessage(ctx, "other", llm.Message{Role: llm.RoleUser,
-		Content: strings.Repeat("آ", 800) + " نشانه‌یاب"}))
+		Content: strings.Repeat("آ", 1400) + " نشانه‌یاب"}))
 	hits, err := store.SearchSessionMessages(ctx, "نشانه یاب", "", 5)
 	require.NoError(t, err)
 	require.Len(t, hits, 1)
-	require.LessOrEqual(t, len(hits[0].Snippet), 240)
+	require.LessOrEqual(t, len([]rune(hits[0].Snippet)), historySnippetChars)
 	require.Contains(t, hits[0].Snippet, "نشانه یاب")
 	messages, err := store.ReadSessionWindow(ctx, "other", hits[0].MessageID, 0, 0)
 	require.NoError(t, err)
 	require.Len(t, messages, 1)
 	require.True(t, messages[0].Truncated)
 	require.LessOrEqual(t, len(messages[0].Content), 512)
+	var restored string
+	offset := 0
+	for {
+		args, err := json.Marshal(map[string]any{"action": "read", "session_id": "other", "message_id": hits[0].MessageID, "offset": offset})
+		require.NoError(t, err)
+		result, err := tool.Execute(ctx, args)
+		require.NoError(t, err)
+		page := result.(map[string]any)
+		require.Contains(t, page, "created_at")
+		restored += page["content"].(string)
+		next, ok := page["next_offset"].(int)
+		if !ok {
+			break
+		}
+		require.Greater(t, next, offset)
+		offset = next
+	}
+	require.Equal(t, strings.Repeat("آ", 1400)+" نشانه‌یاب", restored)
 }
 
 func TestSavedFactLinksToTheUserMessage(t *testing.T) {
@@ -162,6 +182,19 @@ func TestSavedFactLinksToTheUserMessage(t *testing.T) {
 	require.Equal(t, "What is the codename?", window[0].Content)
 	require.Equal(t, input, window[1].Content)
 	require.Equal(t, "Saved.", window[2].Content)
+	result, err := tools.NewMemoryTool(ag.memoryManager).Execute(ctx, json.RawMessage(`{"action":"search","query":"Larkspur"}`))
+	require.NoError(t, err)
+	payload, err := json.Marshal(result)
+	require.NoError(t, err)
+	var page struct {
+		Items []struct {
+			SourceMessageAt time.Time `json:"source_message_at"`
+		}
+	}
+	require.NoError(t, json.Unmarshal(payload, &page))
+	require.Len(t, page.Items, 1)
+	require.True(t, window[1].CreatedAt.Equal(page.Items[0].SourceMessageAt))
+
 	_, err = ag.sessionStore.ReadSessionWindow(ctx, "other-chat", facts[0].SourceMessageID, 1, 1)
 	require.Error(t, err)
 

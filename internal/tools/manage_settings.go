@@ -14,11 +14,16 @@ import (
 
 // ManageSettingsTool allows Lili to view and dynamically update system settings
 type ManageSettingsTool struct {
-	store *settings.Store
+	store           *settings.Store
+	embeddingStatus func() map[string]string
 }
 
 func NewManageSettingsTool(store *settings.Store) *ManageSettingsTool {
 	return &ManageSettingsTool{store: store}
+}
+
+func (t *ManageSettingsTool) SetEmbeddingStatus(status func() map[string]string) {
+	t.embeddingStatus = status
 }
 
 func (t *ManageSettingsTool) Name() string {
@@ -38,6 +43,10 @@ func (t *ManageSettingsTool) Parameters() map[string]any {
 				"enum":        []string{"get", "update"},
 				"description": "Operation to perform: 'get' to inspect current settings, 'update' to modify settings.",
 			},
+			"embedding_skills":  map[string]any{"type": "boolean", "description": "Send workspace skill names and descriptions to the embedding endpoint. Enable on user request."},
+			"embedding_history": map[string]any{"type": "boolean", "description": "Send visible chat message text, including existing conversations, to the embedding endpoint. Enable on user request."},
+			"embedding_enabled": map[string]any{"type": "boolean", "description": "On user request, send facts, queries and explicitly selected sources to the embeddings endpoint (defaults to the chat router)."},
+			"embedding_model":   map[string]any{"type": "string", "description": "Embedding model ID supported by that endpoint."},
 			"model": map[string]any{
 				"type":        "string",
 				"description": "Optional: New LLM model name (e.g. 'anthropic/claude-3.5-sonnet', 'openai/gpt-4o', etc.)",
@@ -78,6 +87,10 @@ func (t *ManageSettingsTool) Parameters() map[string]any {
 }
 
 type manageSettingsArgs struct {
+	EmbeddingSkills       *bool   `json:"embedding_skills"`
+	EmbeddingHistory      *bool   `json:"embedding_history"`
+	EmbeddingEnabled      *bool   `json:"embedding_enabled"`
+	EmbeddingModel        *string `json:"embedding_model"`
 	Action                string  `json:"action"`
 	Model                 *string `json:"model,omitempty"`
 	DefaultLanguage       *string `json:"default_language,omitempty"`
@@ -103,8 +116,20 @@ func (t *ManageSettingsTool) Execute(ctx context.Context, rawArgs json.RawMessag
 	current := t.store.Get()
 
 	if strings.ToLower(args.Action) == "get" {
+		info := map[string]string{"state": "off"}
+		if t.embeddingStatus != nil {
+			info = t.embeddingStatus()
+		}
 		return map[string]any{
 			"status":                    "success",
+			"embedding_skills":          current.EmbeddingSkills,
+			"embedding_history":         current.EmbeddingHistory,
+			"embedding_enabled":         current.EmbeddingEnabled,
+			"vector_backend":            current.VectorBackend,
+			"embedding_origin":          info["origin"],
+			"embedding_state":           info["state"],
+			"embedding_error":           info["last_error"],
+			"embedding_model":           current.EmbeddingModel,
 			"telegram_allowlist_status": current.TelegramAllowlistStatus(),
 			"model":                     current.RouterModel,
 			"default_language":          current.DefaultLanguage,
@@ -125,6 +150,22 @@ func (t *ManageSettingsTool) Execute(ctx context.Context, rawArgs json.RawMessag
 		updated := current
 		changes := make(map[string]any)
 
+		if args.EmbeddingModel != nil {
+			updated.EmbeddingModel = strings.TrimSpace(*args.EmbeddingModel)
+			changes["embedding_model"] = updated.EmbeddingModel
+		}
+		if args.EmbeddingSkills != nil {
+			updated.EmbeddingSkills = *args.EmbeddingSkills
+			changes["embedding_skills"] = updated.EmbeddingSkills
+		}
+		if args.EmbeddingHistory != nil {
+			updated.EmbeddingHistory = *args.EmbeddingHistory
+			changes["embedding_history"] = updated.EmbeddingHistory
+		}
+		if args.EmbeddingEnabled != nil {
+			updated.EmbeddingEnabled = *args.EmbeddingEnabled
+			changes["embedding_enabled"] = updated.EmbeddingEnabled
+		}
 		if args.Model != nil && strings.TrimSpace(*args.Model) != "" {
 			updated.RouterModel = strings.TrimSpace(*args.Model)
 			changes["model"] = updated.RouterModel

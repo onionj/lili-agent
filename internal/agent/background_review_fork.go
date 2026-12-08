@@ -137,7 +137,7 @@ func (a *Agent) reviewFork(ctx context.Context, turn *reviewCandidate, mode revi
 				var args struct{ Action string }
 				_ = json.Unmarshal([]byte(call.Function.Arguments), &args)
 				name := call.Function.Name
-				if name != "save_memory" && name != "file_ops" {
+				if name != "save_memory" && name != "manage_memory" && name != "file_ops" {
 					name = "unsupported tool"
 				}
 				if slices.Contains([]string{"list", "read", "search", "get", "search_skills"}, args.Action) {
@@ -169,7 +169,7 @@ func (a *Agent) reviewRead(ctx context.Context, mode reviewMode, input *reviewIn
 	if len(call.Arguments) > 2048 || json.Unmarshal([]byte(call.Arguments), &args) != nil {
 		return map[string]string{"error": denied}
 	}
-	if mode&memoryReview != 0 && call.Name == "save_memory" {
+	if mode&memoryReview != 0 && (call.Name == "manage_memory" || call.Name == "save_memory") {
 		var facts []tools.MemoryItem
 		var err error
 		switch args.Action {

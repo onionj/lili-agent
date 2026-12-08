@@ -60,11 +60,12 @@ type ApprovalRequest struct {
 }
 
 type Manager struct {
-	enabled  bool
-	patterns []*regexp.Regexp
-	reasons  []string
-	pending  map[string]ApprovalRequest
-	mu       sync.RWMutex
+	onWebChange func(string)
+	enabled     bool
+	patterns    []*regexp.Regexp
+	reasons     []string
+	pending     map[string]ApprovalRequest
+	mu          sync.RWMutex
 }
 
 func NewManager(enabled bool) *Manager {
@@ -94,6 +95,9 @@ func (m *Manager) addPattern(pattern, reason string) {
 	m.patterns = append(m.patterns, re)
 	m.reasons = append(m.reasons, reason)
 }
+
+// OnWebChange wakes panel clients when an approval becomes actionable or is resolved.
+func (m *Manager) OnWebChange(fn func(string)) { m.mu.Lock(); defer m.mu.Unlock(); m.onWebChange = fn }
 
 func (m *Manager) IsEnabled() bool {
 	m.mu.RLock()
@@ -144,6 +148,9 @@ func (m *Manager) CreatePending(toolName, command, reason string, execution Exec
 		req.decided = make(chan struct{})
 	}
 	m.pending[req.ID] = req
+	if execution.Web && m.onWebChange != nil {
+		m.onWebChange(execution.Session)
+	}
 	return &req
 }
 
@@ -188,6 +195,9 @@ func (m *Manager) decide(id, session string, approve, web bool) (*ApprovalReques
 	m.pending[id] = req
 	if req.decided != nil {
 		close(req.decided)
+		if m.onWebChange != nil {
+			m.onWebChange(session)
+		}
 	}
 	return &req, nil
 }

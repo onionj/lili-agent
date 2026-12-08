@@ -60,6 +60,7 @@ func init() {
 
 var userCmd = &cobra.Command{
 	Use:   "user",
+	Args:  cobra.NoArgs,
 	Short: "Manage users",
 	Run: func(cmd *cobra.Command, args []string) {
 		_ = cmd.Help()
@@ -68,6 +69,7 @@ var userCmd = &cobra.Command{
 
 var createUserCmd = &cobra.Command{
 	Use:   "create",
+	Args:  cobra.NoArgs,
 	Short: "Create a new user",
 	Run:   createUser,
 }
@@ -81,6 +83,7 @@ var updateUserCmd = &cobra.Command{
 
 var listUsersCmd = &cobra.Command{
 	Use:   "list",
+	Args:  cobra.NoArgs,
 	Short: "List all users",
 	Run:   listUsers,
 }

@@ -4,6 +4,7 @@ import "github.com/onionj/lili-agent/internal/locale"
 
 import (
 	"fmt"
+	"github.com/onionj/lili-agent/internal/embedding"
 	"github.com/onionj/lili-agent/internal/release"
 	"github.com/onionj/lili-agent/internal/settings"
 )
@@ -51,7 +52,13 @@ templ ModelPicker(fieldID, endpoint, catalogID string, autoLoad bool) {
 				<button
 					type="button"
 					class="btn btn-secondary"
-					hx-get={ endpoint }
+					if fieldID == "embedding-model" {
+						hx-post={ endpoint }
+						hx-params="embedding_base_url,embedding_api_key,clear_embedding_api_key,router_base_url,router_api_key"
+						hx-trigger="lili:catalog, click"
+					} else {
+						hx-get={ endpoint }
+					}
 					hx-target={ "#" + catalogID }
 					hx-disabled-elt="this"
 					hx-indicator={ "#" + catalogID + "-loading" }
@@ -83,6 +90,74 @@ templ TranscriptionTestResult(code, detail string) {
 		default:
 			<span class="stt-test-failure">{ T(ctx, locale.SettingsTheTestRecordingCouldNotBeTranscribed) } <bdi>{ detail }</bdi></span>
 	}
+}
+
+templ EmbeddingTestResult(model string, message *locale.Message, value int, success bool) {
+	<span class={ templ.KV("stt-test-success",success), templ.KV("stt-test-failure",!success) }>
+		if model!="" {
+			<bdi>{ model }</bdi>
+		}
+		if value>0 {
+			{ fmt.Sprintf(T(ctx,message),value) }
+		} else {
+			{ T(ctx,message) }
+		}
+	</span>
+}
+
+templ EmbeddingIndexStatus(report embedding.IndexStatus) {
+	<section class="embedding-index-status" aria-label={ T(ctx, locale.SettingsIndexStatus) }>
+		<header>
+			<strong>{ T(ctx,locale.SettingsIndexStatus) }</strong>
+			<button type="button" class="btn btn-secondary btn-sm" hx-get="/settings/embedding/status" hx-target="closest section" hx-swap="outerHTML" hx-disabled-elt="this">{ T(ctx,locale.SettingsRefresh) }</button>
+		</header>
+		<div>
+			switch report.State {
+				case "ready":
+					{ T(ctx,locale.SettingsIndexReady) }
+				case "rate_limited":
+					{ T(ctx, locale.SettingsEmbeddingRateLimited) }
+				case "indexing":
+					{ T(ctx,locale.SettingsIndexBuilding) }
+				case "off":
+					{ T(ctx,locale.SettingsOff) }
+				default:
+					{ T(ctx,locale.SettingsIndexUnavailable) }
+			}
+			if report.Model!="" {
+				<span>· <bdi>{ report.Model }</bdi></span>
+			}
+			if !report.RetryAt.IsZero() {
+				<small>{ T(ctx, locale.SettingsEmbeddingNextRetry) } @LocalTime(report.RetryAt, "", true)</small>
+			} else if report.Failure!="" {
+				<small dir="auto">{ report.Failure }</small>
+			}
+		</div>
+		if report.Storage==nil {
+			<small>{ T(ctx,locale.SettingsIndexStatsUnavailable) }</small>
+		} else if !report.Storage.Exists {
+			<small>{ T(ctx,locale.SettingsIndexNotCreated) }</small>
+		} else {
+			<div><bdi>{ report.Backend }</bdi> · { fmt.Sprintf(T(ctx,locale.SettingsIndexCount),report.Storage.Total()) }</div>
+			<small>{ fmt.Sprintf(T(ctx,locale.SettingsIndexCounts),report.Storage.Vectors[embedding.Facts],report.Storage.Vectors[embedding.Skills],report.Storage.Vectors[embedding.History]) }</small>
+		}
+		if report.Coverage!=nil {
+			if report.Coverage.Total>0 {
+				<div>{ fmt.Sprintf(T(ctx,locale.SettingsIndexPending),report.Coverage.PendingPercent(),report.Coverage.Pending,report.Coverage.Total) }</div>
+			} else {
+				<small>{ T(ctx,locale.SettingsIndexEmpty) }</small>
+			}
+		} else if report.Calculating {
+			<small>{ T(ctx,locale.SettingsIndexCalculating) }</small>
+		} else if report.State!="off" {
+			<small>{ T(ctx,locale.SettingsIndexCoverageUnavailable) }</small>
+		}
+		if report.Calculating {
+			<span hidden hx-get="/settings/embedding/status" hx-trigger="load delay:1s" hx-target="closest section" hx-swap="outerHTML"></span>
+		} else if report.State=="indexing" || report.State=="unavailable" || report.State=="rate_limited" {
+			<span hidden hx-get="/settings/embedding/status" hx-trigger="load delay:10s" hx-target="closest section" hx-swap="outerHTML"></span>
+		}
+	</section>
 }
 
 templ ReleaseStatus(build release.Build, latest string) {
@@ -120,15 +195,79 @@ templ BuildSummary(build release.Build) {
 	</section>
 }
 
+templ SemanticSearchSettings(st settings.Settings) {
+	<section class="card semantic-settings" aria-labelledby="semantic-search-title">
+		<header class="card-header">
+			<h2 class="card-title" id="semantic-search-title">{ T(ctx, locale.SettingsSemanticFactSearch) }</h2>
+			<select id="embedding-enabled" name="embedding_enabled" class="form-input" aria-labelledby="semantic-search-title">
+				<option value="false" selected?={ !st.EmbeddingEnabled }>{ T(ctx, locale.SettingsOff) }</option>
+				<option value="true" selected?={ st.EmbeddingEnabled }>{ T(ctx, locale.SettingsOn) }</option>
+			</select>
+		</header>
+		<fieldset class="embedding-sources">
+			<legend class="form-label">{ T(ctx, locale.SettingsEmbeddingSources) }</legend>
+			<p>{ T(ctx, locale.SettingsEmbeddingFactsIncluded) }</p>
+			<input type="hidden" name="embedding_sources_present" value="true"/>
+			<label><input type="checkbox" name="embedding_skills" value="true" checked?={ st.EmbeddingSkills }/> { T(ctx, locale.SettingsEmbedSkills) }</label>
+			<label><input type="checkbox" name="embedding_history" value="true" checked?={ st.EmbeddingHistory }/> { T(ctx, locale.SettingsEmbedHistory) }</label>
+		</fieldset>
+		<p class="embedding-destination">
+			if st.EmbeddingBaseURL != "" {
+				{ T(ctx, locale.SettingsEmbeddingProvider) }
+			} else {
+				{ T(ctx, locale.SettingsEmbeddingRouter) }
+			}
+			if origin := st.EmbeddingOrigin(); origin != "" {
+				<bdi dir="ltr">{ origin }</bdi>
+			}
+		</p>
+		<details open?={ st.EmbeddingBaseURL!="" }>
+			<summary>{ T(ctx,locale.SettingsEmbeddingDedicated) }</summary>
+			<div class="form-group">
+				<label for="embedding-base-url" class="form-label">{ T(ctx,locale.SettingsEmbeddingURL) }</label>
+				<input id="embedding-base-url" name="embedding_base_url" type="url" class="form-input" value={ st.EmbeddingBaseURL } dir="ltr" spellcheck="false" placeholder="http://127.0.0.1:11434/v1"/>
+				<small>{ T(ctx,locale.SettingsLeaveBlankToUseTheChatApiUrl) }</small>
+			</div>
+			<div class="form-group">
+				<label for="embedding-api-key" class="form-label">{ T(ctx,locale.SettingsEmbeddingKey) }</label>
+				<input id="embedding-api-key" type="text" name="embedding_api_key" class="form-input api-secret" autocomplete="off" dir="ltr" spellcheck="false"/>
+				if st.EmbeddingAPIKey!="" {
+					<label><input type="checkbox" name="clear_embedding_api_key" value="true"/> { T(ctx,locale.SettingsEmbeddingRemoveKey) }</label>
+				}
+			</div>
+		</details>
+		<div class="form-group">
+			<label for="embedding-model" class="form-label">{ T(ctx, locale.SettingsEmbeddingModel) }</label>
+			<div class="model-picker-field">
+				<input id="embedding-model" type="text" name="embedding_model" class="form-input" value={ st.EmbeddingModel } dir="ltr" spellcheck="false" aria-describedby="embedding-help"/>
+				@ModelPicker("embedding-model", "/settings/embedding/models", "embedding-model-catalog", false)
+			</div>
+			<small>{ T(ctx,locale.SettingsEmbeddingCatalogHint) }</small>
+			<div class="stt-model-actions">
+				<button type="button" class="btn btn-secondary" hx-post="/settings/embedding/test" hx-params="embedding_model,embedding_base_url,embedding_api_key,clear_embedding_api_key,router_base_url,router_api_key" hx-target="#embedding-test-result" hx-disabled-elt="this" hx-indicator="#embedding-test-loading">
+					{ T(ctx,locale.SettingsTestEmbeddingModel) }
+				</button>
+			</div>
+			<small id="embedding-test-loading" class="htmx-indicator" role="status">{ T(ctx,locale.SettingsEmbeddingTesting) }</small>
+			<div id="embedding-test-result" role="status"></div>
+			<small id="embedding-help">{ T(ctx, locale.SettingsEmbeddingRebuild) }</small>
+		</div>
+		<div class="form-group">
+			<label for="vector-backend" class="form-label">{ T(ctx, locale.SettingsVectorBackend) }</label>
+			<select class="form-input" id="vector-backend" name="vector_backend">
+				for _, backend := range embedding.Backends() {
+					<option value={ backend.ID() } selected?={ backend.ID() == st.VectorBackend }>{ backend.Name() }</option>
+				}
+			</select>
+		</div>
+		<div hx-get="/settings/embedding/status" hx-trigger="load" hx-swap="outerHTML">{ T(ctx,locale.SettingsIndexStatus) }…</div>
+	</section>
+}
+
 templ SettingsPage(st settings.Settings, successMsg string) {
 	@Layout(T(ctx, locale.SettingsSettings), "settings") {
 		@BuildSummary(release.Current())
-		<p>
-			<a class="btn btn-secondary account-settings-action" href={ panelURL(ctx, "/settings/account", "") }>
-				@Icon("shield")
-				{ T(ctx, locale.SettingsChangePanelUsernameOrPassword) }
-			</a>
-		</p>
+
 		if successMsg != "" {
 			<div style="background: var(--success-bg); border: 1px solid var(--success); border-radius: var(--radius); padding: 0.85rem 1.25rem; margin-bottom: 1.5rem; display: flex; align-items: center; gap: 0.5rem;">
 				@Icon("check")
@@ -148,6 +287,15 @@ templ SettingsPage(st settings.Settings, successMsg string) {
 				</div>
 			</div>
 		}
+		<section class="card">
+			<label class="form-label" for="panel-alert-scope">{ T(ctx, locale.PanelAlertsThisBrowser) }</label>
+			<select id="panel-alert-scope" class="form-input">
+				<option value="off">{ T(ctx, locale.SettingsOff) }</option>
+				<option value="web" selected>{ T(ctx, locale.PanelAlertsWeb) }</option>
+				<option value="all">{ T(ctx, locale.PanelAlertsAll) }</option>
+			</select>
+			<button type="button" class="btn btn-secondary" id="panel-desktop-alerts" aria-pressed="false" data-enable={ T(ctx, locale.PanelDesktopEnable) } data-disable={ T(ctx, locale.PanelDesktopDisable) } data-blocked={ T(ctx, locale.PanelDesktopBlocked) } data-unsupported={ T(ctx, locale.PanelDesktopUnsupported) }>{ T(ctx,locale.PanelDesktopEnable) }</button>
+		</section>
 		<form id="settings-form" data-panel-form method="post" action={ panelURL(ctx, "/settings/save", "") } autocomplete="off">
 			<div class="settings-save-bar">
 				<span class="settings-dirty-note" role="status" hidden>{ T(ctx, locale.SettingsUnsavedChanges) }</span>
@@ -286,6 +434,7 @@ templ SettingsPage(st settings.Settings, successMsg string) {
 					</div>
 				</div>
 				<div class="settings-column">
+					@SemanticSearchSettings(st)
 					<div class="card">
 						<div class="card-header">
 							<h2 class="card-title" style="display: flex; align-items: center; gap: 0.4rem;">
@@ -366,7 +515,7 @@ templ SettingsPage(st settings.Settings, successMsg string) {
             const dirty = values() !== original;
             form.classList.toggle('is-dirty', dirty);
             form.querySelector('.settings-dirty-note').hidden = !dirty;
-          }
+		}
           form.addEventListener('input', update);
           form.addEventListener('change', update);
 
@@ -383,42 +532,43 @@ templ SettingsPage(st settings.Settings, successMsg string) {
                 option.hidden = !option.value.toLowerCase().includes(query);
                 if (option.value === field.value) option.setAttribute('aria-current', 'true');
                 else option.removeAttribute('aria-current');
-              });
+			});
               results.querySelectorAll('[data-model-group]').forEach(group => {
                 group.hidden = !group.querySelector('[data-model-choice]:not([hidden])');
-              });
+			});
               empty.hidden = !options.length || options.some(option => !option.hidden);
-            }
+			}
 
             function choose(option) {
               if (!option) return;
               field.value = option.value;
-              field.dispatchEvent(new Event('input', {bubbles: true}));
+			field.dispatchEvent(new Event('input', {bubbles: true}));
               picker.open = false;
               field.focus();
-            }
+			}
 
             picker.addEventListener('toggle', () => {
               if (!picker.open) {
                 search.value = '';
                 return;
-              }
+			}
+              if (field.id === "embedding-model") htmx.trigger(picker.querySelector("[hx-post]"), "lili:catalog");
               form.querySelectorAll('[data-model-picker][open]').forEach(other => {
                 if (other !== picker) other.open = false;
-              });
+			});
               filter();
-            });
+			});
             picker.querySelector('summary').addEventListener('click', () => {
-              if (!picker.open) requestAnimationFrame(() => { if (picker.open) search.focus(); });
-            });
-            field.addEventListener('click', () => { picker.open = true; });
+			if (!picker.open) requestAnimationFrame(() => { if (picker.open) search.focus(); });
+			});
+			field.addEventListener('click', () => { picker.open = true; });
             field.addEventListener('keydown', event => {
               if (event.key === 'ArrowDown') {
                 event.preventDefault();
                 picker.open = true;
                 search.focus();
-              } else if (event.key === 'Escape') picker.open = false;
-            });
+			} else if (event.key === 'Escape') picker.open = false;
+			});
             search.addEventListener('input', filter);
             results.addEventListener('htmx:afterSwap', filter);
             results.addEventListener('click', event => choose(event.target.closest('[data-model-choice]')));
@@ -427,16 +577,16 @@ templ SettingsPage(st settings.Settings, successMsg string) {
                 event.preventDefault();
                 picker.open = false;
                 field.focus();
-              } else if (event.target === search && (event.key === 'Enter' || event.key === 'ArrowDown')) {
+			} else if (event.target === search && (event.key === 'Enter' || event.key === 'ArrowDown')) {
                 event.preventDefault();
                 const first = results.querySelector('[data-model-choice]:not([hidden])');
                 if (event.key === 'Enter') choose(first);
                 else first?.focus();
-              }
-            });
-          });
+			}
+			});
+		});
 
-        })();
+		})();
         </script>
 	}
 }
@@ -479,14 +629,14 @@ templ PanelAccount(username, savedUsername, message string) {
     (() => {
       const form = document.getElementById('account-form');
       const alert = document.getElementById('account-error');
-      const {username, current_password: current, new_password: next, confirm_password: confirm} = form.elements;
+	const {username, current_password: current, new_password: next, confirm_password: confirm} = form.elements;
       let invalidField;
       function clearError() {
         invalidField?.removeAttribute('aria-invalid');
         invalidField?.removeAttribute('aria-describedby');
         invalidField = null;
         alert.hidden = true;
-      }
+	}
       function showError(field, message) {
         clearError();
         field.after(alert);
@@ -495,7 +645,7 @@ templ PanelAccount(username, savedUsername, message string) {
         alert.textContent = message;
         alert.hidden = false;
         invalidField = field;
-      }
+	}
       function validate() {
         const name = username.value.trim();
         const renamed = name !== form.dataset.savedName;
@@ -506,24 +656,24 @@ templ PanelAccount(username, savedUsername, message string) {
         if (passwordLength && (passwordLength < 8 || passwordLength > 128)) return [next, form.dataset.lengthError];
         if (next.value !== confirm.value) return [confirm, form.dataset.matchError];
         if (!renamed && (!next.value || next.value === current.value)) return [next, form.dataset.unchangedError];
-      }
+	}
       form.addEventListener('submit', event => {
         const error = validate();
         if (error) {
           event.preventDefault();
           showError(...error);
           error[0].focus();
-        }
-      });
+		}
+	});
       form.addEventListener('input', event => {
         document.getElementById('account-server-error').hidden = true;
         if (event.target === invalidField) clearError();
         if (event.target === next || event.target === confirm) {
           if (confirm.value && confirm.value !== next.value) showError(confirm, form.dataset.matchError);
           else if (invalidField === confirm) clearError();
-        }
-      });
-    })();
+		}
+	});
+	})();
    </script>
 		</section>
 	}

@@ -2514,15 +2514,6 @@ body {
 .build-summary a { color: var(--accent); text-underline-offset: .2em; }
 .release-update { font-weight: 600; }
 
-.account-settings-action {
-  min-height: 2.75rem;
-  border: 1px solid var(--border);
-}
-.account-settings-action:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-
 .memory-toolbar-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2570,3 +2561,37 @@ body {
 }
 .theme-toggle-btn:hover { background: var(--bg-tertiary); }
 .theme-toggle-btn svg { width: 20px; height: 20px; }
+
+#panel-reply-alert { position: fixed; z-index: 120; inset-inline-end: 1rem; bottom: max(1rem, env(safe-area-inset-bottom)); }
+#panel-reply-alert[hidden] { display: none; }
+
+.embedding-index-status { display: grid; gap: .4rem; margin-block-start: .65rem; padding: .8rem; border: 1px solid var(--border); border-radius: var(--radius); }
+.embedding-index-status header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.embedding-index-status small { display: block; color: var(--text-secondary); }
+
+.semantic-settings > .card-header { gap: 1rem; }
+.semantic-settings > .card-header select { width: auto; }
+.embedding-sources { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
+.embedding-sources legend { padding: 0; }
+.embedding-sources p, .embedding-destination { font-size: .825rem; color: var(--text-secondary); }
+.embedding-sources label { display: flex; align-items: center; gap: .6rem; padding-block: .45rem; cursor: pointer; }
+.embedding-sources input { accent-color: var(--accent); }
+.embedding-destination { margin-block: .5rem 1rem; }
+.embedding-destination bdi { overflow-wrap: anywhere; }
+.semantic-settings > details { margin-block-end: 1rem; }
+
+.markdown-table-scroll {
+    max-width: 100%;
+    overflow-x: auto;
+    margin-block: 0.6rem;
+}
+
+.markdown-table-scroll table {
+    border-collapse: collapse;
+}
+
+.markdown-table-scroll :is(th, td) {
+    border: 1px solid var(--border);
+    padding: 0.35rem 0.6rem;
+    overflow-wrap: anywhere;
+}

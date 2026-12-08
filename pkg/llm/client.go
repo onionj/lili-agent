@@ -94,14 +94,18 @@ func (e *HTTPError) Error() string   { return fmt.Sprintf("API error (status %d)
 func (e *HTTPError) Transient() bool { return isRetryableError(nil, e.Status) }
 
 func completionHTTPError(resp *http.Response, body []byte) *HTTPError {
-	var delay time.Duration
-	value := resp.Header.Get("Retry-After")
+	return &HTTPError{Status: resp.StatusCode, RetryAfter: ParseRetryAfter(resp.Header.Get("Retry-After")), Body: string(body)}
+}
+
+// ParseRetryAfter accepts the HTTP delay-seconds and HTTP-date forms.
+func ParseRetryAfter(value string) time.Duration {
 	if seconds, err := strconv.ParseUint(value, 10, 32); err == nil {
-		delay = time.Duration(seconds) * time.Second
-	} else if date, err := http.ParseTime(value); err == nil {
-		delay = max(0, time.Until(date))
+		return time.Duration(seconds) * time.Second
 	}
-	return &HTTPError{Status: resp.StatusCode, RetryAfter: delay, Body: string(body)}
+	if date, err := http.ParseTime(value); err == nil {
+		return max(0, time.Until(date))
+	}
+	return 0
 }
 
 // isRetryableError checks whether an HTTP error or status code is transient and can be retried
@@ -508,12 +512,24 @@ func (c *RouterClient) ChatStream(ctx context.Context, req ChatRequest, onChunk 
 
 // ListModels queries the provider's /models endpoint and returns a sorted list of model IDs
 func (c *RouterClient) ListModels(ctx context.Context) ([]string, error) {
+	return c.listModels(ctx, "/models")
+}
+
+// ListEmbeddingModels prefers a capability-specific catalog when the router provides one.
+func (c *RouterClient) ListEmbeddingModels(ctx context.Context) ([]string, error) {
+	if models, err := c.listModels(ctx, "/models/embedding"); err == nil && len(models) > 0 {
+		return models, nil
+	}
+	return c.ListModels(ctx)
+}
+
+func (c *RouterClient) listModels(ctx context.Context, path string) ([]string, error) {
 	c.mu.RLock()
 	baseURL := c.baseURL
 	apiKey := c.apiKey
 	c.mu.RUnlock()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/models", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+path, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create list models request: %w", err)
 	}
@@ -528,7 +544,7 @@ func (c *RouterClient) ListModels(ctx context.Context) ([]string, error) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		bodyBytes, _ := io.ReadAll(resp.Body)
+		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		return nil, fmt.Errorf("models endpoint returned status %d: %s", resp.StatusCode, string(bodyBytes))
 	}
 

@@ -442,6 +442,7 @@ templ ChatPage(sessionID string, sidebar agent.SessionSidebarPage, sidebarExtras
                 } finally {older.disabled = false;}
             },{signal});
             let syncInProgress = false;
+            let syncQueued = false;
 			let chatRevision = 0;
 			const workingStatus = document.getElementById('session-working-status');
             let serverRunning = !workingStatus.hidden;
@@ -1277,7 +1278,8 @@ templ ChatPage(sessionID string, sidebar agent.SessionSidebarPage, sidebarExtras
 			});
 
 			function syncNewMessages() {
-				if (signal.aborted || syncInProgress) return;
+				if (signal.aborted) return;
+                if (syncInProgress) { syncQueued = true; return; }
 				const sessionId = getSessionId();
 				if (!sessionId) return;
 				const requestedTail = tailCursor;
@@ -1331,7 +1333,10 @@ templ ChatPage(sessionID string, sidebar agent.SessionSidebarPage, sidebarExtras
 						if (!isStreamingActive && data.live && data.running) sendChatMessage('', [], true);
 						updateUnread(!isStreamingActive && !data.running);
 						updateTurnControls();
-					}).catch(function() {}).finally(function() { syncInProgress = false; });
+					}).catch(function() {}).finally(function() {
+                            syncInProgress = false;
+                            if (syncQueued) { syncQueued = false; syncNewMessages(); }
+                        });
 			}
 
 			function requestTurnStop(mode) {
@@ -1372,10 +1377,9 @@ templ ChatPage(sessionID string, sidebar agent.SessionSidebarPage, sidebarExtras
 			}, { signal });
 			updateSafetyTimers();
 			const safetyTimer = setInterval(updateSafetyTimers, 250);
-			const syncTimer = setInterval(syncNewMessages, 2500);
+			window.addEventListener('lili:session-update', syncNewMessages, {signal});
 			document.body.addEventListener('lili:before-panel-swap', function() {
 				chatRevision++;
-				clearInterval(syncTimer);
 				clearInterval(safetyTimer);
 				lifetime.abort();
 				finishChatRecording();

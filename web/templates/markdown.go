@@ -1,24 +1,28 @@
 package templates
 
 import (
+	"bytes"
 	"context"
 	"fmt"
-	"github.com/onionj/lili-agent/internal/locale"
 	"html"
 	"io"
 	"regexp"
 	"strings"
 
 	"github.com/a-h/templ"
+	"github.com/onionj/lili-agent/internal/locale"
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/extension"
+	"github.com/yuin/goldmark/text"
 )
 
 var (
-	reCodeBlock  = regexp.MustCompile("(?s)```([a-zA-Z0-9_-]*)\n?(.*?)```")
-	reInlineCode = regexp.MustCompile("`([^`\n]+)`")
-	reBold       = regexp.MustCompile(`\*\*([^*\n]+)\*\*`)
-	reItalic     = regexp.MustCompile(`\*([^*\n]+)\*`)
-	reOrdered    = regexp.MustCompile(`^[0-9]+\. `)
-	reRawSVGTag  = regexp.MustCompile(`(?s)&lt;svg[\s\S]*?&lt;/svg&gt;`)
+	reCodeBlock    = regexp.MustCompile("(?s)```([a-zA-Z0-9_-]*)\n?(.*?)```")
+	reOrdered      = regexp.MustCompile(`^[0-9]+\. `)
+	reTableDivider = regexp.MustCompile(`^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$`)
+	markdownParser = goldmark.New(goldmark.WithExtensions(extension.Table, extension.Strikethrough))
+	reRawSVGTag    = regexp.MustCompile(`(?s)&lt;svg[\s\S]*?&lt;/svg&gt;`)
 )
 
 // RenderMarkdown parses Markdown text into sanitized, safe HTML without risk of XSS
@@ -37,10 +41,14 @@ func renderMarkdown(raw, svgLabel string) templ.Component {
 
 	// Keep block markup outside line parsing and inline formatting.
 	var blocks []string
+	blockPrefix := "___LILI_MD_BLOCK_"
+	for strings.Contains(escaped, blockPrefix) {
+		blockPrefix = "_" + blockPrefix
+	}
 	storeBlock := func(block string) string {
 		index := len(blocks)
 		blocks = append(blocks, block)
-		return fmt.Sprintf("___LILI_MD_BLOCK_%d___", index)
+		return fmt.Sprintf("%s%d___", blockPrefix, index)
 	}
 	escaped = reCodeBlock.ReplaceAllStringFunc(escaped, func(match string) string {
 		sub := reCodeBlock.FindStringSubmatch(match)
@@ -68,7 +76,8 @@ func renderMarkdown(raw, svgLabel string) templ.Component {
 	inList := false
 	listType := "" // "ul" or "ol"
 
-	for _, line := range lines {
+	for index := 0; index < len(lines); index++ {
+		line := lines[index]
 		trimmed := strings.TrimSpace(line)
 
 		marker, item, _ := strings.Cut(trimmed, " ")
@@ -85,7 +94,7 @@ func renderMarkdown(raw, svgLabel string) templ.Component {
 				inList = true
 				listType = "ul"
 			}
-			outLines = append(outLines, fmt.Sprintf(`<li dir="auto">%s</li>`, itemContent))
+			outLines = append(outLines, fmt.Sprintf(`<li dir="auto">%s</li>`, inlineMarkdown(itemContent)))
 			continue
 		} else if orderedMarker != "" {
 			itemContent := strings.TrimSpace(strings.TrimPrefix(trimmed, orderedMarker))
@@ -97,7 +106,7 @@ func renderMarkdown(raw, svgLabel string) templ.Component {
 				inList = true
 				listType = "ol"
 			}
-			outLines = append(outLines, fmt.Sprintf(`<li dir="auto">%s</li>`, itemContent))
+			outLines = append(outLines, fmt.Sprintf(`<li dir="auto">%s</li>`, inlineMarkdown(itemContent)))
 			continue
 		} else if inList {
 			outLines = append(outLines, "</"+listType+">")
@@ -105,20 +114,33 @@ func renderMarkdown(raw, svgLabel string) templ.Component {
 			listType = ""
 		}
 
+		if strings.Contains(trimmed, "|") && index+1 < len(lines) && reTableDivider.MatchString(lines[index+1]) {
+			end := index + 2
+			for end < len(lines) && strings.Contains(lines[end], "|") {
+				end++
+			}
+			var table bytes.Buffer
+			if renderChatMarkdown([]byte(strings.Join(lines[index:end], "\n")), &table) == nil && strings.HasPrefix(table.String(), "<table>") {
+				outLines = append(outLines, storeBlock(`<div class="markdown-table-scroll" dir="auto">`+table.String()+`</div>`))
+				index = end - 1
+				continue
+			}
+		}
+
 		if strings.HasPrefix(trimmed, "### ") {
-			outLines = append(outLines, fmt.Sprintf(`<h4 dir="auto" style="margin: 0.75rem 0 0.35rem 0; font-size: 0.98rem; font-weight: 700; color: var(--text-primary);">%s</h4>`, trimmed[4:]))
+			outLines = append(outLines, fmt.Sprintf(`<h4 dir="auto" style="margin: 0.75rem 0 0.35rem 0; font-size: 0.98rem; font-weight: 700; color: var(--text-primary);">%s</h4>`, inlineMarkdown(trimmed[4:])))
 		} else if strings.HasPrefix(trimmed, "## ") {
-			outLines = append(outLines, fmt.Sprintf(`<h3 dir="auto" style="margin: 0.9rem 0 0.4rem 0; font-size: 1.1rem; font-weight: 700; color: var(--text-primary);">%s</h3>`, trimmed[3:]))
+			outLines = append(outLines, fmt.Sprintf(`<h3 dir="auto" style="margin: 0.9rem 0 0.4rem 0; font-size: 1.1rem; font-weight: 700; color: var(--text-primary);">%s</h3>`, inlineMarkdown(trimmed[3:])))
 		} else if strings.HasPrefix(trimmed, "# ") {
-			outLines = append(outLines, fmt.Sprintf(`<h3 dir="auto" style="margin: 1rem 0 0.5rem 0; font-size: 1.15rem; font-weight: 800; color: var(--text-primary);">%s</h3>`, trimmed[2:]))
+			outLines = append(outLines, fmt.Sprintf(`<h3 dir="auto" style="margin: 1rem 0 0.5rem 0; font-size: 1.15rem; font-weight: 800; color: var(--text-primary);">%s</h3>`, inlineMarkdown(trimmed[2:])))
 		} else if strings.HasPrefix(trimmed, "&gt; ") {
-			outLines = append(outLines, fmt.Sprintf(`<blockquote dir="auto" style="margin: 0.5rem 0; padding: 0.4rem 0.8rem; border-right: 3px solid var(--primary); border-left: 3px solid var(--primary); background: var(--bg-tertiary); border-radius: 4px; color: var(--text-secondary);">%s</blockquote>`, trimmed[5:]))
+			outLines = append(outLines, fmt.Sprintf(`<blockquote dir="auto" style="margin: 0.5rem 0; padding: 0.4rem 0.8rem; border-right: 3px solid var(--primary); border-left: 3px solid var(--primary); background: var(--bg-tertiary); border-radius: 4px; color: var(--text-secondary);">%s</blockquote>`, inlineMarkdown(trimmed[5:])))
 		} else if trimmed == "" {
 			outLines = append(outLines, "<br/>")
-		} else if strings.HasPrefix(trimmed, "___LILI_MD_BLOCK_") && strings.HasSuffix(trimmed, "___") {
+		} else if strings.HasPrefix(trimmed, blockPrefix) && strings.HasSuffix(trimmed, "___") {
 			outLines = append(outLines, line)
 		} else {
-			outLines = append(outLines, fmt.Sprintf(`<div class="markdown-line" dir="auto">%s</div>`, line))
+			outLines = append(outLines, fmt.Sprintf(`<div class="markdown-line" dir="auto">%s</div>`, inlineMarkdown(line)))
 		}
 	}
 	if inList {
@@ -127,16 +149,46 @@ func renderMarkdown(raw, svgLabel string) templ.Component {
 
 	joined := strings.Join(outLines, "\n")
 
-	// Apply inline rules: bold, italic, inline code
-	joined = reInlineCode.ReplaceAllString(joined, `<code dir="ltr" style="padding: 0.15rem 0.4rem; font-size: 0.82rem; background: var(--bg-tertiary); border-radius: 4px; font-family: monospace; border: 1px solid var(--border); color: var(--primary); direction: ltr; display: inline-block;">$1</code>`)
-	joined = reBold.ReplaceAllString(joined, `<strong style="font-weight: 700; color: var(--text-primary);">$1</strong>`)
-	joined = reItalic.ReplaceAllString(joined, `<em>$1</em>`)
-
 	// Restore the extracted blocks.
 	for i, cb := range blocks {
-		placeholder := fmt.Sprintf("___LILI_MD_BLOCK_%d___", i)
+		placeholder := fmt.Sprintf("%s%d___", blockPrefix, i)
 		joined = strings.Replace(joined, placeholder, cb, 1)
 	}
 
 	return templ.Raw(joined)
+}
+
+// The prefix keeps inline-only input in a paragraph even when it starts with a block marker.
+func inlineMarkdown(escaped string) string {
+	const prefix = "lili-inline: "
+	var out bytes.Buffer
+	if err := renderChatMarkdown([]byte(prefix+escaped), &out); err != nil {
+		return escaped
+	}
+	rendered, ok := strings.CutPrefix(out.String(), "<p>"+prefix)
+	if !ok {
+		return escaped
+	}
+	rendered = strings.TrimSuffix(rendered, "</p>\n")
+	return strings.ReplaceAll(rendered, "<code>", `<code dir="ltr">`)
+}
+
+func renderChatMarkdown(source []byte, out io.Writer) error {
+	doc := markdownParser.Parser().Parse(text.NewReader(source))
+	// Chat transcripts render image labels locally instead of automatically contacting remote image hosts.
+	var images []ast.Node
+	if err := ast.Walk(doc, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
+		if _, ok := node.(*ast.Image); entering && ok {
+			images = append(images, node)
+		}
+		return ast.WalkContinue, nil
+	}); err != nil {
+		return err
+	}
+	for _, image := range images {
+		if parent := image.Parent(); parent != nil {
+			parent.ReplaceChild(parent, image, ast.NewString(image.Text(source)))
+		}
+	}
+	return markdownParser.Renderer().Render(out, source, doc)
 }

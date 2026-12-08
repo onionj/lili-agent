@@ -1,11 +1,14 @@
 package tools
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/onionj/lili-agent/internal/embedding"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,7 +19,15 @@ import (
 )
 
 type MemoryManager struct {
-	db *sql.DB
+	vectors *embedding.Service
+	db      *sql.DB
+}
+
+func (m *MemoryManager) SetVectorSearch(service *embedding.Service) { m.vectors = service }
+func (m *MemoryManager) indexChanged(id string) {
+	if m.vectors != nil {
+		m.vectors.Changed(embedding.Facts, id)
+	}
 }
 
 func NewMemoryManager(db *sql.DB) (*MemoryManager, error) {
@@ -28,6 +39,7 @@ func NewMemoryManager(db *sql.DB) (*MemoryManager, error) {
 }
 
 type MemoryItem struct {
+	MatchedBy           string    `json:"matched_by,omitempty"`
 	Pinned              bool      `json:"pinned"`
 	SourceSession       string    `json:"source_session,omitempty"`
 	SourceMessageID     string    `json:"source_message_id,omitempty"`
@@ -113,7 +125,11 @@ func (m *MemoryManager) Update(ctx context.Context, id, content string) error {
 	if err := replaceMemoryTerms(ctx, tx, id, content); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	m.indexChanged(id)
+	return nil
 }
 
 func replaceMemoryTerms(ctx context.Context, tx *sql.Tx, id, content string) error {
@@ -124,15 +140,15 @@ func replaceMemoryTerms(ctx context.Context, tx *sql.Tx, id, content string) err
 }
 
 func (m *MemoryManager) Delete(ctx context.Context, id string) error {
-	return m.deleteRecords(ctx, " WHERE memory_id=?", " WHERE id=?", id)
+	return m.deleteRecords(ctx, id, " WHERE memory_id=?", " WHERE id=?", id)
 }
 
 func (m *MemoryManager) ClearAll(ctx context.Context) error {
-	return m.deleteRecords(ctx, "", "")
+	return m.deleteRecords(ctx, "", "", "")
 }
 
 // Delete the index explicitly as SQLite foreign key enforcement is connection-local.
-func (m *MemoryManager) deleteRecords(ctx context.Context, termFilter, factFilter string, args ...any) error {
+func (m *MemoryManager) deleteRecords(ctx context.Context, id, termFilter, factFilter string, args ...any) error {
 	tx, err := m.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -144,7 +160,11 @@ func (m *MemoryManager) deleteRecords(ctx context.Context, termFilter, factFilte
 	if _, err := tx.ExecContext(ctx, "DELETE FROM agent_memories"+factFilter, args...); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	m.indexChanged(id)
+	return nil
 }
 
 func (m *MemoryManager) SearchItems(ctx context.Context, keyword string) ([]MemoryItem, error) {
@@ -152,7 +172,24 @@ func (m *MemoryManager) SearchItems(ctx context.Context, keyword string) ([]Memo
 }
 
 func (m *MemoryManager) searchItems(ctx context.Context, keyword string, limit int) ([]MemoryItem, error) {
-	return m.searchItemsPage(ctx, keyword, limit, 0)
+	lexical, err := m.searchItemsPage(ctx, keyword, limit, 0)
+	if err != nil {
+		return nil, err
+	}
+	var semantic []MemoryItem
+	if m.vectors != nil {
+		hits, profile, _ := m.vectors.Search(ctx, embedding.Filter{Collection: embedding.Facts}, keyword, limit)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		for _, hit := range hits {
+			item, err := m.Item(ctx, hit.ID)
+			if err == nil && bytes.Equal(profile.Digest(item.Content), hit.Digest) {
+				semantic = append(semantic, item)
+			}
+		}
+	}
+	return embedding.Fuse(lexical, semantic, limit, func(x MemoryItem) string { return x.ID }, func(x *MemoryItem, via string) { x.MatchedBy = via }), nil
 }
 
 func (m *MemoryManager) searchItemsPage(ctx context.Context, keyword string, limit, offset int) ([]MemoryItem, error) {
@@ -248,6 +285,7 @@ func (m *MemoryManager) insertFact(ctx context.Context, content string, pinned, 
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	m.indexChanged(item.ID)
 	return item, nil
 }
 
@@ -288,7 +326,8 @@ func (m *MemoryManager) Search(ctx context.Context, keyword string) ([]string, e
 // ── MemoryTool ──────────────────────────────────────────────────────────────
 
 type MemoryTool struct {
-	manager *MemoryManager
+	searches factSearchCache
+	manager  *MemoryManager
 }
 
 func NewMemoryTool(manager *MemoryManager) *MemoryTool {
@@ -296,11 +335,11 @@ func NewMemoryTool(manager *MemoryManager) *MemoryTool {
 }
 
 func (t *MemoryTool) Name() string {
-	return "save_memory"
+	return "manage_memory"
 }
 
 func (t *MemoryTool) Description() string {
-	return "Manages persistent long-term memory: saves concise facts (up to 180 Unicode characters), updates outdated facts, deletes a specific memory only at the user's explicit request, pins or unpins facts by ID, and fetches, lists, or searches memories. Saving creates searchable memory. Pin separately when the fact should appear in most new chats or the user explicitly requests it."
+	return "Manages persistent long-term memory: saves concise facts (up to 180 Unicode characters), updates outdated facts, deletes a specific memory only at the user's explicit request, pins or unpins facts by ID, and fetches, lists, or searches memories. Search returns compact ranked pages. Use get for source details. Saving creates searchable memory. Pin separately when the fact should appear in most new chats or the user explicitly requests it."
 }
 
 func (t *MemoryTool) Parameters() map[string]any {
@@ -312,7 +351,7 @@ func (t *MemoryTool) Parameters() map[string]any {
 				"enum":        []string{"save", "get", "update", "delete", "list", "search", "pin", "unpin"},
 				"description": "'get' to read a known ID; 'save' to remember a new atomic fact; 'update' to correct/supersede an existing memory by ID; 'delete' only when the user explicitly requests removal of a specific memory ID; 'pin' or 'unpin' to set high or low importance for future conversations; 'list' to inspect stored memories with IDs; 'search' to find facts by keyword",
 			},
-			"before": map[string]any{"type": "integer", "minimum": 1, "description": "For list, pass next_before from the previous page. Omit it for the first page."},
+			"cursor": map[string]any{"type": "string", "description": "For list or search: empty on the first page. Copy next_cursor verbatim to continue."},
 			"query":  map[string]any{"type": "string", "description": "Search words for the search action."},
 			"fact": map[string]any{
 				"type":        "string",
@@ -328,6 +367,7 @@ func (t *MemoryTool) Parameters() map[string]any {
 
 func (t *MemoryTool) Execute(ctx context.Context, rawArgs json.RawMessage) (any, error) {
 	var args struct {
+		Cursor string `json:"cursor"`
 		Before *int64 `json:"before"`
 		Action string `json:"action"`
 		Query  string `json:"query"`
@@ -405,11 +445,20 @@ func (t *MemoryTool) Execute(ctx context.Context, rawArgs json.RawMessage) (any,
 		return t.manager.Item(ctx, id)
 
 	case "search":
-		if strings.TrimSpace(args.Query) == "" {
-			return nil, fmt.Errorf("query is required for search")
-		}
-		return t.manager.searchItems(ctx, args.Query, 10)
+		return t.searchPage(ctx, args.Query, args.Cursor)
 	case "list":
+		if args.Cursor != "" {
+			raw, ok := strings.CutPrefix(args.Cursor, "mem:")
+			row, err := strconv.ParseInt(raw, 10, 64)
+			if !ok || err != nil || row < 1 {
+				return nil, errors.New("invalid cursor: omit it to start or use next_cursor")
+			}
+			args.Before = &row
+		} else if args.Before != nil && *args.Before == 1 {
+			// Older models supplied the schema minimum for page one. The pager
+			// never returns row 1 as a continuation because it has no older row.
+			args.Before = nil
+		}
 		return t.manager.listPage(ctx, args.Before)
 
 	default:
@@ -425,7 +474,7 @@ type memoryPageEntry struct {
 
 type memoryPage struct {
 	Items      []memoryPageEntry `json:"items"`
-	NextBefore int64             `json:"next_before,omitempty"`
+	NextCursor string            `json:"next_cursor,omitempty"`
 }
 
 func (m *MemoryManager) listPage(ctx context.Context, before *int64) (memoryPage, error) {
@@ -448,7 +497,7 @@ func (m *MemoryManager) listPage(ctx context.Context, before *int64) (memoryPage
 	var last int64
 	for rows.Next() {
 		if len(page.Items) == pageSize {
-			page.NextBefore = last
+			page.NextCursor = fmt.Sprintf("mem:%d", last)
 			break
 		}
 		var entry memoryPageEntry

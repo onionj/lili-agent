@@ -9,6 +9,7 @@
 *.db-shm
 *.db-wal
 *.db-journal
+*.db-x-*-block.bin
 *.sqlite
 *.sqlite-*
 *.sqlite3

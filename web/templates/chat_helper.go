@@ -25,7 +25,7 @@ func GetToolIcon(toolName string) string {
 		return "🌐"
 	case "fetch_web_page":
 		return "📄"
-	case "save_memory":
+	case "manage_memory", "save_memory":
 		return "🧠"
 	case "schedule_task":
 		return "⏰"

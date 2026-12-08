@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+
 	"os"
 	"os/signal"
 	"strings"
@@ -21,6 +22,7 @@ import (
 	"github.com/onionj/lili-agent/internal/attachments"
 	"github.com/onionj/lili-agent/internal/channel"
 	"github.com/onionj/lili-agent/internal/database"
+	"github.com/onionj/lili-agent/internal/embedding"
 	"github.com/onionj/lili-agent/internal/handlers"
 	"github.com/onionj/lili-agent/internal/locale"
 	"github.com/onionj/lili-agent/internal/middleware"
@@ -46,6 +48,7 @@ import (
 // @in cookie
 // @name access_token
 type Server struct {
+	vectors         *embedding.Service
 	router          *gin.Engine
 	httpServer      *http.Server
 	logger          *logger.Logger
@@ -92,6 +95,8 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 		return nil, fmt.Errorf("failed to init session store: %w", err)
 	}
 
+	toolsReg.OnActivity = sessionStore.Updates.PublishActivity
+
 	schedulerMgr := scheduler.NewManager(db.SQL)
 	safetyMgr := safety.NewManager(st.SafetyGuardEnabled)
 
@@ -117,7 +122,19 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 	toolsReg.Register(tools.NewScheduleTool(schedulerMgr))
 	toolsReg.Register(tools.NewWhiteboardTool(env.WorkspaceDir))
 	toolsReg.Register(tools.NewSendFileTool(env.WorkspaceDir))
-	toolsReg.Register(tools.NewManageSettingsTool(settingsStore))
+	tokenTracker := agent.NewTokenTracker(db.SQL)
+	vectors := embedding.NewService(db.SQL, env.DataDir, tokenTracker.EmbeddingObserver(logger))
+	vectors.SkillDocuments = files.SkillDocuments
+	files.SetVectorSearch(vectors)
+	sessionStore.SetVectorSearch(vectors)
+	memMgr.SetVectorSearch(vectors)
+	settingsTool := tools.NewManageSettingsTool(settingsStore)
+	settingsTool.SetEmbeddingStatus(func() map[string]string {
+		info := vectors.Details()
+		info["origin"] = settingsStore.Get().EmbeddingOrigin()
+		return info
+	})
+	toolsReg.Register(settingsTool)
 
 	promptMgr, err := prompt.NewDatabaseManager(db.SQL, env.SoulFilePath)
 	if err != nil {
@@ -138,7 +155,7 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 		}
 	}
 	ag := agent.NewAgent(llmClient, toolsReg, promptMgr, memMgr, sessionStore, logger, agentConfig(st))
-	tokenTracker := agent.NewTokenTracker(db.SQL)
+
 	ag.SetTokenTracker(tokenTracker)
 
 	routes := channel.NewRegistry()
@@ -179,6 +196,7 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 		routes,
 	)
 
+	schedulerRunner.OnDelivered(func(session string) { sessionStore.Updates.Publish(session, true) })
 	schedulerRunner.SetLanguage(func() string { return ag.GetConfig().DefaultLanguage })
 	schedulerRunner.SetTimeouts(func() scheduler.Timeouts {
 		return settingsStore.Get().ScheduleTimeouts.Durations()
@@ -218,6 +236,7 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 	})
 
 	server := &Server{
+		vectors:         vectors,
 		router:          router,
 		logger:          logger,
 		db:              db,
@@ -251,6 +270,12 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 		})
 	}
 
+	configureVectors := func(st settings.Settings) {
+		base, key := st.EmbeddingConnection()
+		vectors.Configure(st.EmbeddingEnabled, st.VectorBackend, embedding.Client{BaseURL: base, Key: key, Model: st.EmbeddingModel}, embedding.Sources{Skills: st.EmbeddingSkills, History: st.EmbeddingHistory})
+	}
+	settingsStore.OnChange(configureVectors)
+	configureVectors(settingsStore.Get())
 	return server, nil
 }
 
@@ -375,6 +400,7 @@ func (s *Server) setupRoutes() error {
 	captchaHandler := handlers.NewCaptchaHandler(captchaService, s.logger)
 	agentHandler := handlers.NewAgentHandler(s.agent, s.logger)
 	webHandler := handlers.NewWebHandler(s.agent, s.schedulerMgr, s.safetyMgr, s.settingsStore, s.env, s.logger)
+	webHandler.SetEmbeddingService(s.vectors)
 	webHandler.SetAuth(authService, captchaService, s.db.Users, s.db.Roles, s.cache)
 
 	// Register Web Panel (templ + htmx)
@@ -485,6 +511,9 @@ func (s *Server) Shutdown() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
+	if s.vectors != nil {
+		s.vectors.Close()
+	}
 	if s.agent != nil {
 		s.agent.StopBackgroundReview()
 	}

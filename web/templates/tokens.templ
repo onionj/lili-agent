@@ -72,6 +72,29 @@ templ TokensPage(summary agent.TokenStatsSummary, logs []agent.TokenLogEntry, pa
 			</div>
 		</div>
 
+		if len(summary.EmbeddingModels) > 0 {
+			<section class="card">
+				<h2 class="card-title">{ T(ctx, locale.TokensEmbeddingUsage) }</h2>
+				<div class="table-container"><table class="data-table">
+					<thead><tr>
+						<th>{ T(ctx, locale.SettingsEmbeddingModel) }</th>
+						<th>{ T(ctx, locale.TokensEmbeddingResponses) }</th>
+						<th>{ T(ctx, locale.TokensEmbeddingReported) }</th>
+						<th>{ T(ctx, locale.TokensEmbeddingUnreported) }</th>
+					</tr></thead>
+					<tbody>
+						for _, usage := range summary.EmbeddingModels {
+							<tr>
+								<td><bdi dir="ltr">{ usage.Model }</bdi></td>
+								<td>{ fmt.Sprint(usage.Requests) }</td>
+								<td>{ fmt.Sprint(usage.Tokens) }</td>
+								<td>{ fmt.Sprint(usage.Unreported) }</td>
+							</tr>
+						}
+					</tbody>
+				</table></div>
+			</section>
+		}
 		<!-- Token Logs Table -->
 		<div class="card">
 			<div class="card-header">

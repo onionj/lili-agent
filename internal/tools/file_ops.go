@@ -14,10 +14,12 @@ import (
 	"syscall"
 	"unicode/utf8"
 
+	"github.com/onionj/lili-agent/internal/embedding"
 	"github.com/onionj/lili-agent/internal/safety"
 )
 
 type FileOpsTool struct {
+	vectors      *embedding.Service
 	workspaceDir string
 	hostAccess   bool
 	safety       *safety.Manager
@@ -38,6 +40,23 @@ func NewFileOpsTool(workspaceDir string) *FileOpsTool {
 	return &FileOpsTool{workspaceDir: workspaceDir}
 }
 
+func (t *FileOpsTool) SetVectorSearch(service *embedding.Service) { t.vectors = service }
+func (t *FileOpsTool) skillChanged(path string) {
+	if t.vectors == nil {
+		return
+	}
+	if filepath.IsAbs(path) {
+		var err error
+		path, err = filepath.Rel(t.workspaceDir, path)
+		if err != nil {
+			return
+		}
+	}
+	path = filepath.ToSlash(filepath.Clean(path))
+	if path == "skills" || strings.HasPrefix(path, "skills/") {
+		t.vectors.Changed(embedding.Skills, "")
+	}
+}
 func (t *FileOpsTool) Name() string {
 	return "file_ops"
 }
@@ -242,6 +261,7 @@ func (t *FileOpsTool) Execute(ctx context.Context, rawArgs json.RawMessage) (any
 		if err := writeRegularFile(file, args.Content); err != nil {
 			return nil, fmt.Errorf("failed to write file: %w", err)
 		}
+		t.skillChanged(path)
 		return map[string]any{
 			"path":    args.Path,
 			"bytes":   len(args.Content),
@@ -264,6 +284,7 @@ func (t *FileOpsTool) Execute(ctx context.Context, rawArgs json.RawMessage) (any
 		if err := remove(path); err != nil {
 			return nil, fmt.Errorf("failed to delete workspace entry: %w", err)
 		}
+		t.skillChanged(path)
 		return map[string]any{"path": args.Path, "success": true}, nil
 
 	case "list":

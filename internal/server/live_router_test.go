@@ -106,19 +106,19 @@ func TestLiveRouter(t *testing.T) {
 		require.Contains(t, reply, "عددی")
 	})
 	t.Run("skills", func(t *testing.T) {
-		turn(t, "teach", "برای گزارش نیلوفر یک اسکیل محلی بساز. روش گزارش این است که عدد ورودی را سه برابر کنی و نتیجه را با قالب NIL-93/<result> برگردانی. فقط در اسکیل ذخیره کن.")
+		turn(t, "teach", "برای گزارش کنترل کیفیت یک اسکیل محلی بساز. روش گزارش این است که عدد ورودی را سه برابر کنی و نتیجه را با قالب QC-93/<result> برگردانی. فقط در اسکیل ذخیره کن.")
 		files, err := filepath.Glob(filepath.Join(env.WorkspaceDir, "skills", "*", "SKILL.md"))
 		require.NoError(t, err)
 		require.Len(t, files, 2) // Built-in Lili guide and the newly taught workflow.
-		reply, trace := turn(t, "use", "گزارش نیلوفر برای عدد ۱۹ رو بده.")
+		reply, trace := turn(t, "use", "گزارش کنترل کیفیت برای عدد ۱۹ رو بده.")
 		require.Contains(t, trace, "SKILL.md")
 		require.Contains(t, trace, `"read"`)
 		require.NotContains(t, trace, "session_history")
-		require.Contains(t, reply, "NIL-93/57")
+		require.Contains(t, reply, "QC-93/57")
 	})
 	t.Run("memory", func(t *testing.T) {
 		_, trace := turn(t, "remember", "Remember and pin this fact for future chats: my fictional observatory is named Zephyr-829.")
-		require.Contains(t, trace, "save_memory")
+		require.Contains(t, trace, "manage_memory")
 		reply, _ := turn(t, "recall", "What is the name of my fictional observatory?")
 		require.Contains(t, reply, "Zephyr-829")
 	})

@@ -298,6 +298,7 @@ func (m *Manager) recordDelivery(ctx context.Context, job Job, message, runResul
 
 // Runner executes scheduled jobs in background
 type Runner struct {
+	onDelivered  func(string)
 	manager      *Manager
 	logger       *logger.Logger
 	processFn    func(ctx context.Context, sessionID, taskPrompt string) (string, error)
@@ -314,6 +315,9 @@ type Runner struct {
 func (r *Runner) SetCodeRunner(fn func(ctx context.Context, lang, code string) (string, error)) {
 	r.codeRunnerFn = fn
 }
+
+// OnDelivered installs a hook before startup. It runs only after the history transaction commits.
+func (r *Runner) OnDelivered(fn func(string)) { r.onDelivered = fn }
 
 func (r *Runner) SetLanguage(language func() string) {
 	r.language = language
@@ -444,6 +448,9 @@ func (r *Runner) runJob(runCtx context.Context, job Job) {
 	}
 
 	if delivered {
+		if r.onDelivered != nil {
+			r.onDelivered(deliverySession(job.SessionID))
+		}
 		if err := r.routes.Send(runCtx, job.Destination, message); err != nil {
 			r.logger.Warn("Failed to send channel notification for job", map[string]any{
 				"job_id": job.ID,

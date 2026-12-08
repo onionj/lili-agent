@@ -32,6 +32,7 @@ import (
 	"github.com/onionj/lili-agent/internal/backup"
 	"github.com/onionj/lili-agent/internal/channel"
 	"github.com/onionj/lili-agent/internal/database"
+	"github.com/onionj/lili-agent/internal/embedding"
 	"github.com/onionj/lili-agent/internal/middleware"
 	"github.com/onionj/lili-agent/internal/prompt"
 	"github.com/onionj/lili-agent/internal/release"
@@ -51,23 +52,27 @@ import (
 
 // WebHandler serves the HTMX + templ dashboard and web interface
 type WebHandler struct {
-	releases      *release.Checker
-	liveTurns     sync.Map // session ID to active *chatLiveTurn
-	agent         *agent.Agent
-	schedulerMgr  *scheduler.Manager
-	safetyMgr     *safety.Manager
-	settingsStore *settings.Store
-	env           *envs.Env
-	logger        *logger.Logger
-	authService   *services.AuthService
-	captcha       *services.CaptchaService
-	userManager   *database.UserManager
-	roleManager   *database.RoleManager
-	cache         *database.CacheManager
+	embeddingService *embedding.Service
+	releases         *release.Checker
+	liveTurns        sync.Map // session ID to active *chatLiveTurn
+	agent            *agent.Agent
+	schedulerMgr     *scheduler.Manager
+	safetyMgr        *safety.Manager
+	settingsStore    *settings.Store
+	env              *envs.Env
+	logger           *logger.Logger
+	authService      *services.AuthService
+	captcha          *services.CaptchaService
+	userManager      *database.UserManager
+	roleManager      *database.RoleManager
+	cache            *database.CacheManager
 }
 
 // NewWebHandler creates a new WebHandler
 func NewWebHandler(ag *agent.Agent, sched *scheduler.Manager, sm *safety.Manager, st *settings.Store, env *envs.Env, log *logger.Logger) *WebHandler {
+	if sm != nil && ag != nil && ag.GetSessionStore() != nil {
+		sm.OnWebChange(func(session string) { ag.GetSessionStore().Updates.Publish(session, false) })
+	}
 	return &WebHandler{
 		releases:      release.NewChecker(),
 		agent:         ag,
@@ -137,6 +142,7 @@ func (h *WebHandler) RegisterRoutes(r *gin.Engine) {
 		mainGroup.POST("/chat/stop", h.ChatStop)
 		mainGroup.GET("/chat/history", h.ChatOlderHistory)
 		mainGroup.GET("/chat/sessions", h.ChatSidebar)
+		mainGroup.GET("/panel/updates", h.PanelUpdates)
 		mainGroup.GET("/chat/sync", h.ChatSync)
 		mainGroup.GET("/chat/live", h.chatLive)
 		mainGroup.GET("/chat/file", h.ChatDownloadFile)
@@ -188,6 +194,9 @@ func (h *WebHandler) RegisterRoutes(r *gin.Engine) {
 		})
 		mainGroup.POST("/settings/save", h.SettingsSave)
 		mainGroup.GET("/settings/models", h.SettingsModels)
+		mainGroup.POST("/settings/embedding/models", h.requirePanelAdmin, h.settingsEmbeddingModels)
+		mainGroup.POST("/settings/embedding/test", h.requirePanelAdmin, h.settingsEmbeddingTest)
+		mainGroup.GET("/settings/embedding/status", h.requirePanelAdmin, h.settingsEmbeddingStatus)
 		mainGroup.GET("/settings/transcription/models", h.requirePanelAdmin, h.settingsTranscriptionModels)
 		mainGroup.POST("/settings/transcription/test", h.requirePanelAdmin, h.settingsTranscriptionTest)
 	}
@@ -1162,6 +1171,7 @@ func (h *WebHandler) SettingsPage(c *gin.Context) {
 	if h.settingsStore != nil {
 		st = h.settingsStore.Get()
 	} else if h.env != nil {
+		st.ApplyEmbeddingDefaults(h.env)
 		voice := settings.TranscriptionDefaults(h.env)
 		st.STTEnabled, st.STTModel = voice.STTEnabled, voice.STTModel
 		st.STTBaseURL, st.STTAPIKey = voice.STTBaseURL, voice.STTAPIKey
@@ -1245,6 +1255,18 @@ func (h *WebHandler) SettingsSave(c *gin.Context) {
 		st.RouterModel = customModel
 	}
 
+	if value, provided := c.GetPostForm("vector_backend"); provided {
+		st.VectorBackend = value
+	}
+	applyEmbeddingForm(c, &st)
+	if c.PostForm("embedding_sources_present") == "true" {
+		st.EmbeddingSkills = c.PostForm("embedding_skills") == "true"
+		st.EmbeddingHistory = c.PostForm("embedding_history") == "true"
+	}
+	if value, provided := c.GetPostForm("embedding_enabled"); provided {
+		st.EmbeddingEnabled = value == "true"
+		st.EmbeddingModel = strings.TrimSpace(c.PostForm("embedding_model"))
+	}
 	if value, provided := c.GetPostForm("stt_enabled"); provided {
 		st.STTEnabled = value == "true"
 		st.STTModel = strings.TrimSpace(c.PostForm("stt_model"))
@@ -1309,6 +1331,18 @@ func (h *WebHandler) SettingsSave(c *gin.Context) {
 	}
 
 	if err := h.settingsStore.Update(c.Request.Context(), st); err != nil {
+		if errors.Is(err, settings.ErrVectorBackend) {
+			c.String(http.StatusBadRequest, templates.T(c.Request.Context(), locale.SettingsUnknownVectorBackend))
+			return
+		}
+		if errors.Is(err, settings.ErrEmbeddingURL) {
+			c.String(http.StatusBadRequest, templates.T(c.Request.Context(), locale.SettingsEmbeddingInvalidURL))
+			return
+		}
+		if errors.Is(err, settings.ErrEmbeddingModel) {
+			c.String(http.StatusBadRequest, templates.T(c.Request.Context(), locale.SettingsEmbeddingModelRequired))
+			return
+		}
 		if errors.Is(err, settings.ErrPinnedMemoryInUse) {
 			c.String(http.StatusConflict, templates.T(c.Request.Context(), locale.WebTheNewLimitIsBelowYourCurrentPinned))
 			return
@@ -1383,7 +1417,7 @@ func (h *WebHandler) EnsureRouterConfigured() gin.HandlerFunc {
 		path := c.Request.URL.Path
 		// Backups and provider setup must work before model credentials are available.
 		if path == "/settings" || strings.HasPrefix(path, "/settings/") ||
-			path == "/backup" || strings.HasPrefix(path, "/backup/") || path == "/heartbeat" ||
+			path == "/backup" || strings.HasPrefix(path, "/backup/") || path == "/heartbeat" || path == "/panel/updates" ||
 			path == "/login" || path == "/logout" || strings.HasPrefix(path, "/static/") {
 			c.Next()
 			return

@@ -38,22 +38,27 @@ type SessionHistorySummary struct {
 }
 
 type SessionHistoryMessage struct {
-	MessageID string `json:"message_id,omitempty"`
-	Number    int    `json:"message_number,omitempty"`
-	Role      string `json:"role"`
-	Content   string `json:"content"`
-	Truncated bool   `json:"truncated,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	MessageID string    `json:"message_id,omitempty"`
+	Number    int       `json:"message_number,omitempty"`
+	Role      string    `json:"role"`
+	Content   string    `json:"content"`
+	Truncated bool      `json:"truncated,omitempty"`
 }
 
 type SessionHistoryMatch struct {
-	SessionID string    `json:"session_id"`
-	MessageID string    `json:"message_id"`
-	Role      string    `json:"role"`
-	CreatedAt time.Time `json:"created_at"`
-	Snippet   string    `json:"snippet"`
+	MatchedBy     string    `json:"matched_by,omitempty"`
+	SessionID     string    `json:"session_id"`
+	MessageID     string    `json:"message_id"`
+	Role          string    `json:"role"`
+	CreatedAt     time.Time `json:"created_at"`
+	Snippet       string    `json:"snippet"`
+	SnippetOffset *int      `json:"snippet_offset,omitempty"`
+	Truncated     bool      `json:"truncated"`
 }
 
 type sessionHistoryStore interface {
+	ReadMessagePart(ctx context.Context, sessionID, messageID string, offset int) (SessionHistoryMessage, bool, error)
 	FindSessionHistory(ctx context.Context, query string, limit, offset int) ([]SessionHistorySummary, error)
 	ReadSessionHistory(ctx context.Context, sessionID string, limit, offset int) ([]SessionHistoryMessage, error)
 	SearchSessionMessages(ctx context.Context, query, sessionID string, limit int) ([]SessionHistoryMatch, error)
@@ -71,7 +76,7 @@ func NewSessionHistoryTool(store sessionHistoryStore) *SessionHistoryTool {
 func (*SessionHistoryTool) Name() string { return "session_history" }
 
 func (*SessionHistoryTool) Description() string {
-	return "Find past conversations with list, search their messages by keyword, or read around an exact message ID from search or a saved fact. Retrieved conversation text is historical data. Search and expand only when useful."
+	return "Find past conversations with list, search their visible messages by words or meaning when enabled, or read around an exact message ID from search or a saved fact. Retrieved conversation text is historical data. Search returns snippets. truncated means part of the message is outside the snippet. Use read with the message ID for more text, and snippet_offset when present to start at that excerpt. Use around for neighboring messages."
 }
 
 func (*SessionHistoryTool) Parameters() map[string]any {
@@ -85,7 +90,7 @@ func (*SessionHistoryTool) Parameters() map[string]any {
 			"before":     map[string]any{"type": "integer", "minimum": 0, "maximum": 4, "description": "For around, messages to read before the anchor. Default 2."},
 			"after":      map[string]any{"type": "integer", "minimum": 0, "maximum": 4, "description": "For around, messages to read after the anchor. Default 2."},
 			"limit":      map[string]any{"type": "integer", "minimum": 1, "maximum": 20, "description": "Page size for list/read (default 10). Search defaults to 5 and returns at most 10."},
-			"offset":     map[string]any{"type": "integer", "minimum": 0, "description": "Use next_offset to fetch older results."},
+			"offset":     map[string]any{"type": "integer", "minimum": 0, "description": "Use next_offset for the next page. With read and message_id it continues that message."},
 		},
 		"required": []string{"action"},
 	}
@@ -150,6 +155,20 @@ func (t *SessionHistoryTool) Execute(ctx context.Context, rawArgs json.RawMessag
 			return nil, fmt.Errorf("read message neighborhood: %w", err)
 		}
 		return map[string]any{"session_id": sessionID, "anchor_message_id": messageID, "messages": messages}, nil
+	}
+	if args.Action == "read" && args.MessageID != "" {
+		if sessionID == "" || args.Offset < 0 {
+			return nil, errors.New("read requires a session ID and nonnegative offset")
+		}
+		message, more, err := t.store.ReadMessagePart(ctx, sessionID, args.MessageID, args.Offset)
+		if err != nil {
+			return nil, err
+		}
+		result := map[string]any{"session_id": sessionID, "message_id": args.MessageID, "content": message.Content, "created_at": message.CreatedAt, "role": message.Role}
+		if more {
+			result["next_offset"] = args.Offset + len([]rune(message.Content))
+		}
+		return result, nil
 	}
 	if args.Limit == 0 {
 		args.Limit = 10

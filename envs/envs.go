@@ -53,6 +53,14 @@ type Env struct {
 	RouterModelRevision          string `mapstructure:"LILI_REV_ROUTER_MODEL"`
 	TelegramAllowedUsersRevision string `mapstructure:"LILI_REV_TELEGRAM_ALLOWED_USERS"`
 
+	// Dedicated embeddings connection, when configured by the operator.
+	EmbeddingEnabled bool   `mapstructure:"EMBEDDING_ENABLED"`
+	EmbeddingModel   string `mapstructure:"EMBEDDING_MODEL"`
+	EmbeddingSkills  *bool  `mapstructure:"EMBEDDING_SKILLS"`
+	EmbeddingHistory *bool  `mapstructure:"EMBEDDING_HISTORY"`
+	EmbeddingBaseURL string `mapstructure:"EMBEDDING_BASE_URL"`
+	EmbeddingAPIKey  string `mapstructure:"EMBEDDING_API_KEY"`
+
 	// Optional OpenAI-compatible speech-to-text endpoint.
 	STTBaseURL string `mapstructure:"STT_BASE_URL"`
 	STTAPIKey  string `mapstructure:"STT_API_KEY"`

@@ -90,3 +90,21 @@ func TestRenderMarkdown_RawSVG_Collapse(t *testing.T) {
 		t.Errorf("raw svg was not collapsed into details box: %s", out)
 	}
 }
+
+func TestRenderMarkdownLinksAndBilingualTable(t *testing.T) {
+	input := "این [لینک **مستندات**](https://example.com/a_(b)?x=1&y=2) را ببین.\n\n" +
+		"| ستون | Value |\n| --- | --- |\n| سیب | `42` |\n\n" +
+		"[لینک نامعتبر](javascript:alert%281%29) ![Remote image](https://example.com/image.jpg)\n\n```text\n[code](https://example.com)\n```"
+	var out bytes.Buffer
+	if err := RenderMarkdown(input).Render(t.Context(), &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, expected := range []string{`<a href="https://example.com/a_(b)?x=1&amp;y=2">لینک <strong>مستندات</strong></a>`, "<table>", "<th", "سیب</td>", "[code](https://example.com)"} {
+		if !strings.Contains(out.String(), expected) {
+			t.Errorf("missing %q in %s", expected, out.String())
+		}
+	}
+	if strings.Contains(out.String(), `href="javascript:`) || strings.Contains(out.String(), "<img") {
+		t.Fatal("unsafe href")
+	}
+}

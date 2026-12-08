@@ -47,7 +47,7 @@ func HeartbeatMount() templ.Component {
 			templ_7745c5c3_Var1 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"heartbeat-mount\" hx-on::before-swap=\"this.dataset.workersFocused = String(document.activeElement === this.querySelector(&#39;.heartbeat-workers-toggle&#39;))\" hx-on::after-swap=\"const button = this.querySelector(&#39;.heartbeat-workers-toggle&#39;); if (button) { button.setAttribute(&#39;aria-expanded&#39;, String(this.dataset.workersOpen === &#39;true&#39;)); if (this.dataset.workersFocused === &#39;true&#39;) button.focus({preventScroll: true}); }\"><div hx-get=\"/heartbeat\" hx-trigger=\"load, every 3s\" hx-swap=\"outerHTML\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<div class=\"heartbeat-mount\" hx-on::before-swap=\"this.dataset.workersFocused = String(document.activeElement === this.querySelector(&#39;.heartbeat-workers-toggle&#39;))\" hx-on::after-swap=\"const button = this.querySelector(&#39;.heartbeat-workers-toggle&#39;); if (button) { button.setAttribute(&#39;aria-expanded&#39;, String(this.dataset.workersOpen === &#39;true&#39;)); if (this.dataset.workersFocused === &#39;true&#39;) button.focus({preventScroll: true}); }\"><div hx-get=\"/heartbeat\" hx-trigger=\"load, lili:pulse from:window\" hx-swap=\"outerHTML\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -102,7 +102,7 @@ func HeartbeatWidget(status agent.AgentStatus) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "\" hx-get=\"/heartbeat\" hx-trigger=\"every 3s, lili:activity\" hx-swap=\"outerHTML\" hx-on::send-error=\"markHeartbeatOffline(this)\" hx-on::response-error=\"markHeartbeatOffline(this)\" hx-on::timeout=\"markHeartbeatOffline(this)\" style=\"font-size: 0.75rem; padding: 0.55rem 0.75rem; background: var(--bg-secondary); border-radius: 8px; border: 1px solid var(--border); box-shadow: 0 2px 8px rgba(0,0,0,0.15);\"><!-- Top Status Bar: Clean 1-Line with Zero Wrapping --><div style=\"display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;\"><div id=\"heartbeat-status-box\" class=\"heartbeat-status\" aria-live=\"polite\"><span class=\"heartbeat-dot\" aria-hidden=\"true\"></span> <strong id=\"heartbeat-status-text\" data-disconnected=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "\" hx-get=\"/heartbeat\" hx-trigger=\"lili:pulse from:window, lili:activity\" hx-swap=\"outerHTML\" hx-on::send-error=\"markHeartbeatOffline(this)\" hx-on::response-error=\"markHeartbeatOffline(this)\" hx-on::timeout=\"markHeartbeatOffline(this)\" style=\"font-size: 0.75rem; padding: 0.55rem 0.75rem; background: var(--bg-secondary); border-radius: 8px; border: 1px solid var(--border); box-shadow: 0 2px 8px rgba(0,0,0,0.15);\"><!-- Top Status Bar: Clean 1-Line with Zero Wrapping --><div style=\"display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;\"><div id=\"heartbeat-status-box\" class=\"heartbeat-status\" aria-live=\"polite\"><span class=\"heartbeat-dot\" aria-hidden=\"true\"></span> <strong id=\"heartbeat-status-text\" data-disconnected=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

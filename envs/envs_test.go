@@ -124,3 +124,16 @@ func TestDotenvToolIterationLimitDistinguishesBlankFromZero(t *testing.T) {
 		}
 	}
 }
+
+func TestNewEnvEmbeddingInstallConfiguration(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("EMBEDDING_ENABLED", "true")
+	t.Setenv("EMBEDDING_HISTORY", "false")
+	t.Setenv("EMBEDDING_SKILLS", "true")
+	t.Setenv("EMBEDDING_MODEL", "bge-m3")
+	t.Setenv("EMBEDDING_BASE_URL", "http://127.0.0.1:11434/v1")
+	env := NewEnv()
+	if !env.EmbeddingEnabled || env.EmbeddingModel != "bge-m3" || env.EmbeddingBaseURL != "http://127.0.0.1:11434/v1" || env.EmbeddingSkills == nil || !*env.EmbeddingSkills || env.EmbeddingHistory == nil || *env.EmbeddingHistory {
+		t.Fatal("embedding configuration was not loaded from the environment")
+	}
+}

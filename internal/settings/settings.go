@@ -5,11 +5,14 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/onionj/lili-agent/envs"
+	"github.com/onionj/lili-agent/internal/embedding"
 	"github.com/onionj/lili-agent/internal/memoryindex"
 )
 
@@ -17,8 +20,21 @@ const DefaultPinnedMemoryChars = 4000
 
 var ErrPinnedMemoryInUse = errors.New("pinned memory exceeds the proposed limit")
 
+var ErrVectorBackend = errors.New("unsupported vector backend")
+
+var ErrEmbeddingURL = errors.New("invalid embedding base URL")
+
+var ErrEmbeddingModel = errors.New("embedding_model is required to enable semantic search")
+
 // Settings represents all tunable non-mandatory parameters
 type Settings struct {
+	VectorBackend    string `json:"vector_backend"`
+	EmbeddingSkills  bool   `json:"embedding_skills"`
+	EmbeddingHistory bool   `json:"embedding_history"`
+	EmbeddingEnabled bool   `json:"embedding_enabled"`
+	EmbeddingBaseURL string `json:"embedding_base_url"`
+	EmbeddingAPIKey  string `json:"-"`
+	EmbeddingModel   string `json:"embedding_model"`
 	ScheduleTimeouts
 	DefaultLanguage      string  `json:"default_language"`
 	RouterBaseURL        string  `json:"router_base_url"`
@@ -37,6 +53,42 @@ type Settings struct {
 	CodeTimeoutSeconds   int     `json:"code_timeout_seconds"`
 	TelegramAllowedUsers string  `json:"telegram_allowed_users"`
 	SafetyGuardEnabled   bool    `json:"safety_guard_enabled"`
+}
+
+// ApplyEmbeddingDefaults seeds a first install. Persisted operator choices take precedence.
+func (s *Settings) ApplyEmbeddingDefaults(env *envs.Env) {
+	s.EmbeddingSkills, s.EmbeddingHistory = true, true
+	if env == nil {
+		return
+	}
+	s.EmbeddingBaseURL = strings.TrimRight(strings.TrimSpace(env.EmbeddingBaseURL), "/")
+	s.EmbeddingAPIKey = env.EmbeddingAPIKey
+	s.EmbeddingModel = strings.TrimSpace(env.EmbeddingModel)
+	s.EmbeddingEnabled = env.EmbeddingEnabled
+	if env.EmbeddingSkills != nil {
+		s.EmbeddingSkills = *env.EmbeddingSkills
+	}
+	if env.EmbeddingHistory != nil {
+		s.EmbeddingHistory = *env.EmbeddingHistory
+	}
+}
+
+// EmbeddingConnection keeps each API key with its own endpoint.
+func (s Settings) EmbeddingConnection() (string, string) {
+	if s.EmbeddingBaseURL != "" {
+		return s.EmbeddingBaseURL, s.EmbeddingAPIKey
+	}
+	return s.RouterBaseURL, s.RouterAPIKey
+}
+
+// EmbeddingOrigin is safe to show in settings and tool results.
+func (s Settings) EmbeddingOrigin() string {
+	base, _ := s.EmbeddingConnection()
+	u, err := url.Parse(base)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
 }
 
 // Store provides persistence and caching for settings
@@ -123,6 +175,7 @@ func (s *Store) reload(ctx context.Context) error {
 
 	// 1. Start with env or sensible defaults
 	st := Settings{
+		VectorBackend:        embedding.DefaultBackend,
 		ScheduleTimeouts:     DefaultScheduleTimeouts(),
 		DefaultLanguage:      "en",
 		RouterBaseURL:        "https://api.9router.com/v1",
@@ -139,6 +192,7 @@ func (s *Store) reload(ctx context.Context) error {
 		SafetyGuardEnabled:   true,
 	}
 
+	st.ApplyEmbeddingDefaults(s.env)
 	if s.env != nil {
 		st.applyTranscriptionEnv(s.env)
 		if s.env.AgentDefaultLanguage != "" {
@@ -201,6 +255,20 @@ func (s *Store) reload(ctx context.Context) error {
 			if v != "" {
 				st.RouterModel = v
 			}
+		case "vector_backend":
+			st.VectorBackend = v
+		case "embedding_skills":
+			st.EmbeddingSkills = v == "true"
+		case "embedding_history":
+			st.EmbeddingHistory = v == "true"
+		case "embedding_enabled":
+			st.EmbeddingEnabled = v == "true"
+		case "embedding_base_url":
+			st.EmbeddingBaseURL = v
+		case "embedding_api_key":
+			st.EmbeddingAPIKey = v
+		case "embedding_model":
+			st.EmbeddingModel = v
 		case "stt_enabled":
 			st.STTEnabled = v == "true"
 		case "stt_base_url":
@@ -273,6 +341,8 @@ func (s *Store) update(ctx context.Context, updated Settings, operatorUpdate boo
 	defer s.updateMu.Unlock()
 	current := s.Get()
 	if !operatorUpdate {
+		updated.EmbeddingBaseURL, updated.EmbeddingAPIKey = current.EmbeddingBaseURL, current.EmbeddingAPIKey
+		updated.VectorBackend = current.VectorBackend
 		updated.TelegramAllowedUsers = current.TelegramAllowedUsers
 		updated.RouterAPIKey = current.RouterAPIKey
 		updated.RouterBaseURL = current.RouterBaseURL
@@ -285,6 +355,22 @@ func (s *Store) update(ctx context.Context, updated Settings, operatorUpdate boo
 		updated.AutoCompressTokens = current.AutoCompressTokens
 		updated.SafetyGuardEnabled = current.SafetyGuardEnabled
 		updated.PinnedMemoryChars = current.PinnedMemoryChars
+	}
+	if updated.VectorBackend == "" {
+		updated.VectorBackend = embedding.DefaultBackend
+	}
+	if _, ok := embedding.LookupBackend(updated.VectorBackend); !ok {
+		return ErrVectorBackend
+	}
+	if updated.EmbeddingBaseURL != "" && !embedding.ValidBaseURL(updated.EmbeddingBaseURL) {
+		return ErrEmbeddingURL
+	}
+	if updated.EmbeddingBaseURL == "" {
+		updated.EmbeddingAPIKey = ""
+	}
+	updated.EmbeddingModel = strings.TrimSpace(updated.EmbeddingModel)
+	if updated.EmbeddingEnabled && updated.EmbeddingModel == "" {
+		return ErrEmbeddingModel
 	}
 	if updated.PinnedMemoryChars <= 0 {
 		return fmt.Errorf("pinned memory limit must be positive")
@@ -311,6 +397,13 @@ func (s *Store) update(ctx context.Context, updated Settings, operatorUpdate boo
 		"router_base_url":         updated.RouterBaseURL,
 		"router_api_key":          updated.RouterAPIKey,
 		"router_model":            updated.RouterModel,
+		"vector_backend":          updated.VectorBackend,
+		"embedding_skills":        strconv.FormatBool(updated.EmbeddingSkills),
+		"embedding_history":       strconv.FormatBool(updated.EmbeddingHistory),
+		"embedding_enabled":       strconv.FormatBool(updated.EmbeddingEnabled),
+		"embedding_api_key":       updated.EmbeddingAPIKey,
+		"embedding_base_url":      updated.EmbeddingBaseURL,
+		"embedding_model":         updated.EmbeddingModel,
 		"stt_enabled":             strconv.FormatBool(updated.STTEnabled),
 		"stt_base_url":            updated.STTBaseURL,
 		"stt_api_key":             updated.STTAPIKey,

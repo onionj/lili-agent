@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -8,16 +9,19 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"slices"
 	"strings"
 	"syscall"
 	"unicode/utf8"
 
+	"github.com/onionj/lili-agent/internal/embedding"
 	"github.com/onionj/lili-agent/internal/memoryindex"
 	"gopkg.in/yaml.v3"
 )
 
 type SkillMatch struct {
+	MatchedBy   string `json:"matched_by,omitempty"`
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
 	Path        string `json:"path"`
@@ -34,36 +38,49 @@ func (t *FileOpsTool) SearchSkills(ctx context.Context, query string, limit int)
 	if limit == 0 {
 		limit = 3
 	}
-	items, _, err := t.SkillPage(ctx, query, limit, 0)
-	return items, err
+	var hits []embedding.Hit
+	var profile embedding.Client
+	if t.vectors != nil {
+		hits, profile, _ = t.vectors.Search(ctx, embedding.Filter{Collection: embedding.Skills}, query, limit)
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+	}
+	candidates := make(map[string]SkillMatch, len(hits))
+	for _, hit := range hits {
+		candidates[hit.ID] = SkillMatch{}
+	}
+	items, _, err := t.skillPage(ctx, query, limit, 0, func(skill SkillMatch) {
+		if _, ok := candidates[skill.Path]; ok {
+			candidates[skill.Path] = skill
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	var semantic []SkillMatch
+	for _, hit := range hits {
+		skill := candidates[hit.ID]
+		if skill.Path != "" && bytes.Equal(profile.Digest(skill.embeddingText()), hit.Digest) {
+			semantic = append(semantic, skillSummary(skill))
+		}
+	}
+	return embedding.Fuse(items, semantic, limit, func(x SkillMatch) string { return x.Path }, func(x *SkillMatch, via string) { x.MatchedBy = via }), nil
 }
 
 // SkillPage returns the page and the full count of installed or matching skills.
 // If the offset is past the end, it returns the last page.
 func (t *FileOpsTool) SkillPage(ctx context.Context, query string, limit, offset int) ([]SkillMatch, int, error) {
+	return t.skillPage(ctx, query, limit, offset, nil)
+}
+
+func (t *FileOpsTool) skillPage(ctx context.Context, query string, limit, offset int, visit func(SkillMatch)) ([]SkillMatch, int, error) {
 	limit = max(1, limit)
 	offset = max(0, offset)
 	matches := make([]SkillMatch, 0, limit)
 	terms := memoryindex.Terms(query)
-	if query != "" && len(terms) == 0 {
+	if visit == nil && query != "" && len(terms) == 0 {
 		return matches, 0, nil
-	}
-	workspace, err := os.OpenRoot(t.workspaceDir)
-	if err != nil {
-		return nil, 0, fmt.Errorf("open workspace for skill search: %w", err)
-	}
-	defer workspace.Close()
-	skills, err := openReviewDirectory(workspace, "skills")
-	if errors.Is(err, fs.ErrNotExist) {
-		return matches, 0, nil
-	}
-	if err != nil {
-		return nil, 0, fmt.Errorf("open skills directory: %w", err)
-	}
-	defer skills.Close()
-	entries, err := fs.ReadDir(skills.FS(), ".")
-	if err != nil {
-		return nil, 0, fmt.Errorf("list skills for search: %w", err)
 	}
 	type rankedMatch struct {
 		SkillMatch
@@ -71,22 +88,15 @@ func (t *FileOpsTool) SkillPage(ctx context.Context, query string, limit, offset
 		inName  int
 	}
 	var ranked []rankedMatch
-	for _, entry := range entries {
-		if err := ctx.Err(); err != nil {
-			return nil, 0, err
-		}
-		if !entry.IsDir() || !skillSlug.MatchString(entry.Name()) {
-			continue
-		}
-		candidate, ok := readSkillMatch(skills, entry.Name())
-		if !ok {
-			continue
+	err := t.visitSkills(ctx, func(candidate SkillMatch) error {
+		if visit != nil {
+			visit(candidate)
 		}
 		if query == "" {
 			ranked = append(ranked, rankedMatch{SkillMatch: candidate})
-			continue
+			return nil
 		}
-		names := memoryindex.Terms(candidate.Name + " " + entry.Name())
+		names := memoryindex.Terms(candidate.Name + " " + path.Base(path.Dir(candidate.Path)))
 		description := memoryindex.Terms(candidate.Description)
 		hit := rankedMatch{SkillMatch: candidate}
 		for _, term := range terms {
@@ -100,6 +110,10 @@ func (t *FileOpsTool) SkillPage(ctx context.Context, query string, limit, offset
 		if hit.matched > 0 {
 			ranked = append(ranked, hit)
 		}
+		return nil
+	})
+	if err != nil {
+		return nil, 0, err
 	}
 	if query != "" {
 		slices.SortFunc(ranked, func(a, b rankedMatch) int {
@@ -181,4 +195,46 @@ func parseSkillFrontMatter(content string) (map[string]yaml.Node, string, bool) 
 		return nil, "", false
 	}
 	return fields, body, true
+}
+
+func (skill SkillMatch) embeddingText() string { return skill.Name + "\n" + skill.Description }
+func (t *FileOpsTool) SkillDocuments(ctx context.Context, yield func(embedding.Document) error) error {
+	return t.visitSkills(ctx, func(skill SkillMatch) error {
+		return yield(embedding.Document{ID: skill.Path, Text: skill.embeddingText()})
+	})
+}
+func (t *FileOpsTool) visitSkills(ctx context.Context, visit func(SkillMatch) error) error {
+	workspace, err := os.OpenRoot(t.workspaceDir)
+	if err != nil {
+		return fmt.Errorf("open workspace for skill search: %w", err)
+	}
+	defer workspace.Close()
+	skills, err := openReviewDirectory(workspace, "skills")
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("open skills directory: %w", err)
+	}
+	defer skills.Close()
+	entries, err := fs.ReadDir(skills.FS(), ".")
+	if err != nil {
+		return fmt.Errorf("list skills for search: %w", err)
+	}
+	for _, entry := range entries {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if !entry.IsDir() || !skillSlug.MatchString(entry.Name()) {
+			continue
+		}
+		candidate, ok := readSkillMatch(skills, entry.Name())
+		if !ok {
+			continue
+		}
+		if err := visit(candidate); err != nil {
+			return err
+		}
+	}
+	return nil
 }

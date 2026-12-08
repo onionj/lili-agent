@@ -285,6 +285,17 @@ func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, on
 	if err != nil {
 		return nil, err
 	}
+	atomic.AddInt64(&a.activeRequests, 1)
+	if a.sessionStore != nil {
+		if scheduledTask {
+			a.sessionStore.Updates.PublishActivity()
+			defer a.sessionStore.Updates.PublishActivity()
+		} else {
+			a.sessionStore.Updates.Publish(sessionID, false)
+			defer a.sessionStore.Updates.Publish(sessionID, false)
+		}
+	}
+	defer atomic.AddInt64(&a.activeRequests, -1)
 	defer release()
 	runCtx = scheduler.WithSession(runCtx, sessionID)
 	turnStarted := time.Now()
@@ -295,9 +306,6 @@ func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, on
 	eligibleReview, _ := ctx.Value(backgroundReviewKey{}).(bool)
 	eligibleReview = eligibleReview && reviewTurn != 0
 	var review *reviewCandidate
-
-	atomic.AddInt64(&a.activeRequests, 1)
-	defer atomic.AddInt64(&a.activeRequests, -1)
 
 	a.mu.Lock()
 	a.lastActive = turnStarted.UTC()

@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/onionj/lili-agent/internal/attachments"
+	"github.com/onionj/lili-agent/internal/embedding"
 	"github.com/onionj/lili-agent/internal/historyindex"
 	"github.com/onionj/lili-agent/internal/memoryindex"
 	"github.com/onionj/lili-agent/migrations"
@@ -18,8 +19,12 @@ import (
 )
 
 type SessionStore struct {
-	db *sql.DB
+	vectors *embedding.Service
+	Updates *SessionUpdates
+	db      *sql.DB
 }
+
+func (s *SessionStore) SetVectorSearch(service *embedding.Service) { s.vectors = service }
 
 // RoleCompactionNotice is displayed in the transcript and excluded from model input.
 const RoleCompactionNotice = "compaction_notice"
@@ -57,7 +62,7 @@ func NewSessionStore(db *sql.DB) (*SessionStore, error) {
 		return nil, fmt.Errorf("index chat history: %w", err)
 	}
 
-	return &SessionStore{db: db}, nil
+	return &SessionStore{db: db, Updates: newSessionUpdates()}, nil
 }
 
 func (s *SessionStore) AddMessage(ctx context.Context, sessionID string, msg llm.Message) error {
@@ -66,6 +71,20 @@ func (s *SessionStore) AddMessage(ctx context.Context, sessionID string, msg llm
 }
 
 func (s *SessionStore) appendMessage(ctx context.Context, sessionID string, msg llm.Message) (string, error) {
+	id, err := s.persistMessage(ctx, sessionID, msg)
+	if err == nil {
+		if s.vectors != nil && indexMessage(msg) {
+			s.vectors.Changed(embedding.History, id)
+		}
+		reply := msg.Role == llm.RoleAssistant && len(msg.ToolCalls) == 0 && (strings.TrimSpace(msg.Content) != "" || len(msg.Attachments) > 0)
+		if reply || msg.Role == llm.RoleUser {
+			s.Updates.Publish(sessionID, reply)
+		}
+	}
+	return id, err
+}
+
+func (s *SessionStore) persistMessage(ctx context.Context, sessionID string, msg llm.Message) (string, error) {
 	if !indexMessage(msg) {
 		return addMessage(ctx, s.db, sessionID, msg)
 	}
@@ -95,8 +114,12 @@ func (s *SessionStore) SaveReviewNotice(ctx context.Context, sessionID, text str
 		WHERE EXISTS (SELECT 1 FROM agent_chat_messages WHERE session_id = @session AND role IN ('user', 'assistant'))
 		RETURNING id`
 	var id string
-	return s.db.QueryRowContext(ctx, query, sql.Named("id", uuid.NewString()), sql.Named("session", sessionID),
+	err := s.db.QueryRowContext(ctx, query, sql.Named("id", uuid.NewString()), sql.Named("session", sessionID),
 		sql.Named("role", RoleReviewNotice), sql.Named("content", text), sql.Named("created_at", time.Now().UTC())).Scan(&id)
+	if err == nil {
+		s.Updates.Publish(sessionID, true)
+	}
+	return err
 }
 
 // AddMessageTx appends a conversation message inside a transaction owned by the caller.
@@ -292,7 +315,14 @@ func (s *SessionStore) clearSession(ctx context.Context, sessionID string, delet
 			return err
 		}
 	}
-	return tx.Commit()
+	err = tx.Commit()
+	if err == nil {
+		if s.vectors != nil {
+			s.vectors.Changed(embedding.History, "")
+		}
+		s.Updates.Publish(sessionID, false)
+	}
+	return err
 }
 
 func (s *SessionStore) GetHistoryCount(ctx context.Context, sessionID string) (int, error) {
@@ -573,6 +603,9 @@ func (s *SessionStore) setSessionTitle(ctx context.Context, sessionID, title str
 	WHERE NOT ? OR agent_sessions.title = ''`
 	now := time.Now().UTC()
 	_, err := s.db.ExecContext(ctx, query, sessionID, strings.TrimSpace(title), now, now, onlyIfUntitled, sessionID, onlyIfUntitled)
+	if err == nil {
+		s.Updates.Publish(sessionID, false)
+	}
 	return err
 }
 
@@ -598,6 +631,9 @@ func (s *SessionStore) MarkSessionRead(ctx context.Context, sessionID string) er
 		SELECT session_id, id FROM agent_chat_messages WHERE session_id = ? AND `+completedReply+`
 		ORDER BY created_at DESC, rowid DESC LIMIT 1
 		ON CONFLICT(session_id) DO UPDATE SET message_id = excluded.message_id`, sessionID)
+	if err == nil {
+		s.Updates.Publish(sessionID, false)
+	}
 	return err
 }
 

@@ -176,7 +176,7 @@ func TestAgentAPIAllowsConfiguredPermissions(t *testing.T) {
 		body   string
 		want   string
 	}{
-		{http.MethodGet, "/tools", "", "save_memory"},
+		{http.MethodGet, "/tools", "", "manage_memory"},
 		{http.MethodGet, "/prompt", "", "Test Lili"},
 		{http.MethodPut, "/prompt", `{"content":"Test persona update"}`, "Persona updated successfully"},
 	} {

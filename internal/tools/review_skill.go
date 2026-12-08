@@ -206,6 +206,7 @@ func (t *FileOpsTool) ApplyReviewSkill(ctx context.Context, name string, baselin
 		}
 		published = append(published, write.path)
 	}
+	t.skillChanged("skills/" + name)
 	return published, nil
 }
 

@@ -62,7 +62,7 @@ func TestInitialMigration(t *testing.T) {
 	env := &envs.Env{}
 	applied, err := manager.RunMigrations(ctx, env)
 	require.NoError(t, err)
-	versions := []string{"001", "002", "003", "004", "005", "006", "007", "008", "009", "010"}
+	versions := []string{"001", "002", "003", "004", "005", "006", "007", "008", "009", "010", "011"}
 	require.Equal(t, versions, applied)
 
 	admin, err := db.Roles.GetByName(ctx, "admin")
@@ -74,6 +74,9 @@ func TestInitialMigration(t *testing.T) {
 	require.Empty(t, applied)
 
 	rolledBack, err := manager.Rollback(ctx, env)
+	require.NoError(t, err)
+	require.Equal(t, "011", rolledBack)
+	rolledBack, err = manager.Rollback(ctx, env)
 	require.NoError(t, err)
 	require.Equal(t, "010", rolledBack)
 
@@ -87,12 +90,15 @@ func TestInitialMigration(t *testing.T) {
 	require.NoError(t, err)
 	applied, err = manager.RunMigrations(ctx, env)
 	require.NoError(t, err)
-	require.Equal(t, []string{"007", "008", "009", "010"}, applied)
+	require.Equal(t, []string{"007", "008", "009", "010", "011"}, applied)
 	var messageID string
 	require.NoError(t, db.SQL.QueryRowContext(ctx, `SELECT message_id FROM agent_history_fts
 		WHERE agent_history_fts MATCH 'body : text'`).Scan(&messageID))
 	require.Equal(t, "m", messageID)
 
+	rolledBack, err = manager.Rollback(ctx, env)
+	require.NoError(t, err)
+	require.Equal(t, "011", rolledBack)
 	rolledBack, err = manager.Rollback(ctx, env)
 	require.NoError(t, err)
 	require.Equal(t, "010", rolledBack)
@@ -114,7 +120,7 @@ func TestInitialMigration(t *testing.T) {
 	require.NoError(t, db.SQL.QueryRowContext(ctx, `SELECT prefix,files FROM agent_chat_messages WHERE id='m'`).Scan(&prefix, &files))
 	require.Equal(t, "timestamp", prefix)
 	require.Equal(t, `[{"name":"attachment"}]`, files)
-	for _, version := range []string{"010", "009", "008"} {
+	for _, version := range []string{"011", "010", "009", "008"} {
 		rolledBack, err = manager.Rollback(ctx, env)
 		require.NoError(t, err)
 		require.Equal(t, version, rolledBack)

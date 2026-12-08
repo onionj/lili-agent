@@ -2,10 +2,14 @@ package cli
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"fmt"
 	"time"
 
 	"github.com/onionj/lili-agent/envs"
 	"github.com/onionj/lili-agent/internal/database"
+	"github.com/onionj/lili-agent/internal/embedding"
 	"github.com/onionj/lili-agent/pkg/logger"
 
 	"github.com/spf13/cobra"
@@ -15,17 +19,19 @@ var migrateCmd = &cobra.Command{
 	Use:   "migrate",
 	Short: "manage database migrations",
 	Long:  "Manage database migrations (up, down, status)",
+	Args:  cobra.NoArgs,
+	RunE:  func(cmd *cobra.Command, args []string) error { return cmd.Help() },
 }
 
 var migrateUpCmd = &cobra.Command{
 	Use:   "up",
-	Short: "run all pending migrations",
+	Args:  cobra.NoArgs,
+	Short: "run pending main database migrations",
 	Run: func(cmd *cobra.Command, args []string) {
 		env := envs.NewEnv()
 		logg := logger.NewDefault()
 
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
+		ctx := cmd.Context()
 
 		db, err := database.New(ctx, env.DBPath)
 		if err != nil {
@@ -53,6 +59,7 @@ var migrateUpCmd = &cobra.Command{
 
 var migrateDownCmd = &cobra.Command{
 	Use:   "down",
+	Args:  cobra.NoArgs,
 	Short: "rollback the last applied migration",
 	Run: func(cmd *cobra.Command, args []string) {
 		env := envs.NewEnv()
@@ -86,31 +93,52 @@ var migrateDownCmd = &cobra.Command{
 
 var migrateStatusCmd = &cobra.Command{
 	Use:   "status",
-	Short: "show migration status",
-	Run: func(cmd *cobra.Command, args []string) {
+	Args:  cobra.NoArgs,
+	Short: "show main database migrations and the local vector schema",
+	RunE: func(cmd *cobra.Command, args []string) error {
 		env := envs.NewEnv()
 		logg := logger.NewDefault()
 
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(cmd.Context(), 10*time.Second)
 		defer cancel()
 
 		db, err := database.New(ctx, env.DBPath)
 		if err != nil {
-			logg.Fatal("Failed to connect to SQLite", map[string]any{
-				"error": err.Error(),
-			})
+			return fmt.Errorf("open main database: %w", err)
 		}
 		defer db.Close(context.Background())
 
 		migrationManager := database.NewMigrationManager(db.SQL, logg)
 		status, err := migrationManager.Status(ctx)
 		if err != nil {
-			logg.Fatal("Failed to get migration status", map[string]any{
-				"error": err.Error(),
-			})
+			return fmt.Errorf("inspect main schema: %w", err)
 		}
 
-		logg.Info("Migration status", status)
+		logg.Info("Main database migration status", status)
+		id := embedding.DefaultBackend
+		var hasSettings bool
+		if err := db.SQL.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='agent_settings' AND type='table')").Scan(&hasSettings); err != nil {
+			return err
+		}
+		if hasSettings {
+			if err := db.SQL.QueryRowContext(ctx, "SELECT value FROM agent_settings WHERE key='vector_backend'").Scan(&id); err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+		}
+		backend, ok := embedding.LookupBackend(id)
+		if !ok {
+			return fmt.Errorf("unknown vector backend %q", id)
+		}
+		vectors, err := backend.Inspect(ctx, env.DataDir)
+		if err != nil {
+			return fmt.Errorf("read vector schema: %w", err)
+		}
+		if !vectors.Exists {
+			cmd.Println("Vector index: not created")
+		} else {
+			cmd.Printf("%s vector schema: %d (supported %d)\n", backend.Name(), vectors.Version, vectors.Supported)
+		}
+		return nil
 	},
 }
 

@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/onionj/lili-agent/internal/embedding"
 	"github.com/onionj/lili-agent/pkg/llm"
+	"github.com/onionj/lili-agent/pkg/logger"
 )
 
 // TokenLogEntry represents a single LLM request's token footprint
@@ -27,15 +29,48 @@ type TokenLogEntry struct {
 
 // TokenStatsSummary contains aggregated metrics for leak detection
 type TokenStatsSummary struct {
-	TotalRequests       int     `json:"total_requests"`
-	TotalPromptTokens   int64   `json:"total_prompt_tokens"`
-	TotalCompletionToks int64   `json:"total_completion_tokens"`
-	TotalCachedTokens   int64   `json:"total_cached_tokens"`
-	TotalTokens         int64   `json:"total_tokens"`
-	CacheHitPercentage  float64 `json:"cache_hit_percentage"`
-	AvgTokensPerRequest float64 `json:"avg_tokens_per_request"`
-	HasTokenLeakRisk    bool    `json:"has_token_leak_risk"`
-	LeakRiskReason      string  `json:"leak_risk_reason"`
+	EmbeddingModels     []EmbeddingUsage `json:"embedding_models,omitempty"`
+	TotalRequests       int              `json:"total_requests"`
+	TotalPromptTokens   int64            `json:"total_prompt_tokens"`
+	TotalCompletionToks int64            `json:"total_completion_tokens"`
+	TotalCachedTokens   int64            `json:"total_cached_tokens"`
+	TotalTokens         int64            `json:"total_tokens"`
+	CacheHitPercentage  float64          `json:"cache_hit_percentage"`
+	AvgTokensPerRequest float64          `json:"avg_tokens_per_request"`
+	HasTokenLeakRisk    bool             `json:"has_token_leak_risk"`
+	LeakRiskReason      string           `json:"leak_risk_reason"`
+}
+
+type EmbeddingUsage struct {
+	Model                        string
+	Requests, Tokens, Unreported int64
+}
+
+// EmbeddingObserver accounts for provider usage even if the request has just been canceled.
+func (t *TokenTracker) EmbeddingObserver(log *logger.Logger) embedding.UsageObserver {
+	if t == nil {
+		return nil
+	}
+	return func(ctx context.Context, model string, tokens *int64) {
+		writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+		defer cancel()
+		if err := t.RecordEmbedding(writeCtx, model, tokens); err != nil {
+			log.Warn("failed to record embedding usage", map[string]any{"error": err.Error()})
+		}
+	}
+}
+
+// RecordEmbedding counts each provider response once, including responses without a usage field.
+func (t *TokenTracker) RecordEmbedding(ctx context.Context, model string, count *int64) error {
+	var tokens, missing int64
+	if count == nil {
+		missing = 1
+	} else {
+		tokens = *count
+	}
+	_, err := t.db.ExecContext(ctx, `INSERT INTO agent_embedding_usage(model,requests,tokens,unreported) VALUES(?,1,?,?)
+   ON CONFLICT(model) DO UPDATE SET requests=requests+1,tokens=tokens+excluded.tokens,unreported=unreported+excluded.unreported`, model, tokens, missing)
+	return err
 }
 
 // TokenTracker logs and analyzes token usage
@@ -107,6 +142,26 @@ func (t *TokenTracker) GetSummary(ctx context.Context) (TokenStatsSummary, error
 	if s.TotalPromptTokens > 0 {
 		s.CacheHitPercentage = (float64(s.TotalCachedTokens) / float64(s.TotalPromptTokens)) * 100.0
 	}
+
+	// Keep chat-only cache and per-turn metrics independent of indexing and searches.
+	embeddingRows, err := t.db.QueryContext(ctx, "SELECT model,requests,tokens,unreported FROM agent_embedding_usage ORDER BY tokens DESC,model")
+	if err != nil {
+		return s, err
+	}
+	for embeddingRows.Next() {
+		var row EmbeddingUsage
+		if err := embeddingRows.Scan(&row.Model, &row.Requests, &row.Tokens, &row.Unreported); err != nil {
+			embeddingRows.Close()
+			return s, err
+		}
+		s.EmbeddingModels = append(s.EmbeddingModels, row)
+		s.TotalTokens += row.Tokens
+	}
+	if err := embeddingRows.Err(); err != nil {
+		embeddingRows.Close()
+		return s, err
+	}
+	embeddingRows.Close()
 
 	// ── Token Leak Detection Heuristics ──
 	// Check if prompt tokens in the same session are growing uncontrollably (e.g. runaway loop)

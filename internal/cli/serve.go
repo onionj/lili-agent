@@ -22,6 +22,7 @@ import (
 
 var serveCmd = &cobra.Command{
 	Use:   "serve",
+	Args:  cobra.NoArgs,
 	Short: "Start the server",
 	Run: func(cmd *cobra.Command, args []string) {
 		env := envs.NewEnv()

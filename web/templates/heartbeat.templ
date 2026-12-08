@@ -24,7 +24,7 @@ templ HeartbeatMount() {
 		hx-on::before-swap="this.dataset.workersFocused = String(document.activeElement === this.querySelector('.heartbeat-workers-toggle'))"
 		hx-on::after-swap="const button = this.querySelector('.heartbeat-workers-toggle'); if (button) { button.setAttribute('aria-expanded', String(this.dataset.workersOpen === 'true')); if (this.dataset.workersFocused === 'true') button.focus({preventScroll: true}); }"
 	>
-		<div hx-get="/heartbeat" hx-trigger="load, every 3s" hx-swap="outerHTML">
+		<div hx-get="/heartbeat" hx-trigger="load, lili:pulse from:window" hx-swap="outerHTML">
 			{ T(ctx, locale.HeartbeatConnectingToPulse) }
 		</div>
 	</div>
@@ -36,7 +36,7 @@ templ HeartbeatWidget(status agent.AgentStatus) {
 		class="heartbeat"
 		data-phase={ heartbeatPhase(status) }
 		hx-get="/heartbeat"
-		hx-trigger="every 3s, lili:activity"
+		hx-trigger="lili:pulse from:window, lili:activity"
 		hx-swap="outerHTML"
 		hx-on::send-error="markHeartbeatOffline(this)"
 		hx-on::response-error="markHeartbeatOffline(this)"

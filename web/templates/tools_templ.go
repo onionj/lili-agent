@@ -126,14 +126,14 @@ func ToolsPage(tools []types.ToolInfo) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</div><pre style=\"background: var(--bg-primary); border: 1px solid var(--border); padding: 0.75rem; border-radius: 6px; font-size: 0.75rem; font-family: ui-monospace, monospace; color: var(--text-primary); max-height: 160px; overflow-y: auto;\">")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</div><pre class=\"tool-code-pre\" dir=\"ltr\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				var templ_7745c5c3_Var8 string
 				templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs(formatParams(t.Parameters))
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/tools.templ`, Line: 42, Col: 272}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templates/tools.templ`, Line: 42, Col: 71}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var8))
 				if templ_7745c5c3_Err != nil {

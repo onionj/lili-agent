@@ -5,9 +5,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"github.com/onionj/lili-agent/internal/embedding"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -195,10 +199,10 @@ func TestToolCanPageThroughAllFacts(t *testing.T) {
 			require.False(t, seen[entry.ID])
 			seen[entry.ID] = true
 		}
-		if page.NextBefore == 0 {
+		if page.NextCursor == "" {
 			break
 		}
-		args = json.RawMessage(fmt.Sprintf(`{"action":"list","before":%d}`, page.NextBefore))
+		args = json.RawMessage(fmt.Sprintf(`{"action":"list","cursor":%q}`, page.NextCursor))
 	}
 	require.Len(t, seen, 37)
 }
@@ -234,4 +238,102 @@ func TestConfiguredPinnedMemoryLimit(t *testing.T) {
 	st.PinnedMemoryChars = 3
 	require.NoError(t, store.Update(ctx, st))
 	require.NoError(t, memory.SetPinned(ctx, extra.ID, true))
+}
+
+func TestMemoryToolOldNameAndFirstPage(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	require.NoError(t, err)
+	defer db.Close()
+	m, err := NewMemoryManager(db)
+	require.NoError(t, err)
+	require.NoError(t, m.Save(t.Context(), "first fact"))
+	r := NewRegistry()
+	r.Register(NewMemoryTool(m))
+	require.Equal(t, "manage_memory", r.Definitions()[0].Function.Name)
+	require.Len(t, r.Definitions(), 1)
+	for _, name := range []string{"save_memory", "manage_memory"} {
+		for _, args := range []string{`{"action":"list","cursor":""}`, `{"action":"list","before":1,"fact":"","id":"","query":""}`} {
+			got, err := r.Execute(t.Context(), name, json.RawMessage(args))
+			require.NoError(t, err)
+			require.Len(t, got.(memoryPage).Items, 1, "%s %s", name, args)
+		}
+	}
+}
+
+func TestHybridFactSearchSurvivesOptionalServiceFailure(t *testing.T) {
+	dir := t.TempDir()
+	db, err := sql.Open("sqlite", filepath.Join(dir, "main.db"))
+	require.NoError(t, err)
+	defer db.Close()
+	m, err := NewMemoryManager(db)
+	require.NoError(t, err)
+	svc := embedding.NewService(db, dir, nil)
+	defer svc.Close()
+	m.SetVectorSearch(svc)
+	require.NoError(t, m.Save(t.Context(), "چراغ سبز"))
+	require.NoFileExists(t, filepath.Join(dir, "vectors.sqlite"))
+	var offline atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if offline.Load() {
+			w.WriteHeader(503)
+			return
+		}
+		fmt.Fprint(w, `{"data":[{"index":0,"embedding":[1,0]}]}`)
+	}))
+	defer srv.Close()
+	svc.Configure(true, embedding.DefaultBackend, embedding.Client{BaseURL: srv.URL, Model: "test"}, embedding.Sources{})
+	require.Eventually(t, func() bool { return svc.Status() == "ready" }, 3*time.Second, 10*time.Millisecond)
+	results, err := m.SearchItems(t.Context(), "green light")
+	require.NoError(t, err)
+	require.Len(t, results, 1)
+	offline.Store(true)
+	results, err = m.SearchItems(t.Context(), "چراغ")
+	require.NoError(t, err)
+	require.Len(t, results, 1)
+	err = m.Update(t.Context(), results[0].ID, "سیب")
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { return svc.Status() == "unavailable" }, 3*time.Second, 10*time.Millisecond)
+	results, err = m.SearchItems(t.Context(), "سیب")
+	require.NoError(t, err)
+	require.Len(t, results, 1)
+	svc.Configure(false, embedding.DefaultBackend, embedding.Client{}, embedding.Sources{})
+	require.Equal(t, "off", svc.Status())
+}
+
+func TestSearchPagesReturnCompactFactsWithoutRepeats(t *testing.T) {
+	ctx := t.Context()
+	db, err := sql.Open("sqlite", ":memory:")
+	require.NoError(t, err)
+	defer db.Close()
+	m, err := NewMemoryManager(db)
+	require.NoError(t, err)
+	tool := NewMemoryTool(m)
+	for i := range 8 {
+		require.NoError(t, m.Save(ctx, fmt.Sprintf("orchard tree %d", i)))
+	}
+	run := func(cursor string) map[string]any {
+		args, _ := json.Marshal(map[string]string{"action": "search", "query": "orchard", "cursor": cursor})
+		v, err := tool.Execute(ctx, args)
+		require.NoError(t, err)
+		raw, err := json.Marshal(v)
+		require.NoError(t, err)
+		var page map[string]any
+		require.NoError(t, json.Unmarshal(raw, &page))
+		return page
+	}
+	first := run("")
+	require.Len(t, first["items"], 5)
+	second := run(first["next_cursor"].(string))
+	require.Len(t, second["items"], 3)
+	require.NotContains(t, second, "next_cursor")
+	seen := map[string]bool{}
+	for _, p := range []map[string]any{first, second} {
+		for _, v := range p["items"].([]any) {
+			item := v.(map[string]any)
+			id := item["id"].(string)
+			require.False(t, seen[id])
+			seen[id] = true
+			require.Contains(t, item, "created_at")
+		}
+	}
 }
