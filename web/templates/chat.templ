@@ -34,9 +34,9 @@ func chatSessionTitle(ctx context.Context, session agent.SessionSummary) string 
 	return session.DisplayTitle()
 }
 
-templ ChatSessionRows(sessionID string, sessions []agent.SessionSummary) {
+templ ChatSessionRows(sessionID string, sessions []agent.SessionSummary, extra bool) {
 	for _, s := range sessions {
-		<div class="chat-session-row" data-session-row={ s.ID } data-telegram={ fmt.Sprint(strings.HasPrefix(s.ID, "tg:")) } data-active={ fmt.Sprint(s.ID == sessionID) }>
+		<div class="chat-session-row" data-session-row={ s.ID } data-telegram={ fmt.Sprint(strings.HasPrefix(s.ID, "tg:")) } data-active={ fmt.Sprint(s.ID == sessionID) } data-extra={ fmt.Sprint(extra) }>
 			<a
 				data-panel-link
 				href={ templ.SafeURL("/chat?session_id=" + url.QueryEscape(s.ID)) }
@@ -129,7 +129,7 @@ templ ChatSessionRows(sessionID string, sessions []agent.SessionSummary) {
 	}
 }
 
-templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.Message, cursor string, totalCount int, sidebarRevision string, uploadMiB int, running bool, requests []*safety.ApprovalRequest) {
+templ ChatPage(sessionID string, sidebar agent.SessionSidebarPage, sidebarExtras []agent.SessionSummary, history []llm.Message, cursor string, totalCount int, sidebarRevision string, uploadMiB int, running bool, requests []*safety.ApprovalRequest) {
 	@Layout(T(ctx, locale.ChatAiChatSessions), "chat") {
 		<div
 			class="chat-window"
@@ -202,9 +202,23 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 						<span class="chat-filter-dot" hidden aria-hidden="true"></span>
 					</button>
 				</div>
-				<div class="chat-sessions-list" id="chat-session-list" data-revision={ sidebarRevision }>
-					@ChatSessionRows(sessionID, sessions)
+				<div class="chat-session-search" role="search">
+					<svg viewBox="0 0 24 24" class="svg-icon svg-icon-sm" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+						<circle cx="10.5" cy="10.5" r="6"></circle><path d="m15 15 4 4" stroke-linecap="round"></path>
+					</svg>
+					<input type="search" dir="auto" id="chat-session-search" maxlength="160" autocomplete="off" placeholder={ T(ctx, locale.ChatSearchConversations) } aria-label={ T(ctx, locale.ChatSearchConversations) } aria-controls="chat-session-list"/>
+					<button type="button" class="chat-session-icon" id="chat-session-search-clear" aria-label={ T(ctx, locale.ChatClearConversationSearch) } hidden>
+						<svg viewBox="0 0 24 24" class="svg-icon svg-icon-sm" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+							<path d="m6 6 12 12M18 6 6 18" stroke-linecap="round"></path>
+						</svg>
+					</button>
+				</div>
+				<div class="chat-sessions-list" id="chat-session-list" data-revision={ sidebarRevision } data-next={ sidebar.Next } data-has-telegram={ fmt.Sprint(sidebar.HasTelegram) }>
+					@ChatSessionRows(sessionID, sidebar.Sessions, false)
+					@ChatSessionRows(sessionID, sidebarExtras, true)
 					<p id="chat-no-telegram" class="chat-no-telegram" role="status" hidden>{ T(ctx, locale.ChatNoTelegramConversationsFound) }</p>
+					<p id="chat-session-status" class="chat-no-telegram" role="status" hidden data-empty={ T(ctx, locale.ChatNoMatchingConversations) } data-error={ T(ctx, locale.ChatCouldNotLoadConversations) }></p>
+					<button type="button" class="btn btn-secondary chat-session-more" id="chat-session-more" hidden>{ T(ctx, locale.ChatLoadMoreConversations) }</button>
 				</div>
 				<div class="chat-sidebar-footer">
 					@HeartbeatMount()
@@ -230,7 +244,7 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 							@Icon("sidebar")
 						</button>
 						<div class="chat-current-session">
-							<span id="session-header-title" dir="auto">{ getSessionTitle(ctx, sessionID, sessions) }</span>
+							<span id="session-header-title" dir="auto">{ getSessionTitle(ctx, sessionID, append(sidebar.Sessions, sidebarExtras...)) }</span>
 							<details class="chat-rename" id="chat-rename">
 								<summary class="chat-session-icon" aria-label={ T(ctx, locale.ChatRenameConversation) } title={ T(ctx, locale.ChatRenameConversation) }>
 									@Icon("edit", "svg-icon-sm")
@@ -983,8 +997,22 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 			const sessionList = document.getElementById('chat-session-list');
 			const telegramFilter = document.getElementById('chat-telegram-filter');
 			const telegramEmpty = document.getElementById('chat-no-telegram');
+			const sessionSearch = document.getElementById('chat-session-search');
+			const sessionSearchClear = document.getElementById('chat-session-search-clear');
+			const sessionStatus = document.getElementById('chat-session-status');
+			const sessionMore = document.getElementById('chat-session-more');
 			const sessionRows = () => Array.from(sessionList.querySelectorAll('[data-session-row]'));
 			let sidebarRevision = sessionList.dataset.revision;
+			let sidebarNext = sessionList.dataset.next;
+			let sidebarHasTelegram = sessionList.dataset.hasTelegram === 'true';
+			let sidebarAppended = false;
+			let sidebarGeneration = 0;
+			let sidebarRequest;
+			let sidebarTimer;
+			let sidebarNeedsReset = false;
+			let sidebarError = false;
+			const searchQuery = () => sessionSearch.value.trim();
+			const hideTelegram = () => localStorage.getItem('lili.hide-telegram') === 'true';
 			const pinnedSessions = new Set();
 			function loadPins() {
 				pinnedSessions.clear();
@@ -995,11 +1023,11 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 			loadPins();
 
 			function applySessionPreferences() {
-				const showTelegram = localStorage.getItem('lili.hide-telegram') !== 'true';
+				const showTelegram = !hideTelegram();
 				telegramFilter.setAttribute('aria-pressed', String(showTelegram));
 				const rows = sessionRows();
 				telegramFilter.querySelector('[data-telegram-label]').textContent = showTelegram ? telegramFilter.dataset.visible : telegramFilter.dataset.hidden;
-				telegramEmpty.hidden = !showTelegram || rows.some(row => row.dataset.telegram === 'true');
+				telegramEmpty.hidden = !showTelegram || sidebarHasTelegram || !!searchQuery() || sidebarNeedsReset;
 				// Use the server's most recent ordering within each group.
 				rows.sort((a, b) => Number(pinnedSessions.has(b.dataset.sessionRow)) - Number(pinnedSessions.has(a.dataset.sessionRow)) || Number(a.dataset.order) - Number(b.dataset.order));
 				for (const row of rows) {
@@ -1036,25 +1064,139 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 				telegramFilter.querySelector('.chat-filter-dot').hidden = !hiddenTelegramUnread;
 			}
 
-			function refreshSessionRows(html) {
+			function refreshSessionRows(data, mode) {
 				const focused = document.activeElement.closest('[data-session-row]');
 				const focusedIndex = focused ? Array.from(focused.querySelectorAll('a, button')).indexOf(document.activeElement) : -1;
 				const focusID = focused?.dataset.sessionRow;
 				const scrollPosition = sessionList.scrollTop;
-				if (typeof html === 'string') {
-					sessionList.innerHTML = html;
-					sessionList.appendChild(telegramEmpty);
-					window.htmx?.process(sessionList);
+				const viewportTop = sessionList.getBoundingClientRect().top;
+				const previous = sessionRows();
+				const anchor = mode === 'sync' && scrollPosition > 0
+					? previous.find(row => !row.hidden && row.getBoundingClientRect().bottom > viewportTop)
+					: null;
+				const anchorTop = anchor?.getBoundingClientRect().top;
+				if (data) {
+					const template = document.createElement('template');
+					template.innerHTML = data.sidebar_html + (data.sidebar_extra_html || '');
+					const incoming = Array.from(template.content.children);
+					if (mode === 'append') {
+						const loaded = new Map(previous.map(row => [row.dataset.sessionRow, row]));
+						for (const row of incoming) {
+							const original = loaded.get(row.dataset.sessionRow);
+							if (original?.dataset.extra === 'true') original.dataset.extra = 'false';
+							if (!original) sessionList.insertBefore(row, telegramEmpty);
+						}
+						sidebarAppended = true;
+					} else {
+						const incomingIDs = new Set(incoming.map(row => row.dataset.sessionRow));
+						const retained = mode === 'sync' && sidebarAppended
+							? previous.filter(row => row.dataset.extra !== 'true' && !incomingIDs.has(row.dataset.sessionRow))
+							: [];
+						sessionList.replaceChildren(...incoming, ...retained, telegramEmpty, sessionStatus, sessionMore);
+						sidebarHasTelegram = data.sidebar_has_telegram;
+						sidebarRevision = data.sidebar_revision;
+					}
+					if (mode === 'replace') sidebarAppended = false;
+					if (mode !== 'sync' || !sidebarAppended) sidebarNext = data.sidebar_next;
+					for (const row of incoming) {
+						if (row.isConnected) window.htmx?.process(row);
+					}
 				}
 				const rows = sessionRows();
 				rows.forEach((row, index) => { row.dataset.order = index; });
 				applySessionPreferences();
-				sessionList.scrollTop = scrollPosition;
+				sessionList.scrollTop = mode === 'replace' ? 0 : scrollPosition;
+				if (anchor) {
+					const current = rows.find(row => row.dataset.sessionRow === anchor.dataset.sessionRow);
+					if (current) sessionList.scrollTop += current.getBoundingClientRect().top - anchorTop;
+				}
 				if (focusedIndex >= 0) {
 					const row = rows.find(row => row.dataset.sessionRow === focusID);
 					row?.querySelectorAll('a, button')[focusedIndex]?.focus({preventScroll: true});
 				}
 			}
+
+			function sidebarParams() {
+				const params = new URLSearchParams({session_id: getSessionId(), q: searchQuery()});
+				if (hideTelegram()) params.set('hide_telegram', '1');
+				for (const id of Array.from(pinnedSessions).slice(0, 48)) params.append('pins', id);
+				return params;
+			}
+
+			const sidebarObserver = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
+				if (entries.some(entry => entry.isIntersecting) &&
+					document.getElementById('chat-sidebar-toggle').getAttribute('aria-expanded') === 'true' &&
+					!sidebarNeedsReset && !sidebarError) loadSidebar('append');
+			}, {root: sessionList, rootMargin: '0px 0px 140px 0px'}) : null;
+
+			function updateSidebarControls() {
+				sessionSearchClear.hidden = !sessionSearch.value;
+				sessionList.setAttribute('aria-busy', String(!!sidebarRequest || (sidebarNeedsReset && !sidebarError)));
+				sessionMore.disabled = !!sidebarRequest || (sidebarNeedsReset && !sidebarError);
+				sessionMore.hidden = !sidebarNext && !sidebarError;
+				if (sidebarError) sessionStatus.textContent = sessionStatus.dataset.error;
+				else sessionStatus.textContent = sessionStatus.dataset.empty;
+				sessionStatus.hidden = !sidebarError && (sidebarNeedsReset || !searchQuery() || sessionRows().length > 0);
+				sidebarObserver?.unobserve(sessionMore);
+				if (!sessionMore.hidden && !sessionMore.disabled && !sidebarError) sidebarObserver?.observe(sessionMore);
+			}
+
+			async function loadSidebar(mode) {
+				if (signal.aborted || sidebarRequest || (mode === 'append' && !sidebarNext)) return;
+				const request = new AbortController();
+				sidebarRequest = request;
+				sidebarError = false;
+				updateSidebarControls();
+				const params = sidebarParams();
+				if (mode === 'append') params.set('before', sidebarNext);
+				try {
+					const response = await fetch('/chat/sessions?' + params, {signal: request.signal});
+					if (!response.ok || response.redirected) throw new Error('conversation list unavailable');
+					const data = await response.json();
+					if (request.signal.aborted || signal.aborted) return;
+					sidebarNeedsReset = false;
+					refreshSessionRows(data, mode);
+					updateUnread(false);
+				} catch (error) {
+					if (!request.signal.aborted) sidebarError = true;
+				} finally {
+					if (sidebarRequest === request) {
+						sidebarRequest = null;
+						updateSidebarControls();
+					}
+				}
+			}
+
+			function resetSidebar(delay = 0) {
+				sidebarGeneration++;
+				sidebarRequest?.abort();
+				sidebarRequest = null;
+				sidebarNeedsReset = true;
+				sidebarError = false;
+				clearTimeout(sidebarTimer);
+				sidebarTimer = setTimeout(() => loadSidebar('replace'), delay);
+				updateSidebarControls();
+			}
+
+			sessionSearch.addEventListener('input', () => resetSidebar(230));
+			function clearSessionSearch() {
+				sessionSearch.value = '';
+				sessionSearch.focus();
+				resetSidebar();
+			}
+			sessionSearchClear.addEventListener('click', clearSessionSearch);
+			sessionSearch.addEventListener('keydown', event => {
+				if (event.key === 'Escape' && sessionSearch.value) {
+					event.preventDefault();
+					clearSessionSearch();
+				}
+			});
+			sessionMore.addEventListener('click', () => loadSidebar(sidebarNeedsReset ? 'replace' : 'append'));
+			signal.addEventListener('abort', () => {
+				clearTimeout(sidebarTimer);
+				sidebarRequest?.abort();
+				sidebarObserver?.disconnect();
+			}, {once: true});
 
 			sessionList.addEventListener('toggle', function(evt) {
 				const menu = evt.target;
@@ -1087,12 +1229,14 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 				localStorage.setItem('lili.hide-telegram', String(telegramFilter.getAttribute('aria-pressed') === 'true'));
 				applySessionPreferences();
 				updateUnread(false);
+				resetSidebar();
 			});
 			window.addEventListener('storage', function(evt) {
 				if (evt.key === 'lili.pinned-sessions') loadPins();
 				if (['lili.pinned-sessions', 'lili.hide-telegram'].includes(evt.key)) {
 					applySessionPreferences();
 					updateUnread(false);
+					resetSidebar();
 				}
 				if (evt.key?.startsWith('lili.seen-reply.')) updateUnread(false);
 			}, { signal });
@@ -1139,9 +1283,15 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 				const requestedTail = tailCursor;
                 const revision = chatRevision;
 				const requestedSidebarRevision = sidebarRevision;
+				const requestedSidebarGeneration = sidebarGeneration;
 				const requestedSafetyRevision = safetyRevision;
 				syncInProgress = true;
-				fetch('/chat/sync?session_id=' + encodeURIComponent(sessionId) + '&after_count=' + currentHistoryCount + '&from=' + encodeURIComponent(requestedTail) + '&sidebar=' + encodeURIComponent(requestedSidebarRevision), {signal})
+				const params = sidebarParams();
+				params.set('after_count', currentHistoryCount);
+				params.set('from', requestedTail);
+				params.set('sidebar', requestedSidebarRevision);
+				if (searchQuery() || sidebarNeedsReset) params.set('skip_sidebar', '1');
+				fetch('/chat/sync?' + params, {signal})
 					.then(function(r) { return r.json(); })
 					.then(function(data) {
 						if (revision !== chatRevision || !Number.isInteger(data.total_count)) return;
@@ -1171,9 +1321,10 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 						}
 						if (!isStreamingActive) serverRunning = data.running;
 						if (typeof data.sidebar_html === 'string' && requestedSidebarRevision === sidebarRevision &&
+							requestedSidebarGeneration === sidebarGeneration && !sidebarNeedsReset &&
 							!document.querySelector('#panel-dialog[open], [data-session-menu]:popover-open')) {
-							refreshSessionRows(data.sidebar_html);
-							sidebarRevision = data.sidebar_revision;
+							refreshSessionRows(data, 'sync');
+							updateSidebarControls();
 							const currentTitle = sessionList.querySelector('[aria-current="page"] .chat-session-title');
 							if (currentTitle) document.getElementById('session-header-title').textContent = currentTitle.textContent;
 						}
@@ -1212,6 +1363,8 @@ templ ChatPage(sessionID string, sessions []agent.SessionSummary, history []llm.
 				localStorage.setItem('lili.seen-reply.initialized', 'true');
 			}
 			refreshSessionRows();
+			if (hideTelegram() || pinnedSessions.size) resetSidebar();
+			else updateSidebarControls();
 			updateUnread(true);
 			updateTurnControls();
 			document.addEventListener('visibilitychange', function() {

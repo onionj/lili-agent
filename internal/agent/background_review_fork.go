@@ -140,7 +140,7 @@ func (a *Agent) reviewFork(ctx context.Context, turn *reviewCandidate, mode revi
 				if name != "save_memory" && name != "file_ops" {
 					name = "unsupported tool"
 				}
-				if slices.Contains([]string{"list", "read", "search", "get"}, args.Action) {
+				if slices.Contains([]string{"list", "read", "search", "get", "search_skills"}, args.Action) {
 					name += " · " + args.Action
 				}
 				if _, failed := result.(map[string]string); failed {
@@ -164,6 +164,7 @@ func (a *Agent) reviewRead(ctx context.Context, mode reviewMode, input *reviewIn
 	const denied = "Only scoped memory and skill reads are available during background review."
 	var args struct {
 		Action, ID, Path, Query string
+		Limit                   int
 	}
 	if len(call.Arguments) > 2048 || json.Unmarshal([]byte(call.Arguments), &args) != nil {
 		return map[string]string{"error": denied}
@@ -195,6 +196,16 @@ func (a *Agent) reviewRead(ctx context.Context, mode reviewMode, input *reviewIn
 		return facts
 	}
 	if mode&skillReview != 0 && files != nil && call.Name == "file_ops" {
+		if args.Action == "search_skills" && args.Path == "" {
+			matches, err := files.SearchSkills(ctx, args.Query, args.Limit)
+			if err != nil {
+				return map[string]string{"error": "Could not search skills."}
+			}
+			matches = slices.DeleteFunc(matches, func(skill tools.SkillMatch) bool {
+				return reviewSecret.MatchString(skill.Description)
+			})
+			return map[string]any{"skills": matches}
+		}
 		if args.Action == "list" && (args.Path == "skills" || args.Path == "skills/") {
 			return files.SkillPaths()
 		}

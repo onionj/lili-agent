@@ -9,14 +9,14 @@ import (
 	"github.com/onionj/lili-agent/internal/scheduler"
 )
 
-templ SchedulesPage(jobs []scheduler.Job) {
+templ SchedulesPage(jobs []scheduler.Job, page PanelPage) {
 	@Layout(T(ctx, locale.SchedulesSchedulesAutomation), "schedules") {
 		<div class="schedules-content">
-			<button type="button" class="btn btn-secondary schedule-refresh" hx-get="/schedules" hx-target="#schedule-list" hx-swap="outerHTML" hx-disabled-elt="this">
+			<button type="button" class="btn btn-secondary schedule-refresh" hx-get={ panelPageURL(ctx, "/schedules", "", page.Number) } hx-target="#schedule-list" hx-swap="outerHTML" hx-disabled-elt="this">
 				@Icon("refresh", "svg-icon-sm")
 				<span>{ T(ctx, locale.SchedulesRefresh) }</span>
 			</button>
-			<details class="schedule-create" open?={ len(jobs) == 0 }>
+			<details class="schedule-create" open?={ len(jobs) == 0 && page.Number == 1 }>
 				<summary class="btn btn-primary">
 					@Icon("plus", "svg-icon-sm")
 					<span>{ T(ctx, locale.SchedulesNewSchedule) }</span>
@@ -24,10 +24,9 @@ templ SchedulesPage(jobs []scheduler.Job) {
 				<form
 					class="schedule-form"
 					hx-post="/schedules/add"
-					hx-target="#schedules-table-body"
-					hx-swap="afterbegin"
+					hx-swap="none"
 					hx-on::config-request="const {parameters} = event.detail; if (parameters.type === 'reminder' && parameters.run_at) { const localTime = new Date(parameters.run_at); if (!Number.isNaN(localTime.getTime())) parameters.run_at = localTime.toISOString(); }"
-					hx-on::after-request="const error = this.querySelector('[role=alert]'); error.hidden = event.detail.successful; error.textContent = event.detail.successful ? '' : event.detail.xhr.responseText; if (event.detail.successful) { this.elements.task_prompt.value = ''; this.elements.name.value = ''; this.closest('details').open = false; this.closest('details').querySelector('summary').focus(); }"
+					hx-on::after-request="const error = this.querySelector('[role=alert]'); error.hidden = event.detail.successful; error.textContent = event.detail.successful ? '' : event.detail.xhr.responseText; if (event.detail.successful) { this.elements.task_prompt.value = ''; this.elements.name.value = ''; this.closest('details').open = false; this.closest('details').querySelector('summary').focus(); document.querySelector('.schedule-refresh')?.click(); }"
 				>
 					<div class="form-group schedule-form-prompt">
 						<label class="form-label" for="schedule-name">{ T(ctx, locale.SchedulesName) }</label>
@@ -68,12 +67,12 @@ templ SchedulesPage(jobs []scheduler.Job) {
 					</div>
 				</form>
 			</details>
-			@ScheduleList(jobs)
+			@ScheduleList(jobs, page)
 		</div>
 	}
 }
 
-templ ScheduleList(jobs []scheduler.Job) {
+templ ScheduleList(jobs []scheduler.Job, page PanelPage) {
 	<section id="schedule-list" class="schedule-list" aria-label={ T(ctx, locale.SchedulesScheduledTasks) }>
 		<div class="table-container schedule-table-container">
 			<table class="data-table schedule-table" role="table" aria-label={ T(ctx, locale.SchedulesScheduledTasks) }>
@@ -94,6 +93,7 @@ templ ScheduleList(jobs []scheduler.Job) {
 			</table>
 		</div>
 		<p class="schedule-empty">{ T(ctx, locale.SchedulesNoScheduledTasksYet) }</p>
+		@PanelPagination("/schedules", page, "")
 	</section>
 }
 

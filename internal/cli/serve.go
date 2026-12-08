@@ -74,17 +74,16 @@ var serveCmd = &cobra.Command{
 
 		// Connect to SQLite
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-
 		db, err := database.New(ctx, env.DBPath)
+		cancel()
 		if err != nil {
 			log.Fatalf("Failed to connect to SQLite: %v", err)
 		}
 		defer db.Close(context.Background())
 
-		// Run automatic migrations
+		// History backfills can outlast the SQLite connection deadline.
 		migrationManager := database.NewMigrationManager(db.SQL, logg)
-		if _, err := migrationManager.RunMigrations(ctx, env); err != nil {
+		if _, err := migrationManager.RunMigrations(cmd.Context(), env); err != nil {
 			log.Fatalf("Failed to run migrations: %v", err)
 		}
 

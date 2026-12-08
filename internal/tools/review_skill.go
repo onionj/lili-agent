@@ -14,7 +14,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
-	"gopkg.in/yaml.v3"
 )
 
 const (
@@ -275,16 +274,8 @@ func planReviewSkillWrites(name string, baseline []ReviewSkillFile, changes []Re
 }
 
 func validNewReviewSkill(name, content string) bool {
-	content = strings.ReplaceAll(content, "\r\n", "\n")
-	if !strings.HasPrefix(content, "---\n") {
-		return false
-	}
-	front, body, found := strings.Cut(content[4:], "\n---\n")
+	fields, body, found := parseSkillFrontMatter(content)
 	if !found || strings.TrimSpace(body) == "" {
-		return false
-	}
-	var fields map[string]yaml.Node
-	if err := yaml.Unmarshal([]byte(front), &fields); err != nil {
 		return false
 	}
 	slug, description := fields["name"], fields["description"]

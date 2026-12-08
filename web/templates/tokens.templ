@@ -21,7 +21,7 @@ func formatDuration(ms int64) string {
 	return fmt.Sprintf("%dm %.1fs", min, remSec)
 }
 
-templ TokensPage(summary agent.TokenStatsSummary, logs []agent.TokenLogEntry) {
+templ TokensPage(summary agent.TokenStatsSummary, logs []agent.TokenLogEntry, page PanelPage) {
 	@Layout(T(ctx, locale.TokensTokenLeakAnalytics), "tokens") {
 		<div class="prompt-inspector-toolbar">
 			<p>{ T(ctx, locale.TokensUsageReportedByModelProvidersEachTurnIncludes) }</p>
@@ -79,10 +79,10 @@ templ TokensPage(summary agent.TokenStatsSummary, logs []agent.TokenLogEntry) {
 					@Icon("tokens")
 					<span>{ T(ctx, locale.TokensRecentLlmInvocationsLog) }</span>
 				</h2>
-				<button class="btn btn-secondary" style="font-size: 0.8rem; display: flex; align-items: center; gap: 0.35rem;" hx-get="/tokens" hx-target="body">
+				<a class="btn btn-secondary" style="font-size: 0.8rem; display: flex; align-items: center; gap: 0.35rem;" data-panel-link href={ templ.URL(panelPageURL(ctx, "/tokens", "", page.Number)) }>
 					@Icon("refresh", "svg-icon-sm")
 					<span>{ T(ctx, locale.TokensRefreshLive) }</span>
-				</button>
+				</a>
 			</div>
 
 			<div class="table-container">
@@ -159,6 +159,7 @@ templ TokensPage(summary agent.TokenStatsSummary, logs []agent.TokenLogEntry) {
 					</tbody>
 				</table>
 			</div>
+			@PanelPagination("/tokens", page, "")
 		</div>
 	}
 }

@@ -12,7 +12,7 @@ import (
 
 func TestScheduleFormSubmitsReminderInBrowserTimeZone(t *testing.T) {
 	var page strings.Builder
-	require.NoError(t, SchedulesPage(nil).Render(context.Background(), &page))
+	require.NoError(t, SchedulesPage(nil, PanelPage{Number: 1}).Render(context.Background(), &page))
 	_, tail, found := strings.Cut(page.String(), `hx-on::config-request="`)
 	require.True(t, found, "the schedule form must prepare the outgoing request")
 	hook, _, found := strings.Cut(tail, `"`)

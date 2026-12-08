@@ -21,7 +21,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/onionj/lili-agent/internal/agent"
 	"github.com/onionj/lili-agent/internal/attachments"
@@ -564,47 +563,6 @@ type editMessagePayload struct {
 	ParseMode string `json:"parse_mode,omitempty"`
 }
 
-// markdownToTelegramHTML converts Markdown into safe Telegram HTML so that underscores
-// in identifiers (e.g. agent_chat_messages) do not trigger Telegram Markdown parse errors.
-func markdownToTelegramHTML(text string) string {
-	// Preserve pre-existing safe Telegram HTML tags
-	reValidTag := regexp.MustCompile(`(?i)</?(?:b|strong|i|em|u|ins|s|strike|del|code|pre|blockquote(?:\s+expandable)?)(?:\s+class="[^"]*")?>`)
-	tags := reValidTag.FindAllString(text, -1)
-	for i, tag := range tags {
-		placeholder := fmt.Sprintf("___LILI_TAG_%d___", i)
-		text = strings.Replace(text, tag, placeholder, 1)
-	}
-
-	// 1. Escape HTML special characters
-	text = strings.ReplaceAll(text, "&", "&amp;")
-	text = strings.ReplaceAll(text, "<", "&lt;")
-	text = strings.ReplaceAll(text, ">", "&gt;")
-
-	// 2. Code blocks ```lang\ncode\n```
-	reCodeBlock := regexp.MustCompile("(?s)```[a-zA-Z0-9_-]*\n?(.*?)```")
-	text = reCodeBlock.ReplaceAllString(text, "<pre><code>$1</code></pre>")
-
-	// 3. Inline code `code`
-	reInlineCode := regexp.MustCompile("`([^`\n]+)`")
-	text = reInlineCode.ReplaceAllString(text, "<code>$1</code>")
-
-	// 4. Bold **text**
-	reBold := regexp.MustCompile(`\*\*([^*\n]+)\*\*`)
-	text = reBold.ReplaceAllString(text, "<b>$1</b>")
-
-	// 5. Italic *text* or _text_
-	reItalic := regexp.MustCompile(`(?:\*|_)([^*\n_]+)(?:\*|_)`)
-	text = reItalic.ReplaceAllString(text, "<i>$1</i>")
-
-	// Restore preserved safe HTML tags
-	for i, tag := range tags {
-		placeholder := fmt.Sprintf("___LILI_TAG_%d___", i)
-		text = strings.Replace(text, placeholder, tag, 1)
-	}
-
-	return text
-}
-
 func (b *Bot) postJSON(ctx context.Context, method string, payload any) (*http.Response, error) {
 	body, err := json.Marshal(payload)
 	if err != nil {
@@ -631,21 +589,25 @@ func (b *Bot) telegramRequestError(method string, err error) error {
 }
 
 func (b *Bot) sendInitialMessage(ctx context.Context, chatID int64, threadID int, text string) int {
-	messageID, _ := b.sendMessageText(ctx, chatID, threadID, text)
+	messages := formatTelegramMessages(text)
+	if len(messages) != 1 {
+		return 0
+	}
+	messageID, _ := b.sendTelegramMessage(ctx, chatID, threadID, messages[0])
 	return messageID
 }
 
-func (b *Bot) sendMessageText(ctx context.Context, chatID int64, threadID int, text string) (int, error) {
+func (b *Bot) sendTelegramMessage(ctx context.Context, chatID int64, threadID int, message telegramMessage) (int, error) {
 	payload := sendMessagePayload{
 		ChatID: chatID, MessageThreadID: threadID,
-		Text: markdownToTelegramHTML(text), ParseMode: "HTML",
+		Text: message.html, ParseMode: "HTML",
 	}
 	apiResp, err := b.sendMessageRequest(ctx, payload)
 	if err != nil {
 		return 0, err
 	}
 	if !apiResp.OK && strings.Contains(strings.ToLower(apiResp.Description), "parse entities") {
-		payload.Text = text
+		payload.Text = message.plain
 		payload.ParseMode = ""
 		apiResp, err = b.sendMessageRequest(ctx, payload)
 	}
@@ -676,12 +638,17 @@ func (b *Bot) editMessage(chatID int64, messageID int, text string) bool {
 }
 
 func (b *Bot) editMessageContext(ctx context.Context, chatID int64, messageID int, text string) bool {
-	if messageID == 0 || text == "" {
+	messages := formatTelegramMessages(text)
+	if messageID == 0 || len(messages) != 1 {
 		return false
 	}
+	return b.editTelegramMessage(ctx, chatID, messageID, messages[0])
+}
+
+func (b *Bot) editTelegramMessage(ctx context.Context, chatID int64, messageID int, message telegramMessage) bool {
 	payload := editMessagePayload{
 		ChatID: chatID, MessageID: messageID,
-		Text: markdownToTelegramHTML(text), ParseMode: "HTML",
+		Text: message.html, ParseMode: "HTML",
 	}
 	for {
 		resp, err := b.postJSON(ctx, "editMessageText", payload)
@@ -698,7 +665,7 @@ func (b *Bot) editMessageContext(ctx context.Context, chatID int64, messageID in
 			return false
 		}
 		payload.ParseMode = ""
-		payload.Text = text
+		payload.Text = message.plain
 	}
 }
 
@@ -777,29 +744,15 @@ func (b *Bot) sendReply(chatID int64, threadID int, text string) {
 	_ = b.sendReplyContext(context.Background(), chatID, threadID, text)
 }
 
-const maxTelegramChunk = 4000
-
-func splitTelegramMessage(text string) (string, string) {
-	if len(text) <= maxTelegramChunk {
-		return text, ""
-	}
-	cut := strings.LastIndex(text[:maxTelegramChunk], "\n")
-	if cut <= 0 {
-		cut = maxTelegramChunk
-		for !utf8.RuneStart(text[cut]) {
-			cut--
-		}
-	}
-	return text[:cut], strings.TrimSpace(text[cut:])
+func (b *Bot) sendReplyContext(ctx context.Context, chatID int64, threadID int, text string) error {
+	return b.sendTelegramReplies(ctx, chatID, threadID, formatTelegramMessages(text))
 }
 
-func (b *Bot) sendReplyContext(ctx context.Context, chatID int64, threadID int, text string) error {
-	for text != "" {
-		chunk, remainder := splitTelegramMessage(text)
-		if _, err := b.sendMessageText(ctx, chatID, threadID, chunk); err != nil {
+func (b *Bot) sendTelegramReplies(ctx context.Context, chatID int64, threadID int, messages []telegramMessage) error {
+	for _, message := range messages {
+		if _, err := b.sendTelegramMessage(ctx, chatID, threadID, message); err != nil {
 			return err
 		}
-		text = remainder
 	}
 	return nil
 }

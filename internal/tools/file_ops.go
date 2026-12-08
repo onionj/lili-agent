@@ -73,10 +73,11 @@ func (t *FileOpsTool) SkillPaths() []string {
 var skillSlug = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{N}\p{M}_-]{0,63}$`)
 
 func (t *FileOpsTool) Description() string {
+	const search = " Search workspace skills by name and description with search_skills."
 	if t.hostAccess {
-		return "Read, write, or list files. Relative paths are confined to the workspace. Absolute paths can access the filesystem available to Lili. To edit a file, read its full contents and use write directly. Delete a single file, symbolic link, or empty directory only at the user's explicit request. Deleting an external path requires approval when Safety is enabled."
+		return "Read, write, or list files. Relative paths are confined to the workspace. Absolute paths can access the filesystem available to Lili. To edit a file, read its full contents and use write directly. Delete a single file, symbolic link, or empty directory only at the user's explicit request. Deleting an external path requires approval when Safety is enabled." + search
 	}
-	return "Read, write, or list workspace files. Delete a file, symbolic link, or empty directory only when the user explicitly requests its removal."
+	return "Read, write, or list workspace files. Delete a file, symbolic link, or empty directory only when the user explicitly requests its removal." + search
 }
 
 func (t *FileOpsTool) Parameters() map[string]any {
@@ -89,13 +90,15 @@ func (t *FileOpsTool) Parameters() map[string]any {
 		"properties": map[string]any{
 			"action": map[string]any{
 				"type":        "string",
-				"enum":        []string{"read", "write", "list", "delete"},
+				"enum":        []string{"read", "write", "list", "delete", "search_skills"},
 				"description": "Use delete for a single explicitly requested path. Deleting a symbolic link removes the link itself.",
 			},
 			"path": map[string]any{
 				"type":        "string",
 				"description": pathDescription,
 			},
+			"query": map[string]any{"type": "string", "description": "Workflow keywords for search_skills. Omit path for this action."},
+			"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 5, "description": "Skill matches to return. Defaults to 3."},
 			"offset_bytes": map[string]any{
 				"type":        "integer",
 				"minimum":     0,
@@ -120,6 +123,8 @@ type fileOpsArgs struct {
 	Action      string `json:"action"`
 	Path        string `json:"path"`
 	Content     string `json:"content"`
+	Query       string `json:"query"`
+	Limit       int    `json:"limit"`
 	OffsetBytes int64  `json:"offset_bytes"`
 	LimitBytes  int    `json:"limit_bytes"`
 }
@@ -128,6 +133,16 @@ func (t *FileOpsTool) Execute(ctx context.Context, rawArgs json.RawMessage) (any
 	var args fileOpsArgs
 	if err := json.Unmarshal(rawArgs, &args); err != nil {
 		return nil, fmt.Errorf("invalid arguments: %w", err)
+	}
+	if args.Action == "search_skills" {
+		if args.Path != "" {
+			return nil, errors.New("search_skills uses query without a path")
+		}
+		matches, err := t.SearchSkills(ctx, args.Query, args.Limit)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"skills": matches}, nil
 	}
 
 	path := filepath.Clean(args.Path)
@@ -270,7 +285,7 @@ func (t *FileOpsTool) Execute(ctx context.Context, rawArgs json.RawMessage) (any
 		}, nil
 
 	default:
-		return nil, fmt.Errorf("unknown action '%s', choose read, write, list, or delete", args.Action)
+		return nil, fmt.Errorf("unknown file action %q", args.Action)
 	}
 }
 

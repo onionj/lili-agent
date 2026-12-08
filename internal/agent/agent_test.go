@@ -154,7 +154,7 @@ func TestSecondTurnPreservesModelPrefix(t *testing.T) {
 	require.Equal(t, first, requests[1].Messages[:len(first)])
 	require.Contains(t, first[0].Content, "Session origin: Telegram (supergroup, chat_id=-123, topic_id=7)")
 	require.NotContains(t, first[1].Content, "skills/گزارش-محلی/SKILL.md")
-	require.Contains(t, first[0].Content, "list `skills/` with `file_ops`")
+	require.Contains(t, first[0].Content, "`file_ops` with `search_skills`")
 	preview, err := ag.InspectSessionPrompt(ctx, "new-preview", "hello")
 	require.NoError(t, err)
 	require.NotContains(t, preview.RawMessages[len(preview.RawMessages)-1].Content, "Workspace guides")

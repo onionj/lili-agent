@@ -59,6 +59,14 @@ func ensureSnapshotSchema(ctx context.Context, tx *sql.Tx) error {
 
 // A plain SQLite index keeps backups portable and works without extensions or external models.
 func Ensure(ctx context.Context, db *sql.DB) error {
+	return ensure(ctx, db, false)
+}
+
+func EnsureCurrent(ctx context.Context, db *sql.DB) error {
+	return ensure(ctx, db, true)
+}
+
+func ensure(ctx context.Context, db *sql.DB, withOrigins bool) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -78,16 +86,12 @@ func Ensure(ctx context.Context, db *sql.DB) error {
 	if _, err := tx.ExecContext(ctx, query); err != nil {
 		return err
 	}
-	for _, def := range []string{"pinned INTEGER NOT NULL DEFAULT 0", "source_session TEXT NOT NULL DEFAULT ''"} {
-		name, _, _ := strings.Cut(def, " ")
-		var exists bool
-		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM pragma_table_info('agent_memories') WHERE name = ?)", name).Scan(&exists); err != nil {
+	if err := addColumns(ctx, tx, "pinned INTEGER NOT NULL DEFAULT 0", "source_session TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	if withOrigins {
+		if err := AddOriginColumns(ctx, tx); err != nil {
 			return err
-		}
-		if !exists {
-			if _, err := tx.ExecContext(ctx, "ALTER TABLE agent_memories ADD COLUMN "+def); err != nil {
-				return err
-			}
 		}
 	}
 	var indexed bool
@@ -125,6 +129,27 @@ func Ensure(ctx context.Context, db *sql.DB) error {
 		}
 	}
 	return tx.Commit()
+}
+
+// AddOriginColumns adds the durable message anchor fields introduced by migration 010.
+func AddOriginColumns(ctx context.Context, tx *sql.Tx) error {
+	return addColumns(ctx, tx, "source_message_id TEXT NOT NULL DEFAULT ''", "source_message_number INTEGER NOT NULL DEFAULT 0")
+}
+
+func addColumns(ctx context.Context, tx *sql.Tx, definitions ...string) error {
+	for _, def := range definitions {
+		name, _, _ := strings.Cut(def, " ")
+		var exists bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM pragma_table_info('agent_memories') WHERE name = ?)", name).Scan(&exists); err != nil {
+			return err
+		}
+		if !exists {
+			if _, err := tx.ExecContext(ctx, "ALTER TABLE agent_memories ADD COLUMN "+def); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 const memoryStopWords = " a an and are as at be can do for from how i in is it me my of on or that the this to user was what which with you your از است با بر برای به در را که من می هم و یا این ان درباره چه فی فین علی عن هل "

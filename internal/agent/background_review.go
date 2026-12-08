@@ -172,6 +172,7 @@ func (a *Agent) gatherReviewInput(ctx context.Context, turn *reviewCandidate, mo
 
 func (a *Agent) runBackgroundReview(ctx context.Context, sessionID string, turn *reviewCandidate, mode reviewMode, notify func(context.Context, string) error) {
 	ctx = scheduler.WithSession(ctx, sessionID)
+	ctx = tools.WithCurrentUserMessage(ctx, turn.sourceMessageID)
 	start := time.Now()
 	outcome := "no_change"
 	run := ReviewRun{Trace: &ReviewTrace{UserExcerpt: reviewExcerpt(turn.user, 320)}}

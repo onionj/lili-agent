@@ -18,6 +18,7 @@ import (
 	"github.com/onionj/lili-agent/envs"
 	"github.com/onionj/lili-agent/internal/agent"
 	"github.com/onionj/lili-agent/internal/database"
+	"github.com/onionj/lili-agent/internal/historyindex"
 	"github.com/onionj/lili-agent/internal/prompt"
 	"github.com/onionj/lili-agent/internal/tools"
 	"github.com/onionj/lili-agent/migrations"
@@ -149,11 +150,18 @@ func inspect(ctx context.Context, path string) (Preview, error) {
 	}
 	defer db.Close()
 	var unsupportedSchema bool
+	// The chat index is the only supported virtual table. It is rebuilt on restore.
 	if err := db.QueryRowContext(ctx, `SELECT EXISTS(
 		SELECT 1 FROM sqlite_schema WHERE type IN ('trigger', 'view')
 		UNION ALL
-		SELECT 1 FROM pragma_table_list WHERE type IN ('virtual', 'shadow')
-	)`).Scan(&unsupportedSchema); err != nil {
+		SELECT 1 FROM pragma_table_list AS objects
+		WHERE (objects.type = 'virtual' AND NOT EXISTS (
+			SELECT 1 FROM sqlite_schema WHERE name = objects.name AND sql = ?
+		)) OR (objects.type = 'shadow' AND objects.name NOT IN (
+			'agent_history_fts_data', 'agent_history_fts_idx', 'agent_history_fts_content',
+			'agent_history_fts_docsize', 'agent_history_fts_config'
+		))
+	)`, historyindex.Schema).Scan(&unsupportedSchema); err != nil {
 		return Preview{}, err
 	}
 	if unsupportedSchema {
@@ -491,7 +499,10 @@ func ApplyPending(ctx context.Context, env *envs.Env, log *logger.Logger) (recov
 	if err != nil {
 		return "", err
 	}
-	_, err = database.NewMigrationManager(candidate, log).RunMigrations(ctx, env)
+	err = historyindex.Drop(ctx, candidate)
+	if err == nil {
+		_, err = database.NewMigrationManager(candidate, log).RunMigrations(ctx, env)
+	}
 	if err == nil {
 		_, err = candidate.ExecContext(ctx, "DELETE FROM login_sessions")
 	}
@@ -515,7 +526,7 @@ func ApplyPending(ctx context.Context, env *envs.Env, log *logger.Logger) (recov
 			"SELECT session_id, through_id, content FROM agent_context_summaries LIMIT 0",
 			"SELECT memory_id, term FROM agent_memory_terms LIMIT 0",
 			"SELECT session_id, facts, last_user_activity_ms FROM agent_session_memory_snapshots LIMIT 0",
-			"SELECT id, content, created_at, pinned, source_session FROM agent_memories LIMIT 0",
+			"SELECT id, content, created_at, pinned, source_session, source_message_id, source_message_number FROM agent_memories LIMIT 0",
 		} {
 			rows, queryErr := candidate.QueryContext(ctx, query)
 			if queryErr != nil {

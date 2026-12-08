@@ -365,16 +365,22 @@ func (a *Agent) processTurn(ctx context.Context, sessionID, userQuery string, on
 		}
 	}
 
-	persistTurnMessage := func(message llm.Message) {
+	persistTurnMessage := func(message llm.Message) string {
 		if scheduledTask {
-			return
+			return ""
 		}
 		bgCtx, bgCancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer bgCancel()
-		_ = a.sessionStore.AddMessage(bgCtx, sessionID, message)
+		id, err := a.sessionStore.appendMessage(bgCtx, sessionID, message)
+		if err != nil {
+			return ""
+		}
+		return id
 	}
+	var sourceMessageID string
 	if userQuery != "" || len(files) > 0 {
-		persistTurnMessage(llm.Message{Role: llm.RoleUser, Content: userQuery, Attachments: files, ModelPrefix: userPrefix})
+		sourceMessageID = persistTurnMessage(llm.Message{Role: llm.RoleUser, Content: userQuery, Attachments: files, ModelPrefix: userPrefix})
+		runCtx = tools.WithCurrentUserMessage(runCtx, sourceMessageID)
 	}
 
 	if voiceOnlyWithoutText && runCtx.Err() == nil {
@@ -704,7 +710,7 @@ modelLoop:
 		if eligibleReview && finalResponseContent != "" && runCtx.Err() == nil {
 			memoryWritten, skillWritten := foregroundReviewWrites(executedTools)
 			review = &reviewCandidate{
-				turn: reviewTurn, user: userQuery, pinnedFacts: turnPins,
+				turn: reviewTurn, user: userQuery, pinnedFacts: turnPins, sourceMessageID: sourceMessageID,
 				history: history, tools: executedTools, toolIterations: iterationCount - 1,
 				request: req, client: completionClient, stream: stream, final: assistantMsg,
 				memoryWritten: memoryWritten, skillWritten: skillWritten,

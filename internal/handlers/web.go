@@ -5,7 +5,6 @@ import "github.com/onionj/lili-agent/internal/locale"
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 
 	"database/sql"
 	"encoding/json"
@@ -137,17 +136,20 @@ func (h *WebHandler) RegisterRoutes(r *gin.Engine) {
 		mainGroup.POST("/chat/session/rename-ai", h.ChatSessionRenameAI)
 		mainGroup.POST("/chat/stop", h.ChatStop)
 		mainGroup.GET("/chat/history", h.ChatOlderHistory)
+		mainGroup.GET("/chat/sessions", h.ChatSidebar)
 		mainGroup.GET("/chat/sync", h.ChatSync)
 		mainGroup.GET("/chat/live", h.chatLive)
 		mainGroup.GET("/chat/file", h.ChatDownloadFile)
 
 		// Prompt & Soul
 		mainGroup.GET("/prompt", h.PromptPage)
+		mainGroup.GET("/prompt/sessions", h.PromptSessions)
 		mainGroup.PUT("/prompt/save", h.PromptSave)
 		mainGroup.POST("/prompt/preview", h.PromptPreview)
 
 		// Tools & Memories
 		mainGroup.GET("/tools", h.ToolsPage)
+		mainGroup.GET("/skills", h.SkillsPage)
 		mainGroup.GET("/memories", h.MemoriesPage)
 		mainGroup.POST("/memories/add", h.MemoryAdd)
 		mainGroup.PUT("/memories/:id", h.MemoryUpdate)
@@ -194,7 +196,11 @@ func (h *WebHandler) RegisterRoutes(r *gin.Engine) {
 func (h *WebHandler) ChatPage(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	sessionID := c.DefaultQuery("session_id", "web-default")
-	sessions, _ := h.agent.GetSessionStore().ListSessions(c.Request.Context())
+	sidebar, extras, err := h.loadChatSidebar(c, sessionID)
+	if err != nil {
+		c.Status(http.StatusServiceUnavailable)
+		return
+	}
 	totalCount, _ := h.agent.GetSessionStore().GetHistoryCount(c.Request.Context(), sessionID)
 	history, cursor, err := h.agent.GetSessionStore().ChatHistoryPage(c.Request.Context(), sessionID, "", "")
 	if err != nil {
@@ -212,7 +218,7 @@ func (h *WebHandler) ChatPage(c *gin.Context) {
 			totalCount = -1
 		}
 	}
-	renderTempl(c, http.StatusOK, templates.ChatPage(sessionID, sessions, history, cursor, totalCount, sidebarRevision(sessions), h.webUploadMiB(), h.agent.IsSessionRunning(sessionID), h.webSafetyRequests(c, sessionID)))
+	renderTempl(c, http.StatusOK, templates.ChatPage(sessionID, sidebar, extras, history, cursor, totalCount, sidebarRevision(sidebar, extras), h.webUploadMiB(), h.agent.IsSessionRunning(sessionID), h.webSafetyRequests(c, sessionID)))
 }
 
 func (h *WebHandler) ChatNewSession(c *gin.Context) {
@@ -268,11 +274,6 @@ func (h *WebHandler) renderSessionTitle(c *gin.Context, title string) {
 	c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(html.EscapeString(title)))
 }
 
-func sidebarRevision(sessions []agent.SessionSummary) string {
-	data, _ := json.Marshal(sessions)
-	return fmt.Sprintf("%x", sha256.Sum256(data))
-}
-
 func (h *WebHandler) ChatStop(c *gin.Context) {
 	sessionID := c.DefaultPostForm("session_id", "web-default")
 	var stopped bool
@@ -321,27 +322,28 @@ func (h *WebHandler) ChatSync(c *gin.Context) {
 		c.Status(http.StatusServiceUnavailable)
 		return
 	}
-	sessions, err := store.ListSessions(ctx)
-	if err != nil {
-		c.Status(http.StatusServiceUnavailable)
-		return
-	}
 	running := h.agent.IsSessionRunning(sessionID)
-	revision := sidebarRevision(sessions)
 	_, live := h.liveTurns.Load(sessionID)
-	result := gin.H{"live": live, "total_count": total, "running": running, "sidebar_revision": revision}
+	result := gin.H{"live": live, "total_count": total, "running": running}
 	var safetyHTML bytes.Buffer
 	if err := templates.ChatSafetyRequests(sessionID, h.webSafetyRequests(c, sessionID)).Render(ctx, &safetyHTML); err == nil {
 		result["safety_html"] = safetyHTML.String()
 		result["server_time_ms"] = time.Now().UnixMilli()
 	}
-	if revision != c.Query("sidebar") {
-		var buf bytes.Buffer
-		if err := templates.ChatSessionRows(sessionID, sessions).Render(ctx, &buf); err != nil {
-			c.Status(http.StatusInternalServerError)
+	if c.Query("skip_sidebar") != "1" {
+		page, extras, err := h.loadChatSidebar(c, sessionID)
+		if err != nil {
+			c.Status(http.StatusServiceUnavailable)
 			return
 		}
-		result["sidebar_html"] = buf.String()
+		revision := sidebarRevision(page, extras)
+		result["sidebar_revision"] = revision
+		if revision != c.Query("sidebar") {
+			if err := writeSidebarPage(c, sessionID, result, page, extras); err != nil {
+				c.Status(http.StatusInternalServerError)
+				return
+			}
+		}
 	}
 	if !running && total != afterCount {
 		history, cursor, err := store.ChatHistoryPage(ctx, sessionID, "", c.Query("from"))
@@ -628,10 +630,18 @@ func (h *WebHandler) PromptPage(c *gin.Context) {
 			sessionID = "web-default"
 		}
 	}
-	sessions, _ := store.ListSessions(c.Request.Context())
-
 	pm := h.agent.GetPromptManager()
 	ctx := c.Request.Context()
+	selected, err := store.SidebarSessionsByID(ctx, []string{sessionID})
+	if err != nil {
+		c.String(http.StatusInternalServerError, templates.T(ctx, locale.PanelDialogCouldNotCompleteTheAction))
+		return
+	}
+	sessions, err := store.SidebarPage(ctx, "", "", false)
+	if err != nil {
+		c.String(http.StatusInternalServerError, templates.T(ctx, locale.PanelDialogCouldNotCompleteTheAction))
+		return
+	}
 	inspection, err := h.agent.InspectSessionPrompt(agent.WithSessionLanguage(ctx, templates.GetLang(ctx)), sessionID, "")
 	if err != nil {
 		h.logger.Error("failed to inspect session prompt", map[string]any{"error": err})
@@ -685,7 +695,27 @@ func (h *WebHandler) PromptPage(c *gin.Context) {
 
 	reviewPage, _ := strconv.Atoi(c.Query("review_page"))
 	monitor, monitorErr := h.agent.ReviewMonitorPage(ctx, sessionID, reviewPage)
-	renderTempl(c, http.StatusOK, templates.PromptPage(res, sessionID, sessions, previewResp, monitor, monitorErr != nil))
+	renderTempl(c, http.StatusOK, templates.PromptPage(res, sessionID, selected, sessions, previewResp, monitor, monitorErr != nil))
+}
+
+func (h *WebHandler) PromptSessions(c *gin.Context) {
+	ctx := c.Request.Context()
+	params, _ := panelPage(c)
+	before := c.Query("before")
+	page, err := h.agent.GetSessionStore().SidebarPage(ctx, params.Query, before, false)
+	if err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, agent.ErrInvalidSidebarCursor) {
+			status = http.StatusBadRequest
+		}
+		c.String(status, templates.T(ctx, locale.PanelDialogCouldNotCompleteTheAction))
+		return
+	}
+	if before != "" {
+		renderTempl(c, http.StatusOK, templates.PromptSessionRows(c.Query("session_id"), params.Query, page))
+		return
+	}
+	renderTempl(c, http.StatusOK, templates.PromptSessionResults(c.Query("session_id"), params.Query, page))
 }
 
 func (h *WebHandler) PromptSave(c *gin.Context) {
@@ -758,22 +788,53 @@ func (h *WebHandler) ToolsPage(c *gin.Context) {
 }
 
 func (h *WebHandler) MemoriesPage(c *gin.Context) {
-	var items []tools.MemoryItem
-	var err error
-	if query := strings.TrimSpace(c.Query("q")); query != "" {
-		items, err = h.agent.GetMemoryManager().SearchItems(c.Request.Context(), query)
-	} else {
-		items, err = h.agent.GetMemoryManager().ListItems(c.Request.Context(), 100)
-	}
+	page, _ := panelPage(c)
+	manager := h.agent.GetMemoryManager()
+	total, err := manager.Count(c.Request.Context(), page.Query)
 	if err != nil {
 		writeMemoryError(c, err)
+		return
+	}
+	offset := countPanelPage(&page, total)
+	items, err := manager.Page(c.Request.Context(), page.Query, panelPageSize, offset)
+	if err != nil {
+		writeMemoryError(c, err)
+		return
+	}
+	c.Header("Vary", "HX-Target")
+	if c.GetHeader("HX-Target") == "memory-results" {
+		renderTempl(c, http.StatusOK, templates.MemoryResults(items, page))
 		return
 	}
 	limit := settings.DefaultPinnedMemoryChars
 	if h.settingsStore != nil {
 		limit = h.settingsStore.Get().PinnedMemoryChars
 	}
-	renderTempl(c, http.StatusOK, templates.MemoriesPage(items, limit))
+	renderTempl(c, http.StatusOK, templates.MemoriesPage(items, limit, page))
+}
+
+func (h *WebHandler) SkillsPage(c *gin.Context) {
+	ctx := c.Request.Context()
+	page, offset := panelPage(c)
+	var skills []tools.SkillMatch
+	var total int
+	tool, _ := h.agent.GetToolsRegistry().Get("file_ops")
+	if files, ok := tool.(*tools.FileOpsTool); ok {
+		var err error
+		skills, total, err = files.SkillPage(ctx, page.Query, panelPageSize, offset)
+		if err != nil {
+			h.logger.Warn("failed to list skills", map[string]any{"error": err.Error()})
+			c.String(http.StatusInternalServerError, templates.T(ctx, locale.SkillsLoadFailed))
+			return
+		}
+	}
+	countPanelPage(&page, total)
+	c.Header("Vary", "HX-Target")
+	if c.GetHeader("HX-Target") == "skill-results" {
+		renderTempl(c, http.StatusOK, templates.SkillResults(skills, page))
+		return
+	}
+	renderTempl(c, http.StatusOK, templates.SkillsPage(skills, page))
 }
 
 func writeMemoryError(c *gin.Context, err error) {
@@ -829,7 +890,8 @@ func (h *WebHandler) renderMemoryCard(c *gin.Context, id string) {
 		writeMemoryError(c, err)
 		return
 	}
-	renderTempl(c, http.StatusOK, templates.MemoryCard(item, 1))
+	c.Header("HX-Trigger-After-Swap", "memoryPageChanged")
+	renderTempl(c, http.StatusOK, templates.MemoryCard(item))
 }
 
 func (h *WebHandler) MemoryDelete(c *gin.Context) {
@@ -838,7 +900,7 @@ func (h *WebHandler) MemoryDelete(c *gin.Context) {
 		writeMemoryError(c, err)
 		return
 	}
-	c.Header("HX-Trigger", "memoriesChanged")
+	c.Header("HX-Trigger", "memoryPageChanged")
 	c.Status(http.StatusOK)
 }
 
@@ -851,19 +913,22 @@ func (h *WebHandler) MemoryClearAll(c *gin.Context) {
 }
 
 func (h *WebHandler) SchedulesPage(c *gin.Context) {
+	page, offset := panelPage(c)
 	var jobs []scheduler.Job
 	if h.schedulerMgr != nil {
 		var err error
-		jobs, err = h.schedulerMgr.ListAll(c.Request.Context())
+		jobs, err = h.schedulerMgr.Page(c.Request.Context(), panelPageSize+1, offset)
 		if err != nil {
 			h.logger.Error("failed to list schedules", map[string]any{"error": err.Error()})
 		}
 	}
+	jobs = trimPanelPage(jobs, &page)
+	c.Header("Vary", "HX-Target")
 	if c.GetHeader("HX-Target") == "schedule-list" {
-		renderTempl(c, http.StatusOK, templates.ScheduleList(jobs))
+		renderTempl(c, http.StatusOK, templates.ScheduleList(jobs, page))
 		return
 	}
-	renderTempl(c, http.StatusOK, templates.SchedulesPage(jobs))
+	renderTempl(c, http.StatusOK, templates.SchedulesPage(jobs, page))
 }
 
 func (h *WebHandler) ScheduleAdd(c *gin.Context) {
@@ -944,16 +1009,14 @@ func (h *WebHandler) ScheduleContext(c *gin.Context) {
 }
 
 func (h *WebHandler) renderScheduleRow(c *gin.Context, id string) {
-	jobs, err := h.schedulerMgr.ListAll(c.Request.Context())
+	jobs, err := h.schedulerMgr.Find(c.Request.Context(), "", id, "")
 	if err != nil {
 		c.Status(http.StatusServiceUnavailable)
 		return
 	}
-	for _, job := range jobs {
-		if job.ID == id {
-			renderTempl(c, http.StatusOK, templates.ScheduleRow(job))
-			return
-		}
+	if len(jobs) > 0 {
+		renderTempl(c, http.StatusOK, templates.ScheduleRow(jobs[0]))
+		return
 	}
 	c.Status(http.StatusNotFound)
 }
@@ -972,6 +1035,7 @@ func (h *WebHandler) ScheduleDelete(c *gin.Context) {
 }
 
 func (h *WebHandler) TokensPage(c *gin.Context) {
+	page, offset := panelPage(c)
 	tracker := h.agent.GetTokenTracker()
 	var summary agent.TokenStatsSummary
 	var logs []agent.TokenLogEntry
@@ -981,9 +1045,13 @@ func (h *WebHandler) TokensPage(c *gin.Context) {
 		if err != nil {
 			h.logger.Warn("failed to get token summary", map[string]any{"error": err.Error()})
 		}
-		logs, _ = tracker.ListRecent(c.Request.Context(), 50)
+		logs, err = tracker.LogPage(c.Request.Context(), panelPageSize+1, offset)
+		if err != nil {
+			h.logger.Warn("failed to list token logs", map[string]any{"error": err.Error()})
+		}
 	}
-	renderTempl(c, http.StatusOK, templates.TokensPage(summary, logs))
+	logs = trimPanelPage(logs, &page)
+	renderTempl(c, http.StatusOK, templates.TokensPage(summary, logs, page))
 }
 
 func (h *WebHandler) HeartbeatWidget(c *gin.Context) {

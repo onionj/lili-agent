@@ -530,6 +530,61 @@ func TestWebChatSyncDiscoversTelegramSession(t *testing.T) {
 	require.Contains(t, after["sidebar_html"], "Hello from Telegram")
 }
 
+func TestWebConversationSidebarPaginatesAndSearchesOlderSessions(t *testing.T) {
+	ag, router, cleanup := setupTestAgent(t)
+	defer cleanup()
+	handlers.NewWebHandler(ag, nil, nil, nil, nil, logger.NewDefault()).RegisterRoutes(router)
+	store := ag.GetSessionStore()
+	require.NoError(t, store.SetSessionTitle(t.Context(), "chat-old", "Original archive"))
+	require.NoError(t, store.AddMessage(t.Context(), "chat-old", llm.Message{Role: llm.RoleUser, Content: "This conversation holds the Lantern calibration note."}))
+	require.NoError(t, store.AddMessage(t.Context(), "tg:-41", llm.Message{Role: llm.RoleUser, Content: "Lantern checkout in Telegram"}))
+	for i := range 50 {
+		id := fmt.Sprintf("chat-new-%02d", i)
+		require.NoError(t, store.SetSessionTitle(t.Context(), id, fmt.Sprintf("Current report %02d", i)))
+	}
+
+	get := func(path string) *httptest.ResponseRecorder {
+		t.Helper()
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+		require.Equal(t, http.StatusOK, response.Code)
+		return response
+	}
+	page := func(values url.Values) map[string]any {
+		t.Helper()
+		var data map[string]any
+		require.NoError(t, json.Unmarshal(get("/chat/sessions?"+values.Encode()).Body.Bytes(), &data))
+		return data
+	}
+	initial := get("/chat?session_id=chat-new-49").Body.String()
+	require.Contains(t, initial, "Current report 49")
+	require.NotContains(t, initial, "Original archive")
+	require.Equal(t, 24, strings.Count(initial, `data-session-row="`))
+	olderActive := get("/chat?session_id=chat-old").Body.String()
+	require.Contains(t, olderActive, `id="session-header-title" dir="auto">Original archive`)
+	first := page(url.Values{"session_id": {"chat-new-49"}})
+	next := first["sidebar_next"].(string)
+	require.NotEmpty(t, next)
+	second := page(url.Values{"session_id": {"chat-new-49"}, "before": {next}})
+	require.NotContains(t, second["sidebar_html"], `data-session-row="chat-new-49"`)
+	require.Equal(t, 24, strings.Count(second["sidebar_html"].(string), `data-session-row="`))
+	last := page(url.Values{"session_id": {"chat-new-49"}, "before": {second["sidebar_next"].(string)}})
+	require.Contains(t, last["sidebar_html"], "Original archive")
+	require.Empty(t, last["sidebar_next"])
+
+	search := page(url.Values{"q": {"Lantern calibration"}})
+	require.Contains(t, search["sidebar_html"], "Original archive")
+	require.NotContains(t, search["sidebar_html"], "Current report")
+	search = page(url.Values{"q": {"Lantern"}, "hide_telegram": {"1"}})
+	require.NotContains(t, search["sidebar_html"], "tg:-41")
+	require.Contains(t, page(url.Values{"q": {"original arch"}})["sidebar_html"], "Original archive")
+	require.Empty(t, page(url.Values{"q": {"zzyzx"}})["sidebar_html"])
+	require.Contains(t, page(url.Values{"pins": {"chat-old"}})["sidebar_extra_html"], "Original archive")
+	hiddenPage := page(url.Values{"hide_telegram": {"1"}})
+	require.NotContains(t, hiddenPage["sidebar_html"], "tg:-41")
+	require.Contains(t, hiddenPage["sidebar_extra_html"], "tg:-41", "recent hidden rows still inform the Telegram unread indicator")
+}
+
 func TestWebChatRenamePersistsAndEscapesTitle(t *testing.T) {
 	ag, router, cleanup := setupTestAgent(t)
 	defer cleanup()

@@ -7,11 +7,50 @@ import (
 	"github.com/onionj/lili-agent/envs"
 	"github.com/onionj/lili-agent/internal/database"
 	"github.com/onionj/lili-agent/internal/types"
+	"github.com/onionj/lili-agent/migrations"
 	"github.com/onionj/lili-agent/test/testutil"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestHistoryRecallUpgradesVersion009(t *testing.T) {
+	ctx := t.Context()
+	db, err := testutil.SetupTestDB()
+	require.NoError(t, err)
+	defer db.Close(context.Background())
+	cfg := &envs.Env{}
+	for _, migration := range migrations.GetAll() {
+		if migration.GetVersion() == "010" {
+			break
+		}
+		require.NoError(t, migration.Up(ctx, db.SQL, cfg))
+	}
+	var origins int
+	require.NoError(t, db.SQL.QueryRowContext(ctx, `SELECT count(*) FROM pragma_table_info('agent_memories')
+		WHERE name IN ('source_message_id', 'source_message_number')`).Scan(&origins))
+	require.Zero(t, origins)
+	_, err = db.SQL.ExecContext(ctx, `
+		INSERT INTO agent_chat_messages(id,session_id,role,content,created_at)
+		VALUES ('legacy-message','legacy-chat','user','Lantern launch date',CURRENT_TIMESTAMP);
+		INSERT INTO agent_memories(id,content,created_at,source_session)
+		VALUES ('legacy-fact','Launch note',CURRENT_TIMESTAMP,'legacy-chat');`)
+	require.NoError(t, err)
+	migration := &migrations.Migration010{}
+	require.NoError(t, migration.Up(ctx, db.SQL, cfg))
+	require.NoError(t, migration.Up(ctx, db.SQL, cfg), "migration is safe to replay")
+	var id string
+	require.NoError(t, db.SQL.QueryRowContext(ctx, `SELECT message_id FROM agent_history_fts
+		WHERE agent_history_fts MATCH 'body : lantern'`).Scan(&id))
+	require.Equal(t, "legacy-message", id)
+	var session, message string
+	var number int
+	require.NoError(t, db.SQL.QueryRowContext(ctx, `SELECT source_session,source_message_id,source_message_number
+		FROM agent_memories WHERE id='legacy-fact'`).Scan(&session, &message, &number))
+	require.Equal(t, "legacy-chat", session)
+	require.Empty(t, message)
+	require.Zero(t, number)
+}
 
 func TestInitialMigration(t *testing.T) {
 	db, err := testutil.SetupTestDB()
@@ -23,7 +62,8 @@ func TestInitialMigration(t *testing.T) {
 	env := &envs.Env{}
 	applied, err := manager.RunMigrations(ctx, env)
 	require.NoError(t, err)
-	require.Equal(t, []string{"001", "002", "003", "004", "005", "006", "007", "008", "009"}, applied)
+	versions := []string{"001", "002", "003", "004", "005", "006", "007", "008", "009", "010"}
+	require.Equal(t, versions, applied)
 
 	admin, err := db.Roles.GetByName(ctx, "admin")
 	require.NoError(t, err)
@@ -32,6 +72,10 @@ func TestInitialMigration(t *testing.T) {
 	applied, err = manager.RunMigrations(ctx, env)
 	require.NoError(t, err)
 	require.Empty(t, applied)
+
+	rolledBack, err := manager.Rollback(ctx, env)
+	require.NoError(t, err)
+	require.Equal(t, "010", rolledBack)
 
 	_, err = db.SQL.ExecContext(ctx, `INSERT INTO agent_session_memory_snapshots(session_id, facts, last_user_activity_ms)
 		VALUES ('fixture', '["Pinned fixture"]', 123)`)
@@ -43,8 +87,16 @@ func TestInitialMigration(t *testing.T) {
 	require.NoError(t, err)
 	applied, err = manager.RunMigrations(ctx, env)
 	require.NoError(t, err)
-	require.Equal(t, []string{"007", "008", "009"}, applied)
-	rolledBack, err := manager.Rollback(ctx, env)
+	require.Equal(t, []string{"007", "008", "009", "010"}, applied)
+	var messageID string
+	require.NoError(t, db.SQL.QueryRowContext(ctx, `SELECT message_id FROM agent_history_fts
+		WHERE agent_history_fts MATCH 'body : text'`).Scan(&messageID))
+	require.Equal(t, "m", messageID)
+
+	rolledBack, err = manager.Rollback(ctx, env)
+	require.NoError(t, err)
+	require.Equal(t, "010", rolledBack)
+	rolledBack, err = manager.Rollback(ctx, env)
 	require.NoError(t, err)
 	require.Equal(t, "009", rolledBack)
 	rolledBack, err = manager.Rollback(ctx, env)
@@ -62,7 +114,7 @@ func TestInitialMigration(t *testing.T) {
 	require.NoError(t, db.SQL.QueryRowContext(ctx, `SELECT prefix,files FROM agent_chat_messages WHERE id='m'`).Scan(&prefix, &files))
 	require.Equal(t, "timestamp", prefix)
 	require.Equal(t, `[{"name":"attachment"}]`, files)
-	for _, version := range []string{"009", "008"} {
+	for _, version := range []string{"010", "009", "008"} {
 		rolledBack, err = manager.Rollback(ctx, env)
 		require.NoError(t, err)
 		require.Equal(t, version, rolledBack)
@@ -103,5 +155,5 @@ func TestInitialMigration(t *testing.T) {
 
 	applied, err = manager.RunMigrations(ctx, env)
 	require.NoError(t, err)
-	require.Equal(t, []string{"001", "002", "003", "004", "005", "006", "007", "008", "009"}, applied)
+	require.Equal(t, versions, applied)
 }

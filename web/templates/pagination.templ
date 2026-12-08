@@ -1,0 +1,76 @@
+package templates
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+
+	"github.com/onionj/lili-agent/internal/locale"
+)
+
+type PanelPage struct {
+	Number int
+	Query string
+	HasNext bool
+	Total int
+	Last int
+}
+
+func panelPageURL(ctx context.Context, path, query string, page int) string {
+	values := panelParams(ctx)
+	if query != "" {
+		values.Set("q", query)
+	}
+	if page > 1 {
+		values.Set("page", strconv.Itoa(page))
+	}
+	if len(values) == 0 {
+		return path
+	}
+	return path + "?" + values.Encode()
+}
+
+templ PanelPagination(path string, page PanelPage, target string) {
+	if page.Number > 1 || page.HasNext {
+		<nav class="panel-pagination" aria-label={ T(ctx, locale.PanelPagination) }>
+			<span class="panel-page-number">
+				if page.Last > 0 {
+					{ fmt.Sprintf(T(ctx, locale.PanelPageOfPages), reviewNumber(ctx, page.Number), reviewNumber(ctx, page.Last)) }
+				} else {
+					{ fmt.Sprintf(T(ctx, locale.PanelPageNumber), reviewNumber(ctx, page.Number)) }
+				}
+			</span>
+			<div class="panel-page-actions">
+				if page.Number > 1 {
+					@panelPageLink(panelPageURL(ctx, path, page.Query, page.Number-1), target, locale.ChatPrevious)
+				}
+				if page.HasNext {
+					@panelPageLink(panelPageURL(ctx, path, page.Query, page.Number+1), target, locale.ChatNext)
+				}
+				if page.Last > page.Number {
+					@panelPageLink(panelPageURL(ctx, path, page.Query, page.Last), target, locale.PanelLastPage)
+				}
+			</div>
+		</nav>
+	}
+}
+
+templ panelResultCount(page PanelPage, label *locale.Message) {
+	<span class="panel-page-number">
+		if page.Query != "" {
+			{ fmt.Sprintf(T(ctx, locale.PanelResultCount), reviewNumber(ctx, page.Total)) }
+		} else {
+			{ fmt.Sprintf(T(ctx, label), reviewNumber(ctx, page.Total)) }
+		}
+	</span>
+}
+
+templ panelPageLink(path, target string, label *locale.Message) {
+	<a class="btn btn-secondary" href={ templ.URL(path) }
+		if target != "" {
+			hx-get={ path } hx-target={ target } hx-swap="outerHTML" hx-sync={ target + ":replace" }
+		} else {
+			data-panel-link
+		}
+	>{ T(ctx, label) }</a>
+}

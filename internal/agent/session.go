@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/onionj/lili-agent/internal/attachments"
+	"github.com/onionj/lili-agent/internal/historyindex"
 	"github.com/onionj/lili-agent/internal/memoryindex"
 	"github.com/onionj/lili-agent/migrations"
 	"github.com/onionj/lili-agent/pkg/llm"
@@ -52,12 +53,37 @@ func NewSessionStore(db *sql.DB) (*SessionStore, error) {
 	if _, err := db.Exec(query); err != nil {
 		return nil, fmt.Errorf("failed to create agent messages table: %w", err)
 	}
+	if err := historyindex.Ensure(context.Background(), db); err != nil {
+		return nil, fmt.Errorf("index chat history: %w", err)
+	}
 
 	return &SessionStore{db: db}, nil
 }
 
 func (s *SessionStore) AddMessage(ctx context.Context, sessionID string, msg llm.Message) error {
-	return addMessage(ctx, s.db, sessionID, msg)
+	_, err := s.appendMessage(ctx, sessionID, msg)
+	return err
+}
+
+func (s *SessionStore) appendMessage(ctx context.Context, sessionID string, msg llm.Message) (string, error) {
+	if !indexMessage(msg) {
+		return addMessage(ctx, s.db, sessionID, msg)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	id, err := appendMessageTx(ctx, tx, sessionID, msg)
+	if err != nil {
+		return "", err
+	}
+	return id, tx.Commit()
+}
+
+func indexMessage(msg llm.Message) bool {
+	return strings.Trim(msg.Content, " ") != "" &&
+		(msg.Role == llm.RoleUser || (msg.Role == llm.RoleAssistant && len(msg.ToolCalls) == 0))
 }
 
 // SaveReviewNotice appends a background review update to an existing transcript.
@@ -75,12 +101,21 @@ func (s *SessionStore) SaveReviewNotice(ctx context.Context, sessionID, text str
 
 // AddMessageTx appends a conversation message inside a transaction owned by the caller.
 func (s *SessionStore) AddMessageTx(ctx context.Context, tx *sql.Tx, sessionID string, msg llm.Message) error {
-	return addMessage(ctx, tx, sessionID, msg)
+	_, err := appendMessageTx(ctx, tx, sessionID, msg)
+	return err
+}
+
+func appendMessageTx(ctx context.Context, tx *sql.Tx, sessionID string, msg llm.Message) (string, error) {
+	id, err := addMessage(ctx, tx, sessionID, msg)
+	if err != nil || !indexMessage(msg) {
+		return id, err
+	}
+	return id, historyindex.AddMessage(ctx, tx, id, msg.Content)
 }
 
 func addMessage(ctx context.Context, db interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
-}, sessionID string, msg llm.Message) error {
+}, sessionID string, msg llm.Message) (string, error) {
 	id := uuid.New().String()
 	var toolCallsJSON string
 	if len(msg.ToolCalls) > 0 {
@@ -92,12 +127,12 @@ func addMessage(ctx context.Context, db interface {
 	if len(msg.Attachments) > 0 {
 		encoded, err := json.Marshal(msg.Attachments)
 		if err != nil {
-			return err
+			return "", err
 		}
 		files = string(encoded)
 	}
 	_, err := db.ExecContext(ctx, `INSERT INTO agent_chat_messages(id,session_id,role,content,tool_calls,tool_call_id,created_at,files,prefix) VALUES(?,?,?,?,?,?,?,?,?)`, id, sessionID, msg.Role, msg.Content, toolCallsJSON, msg.ToolCallID, time.Now().UTC(), files, msg.ModelPrefix)
-	return err
+	return id, err
 }
 
 func (s *SessionStore) GetHistory(ctx context.Context, sessionID string, limit int) ([]llm.Message, error) {
@@ -229,6 +264,18 @@ func (s *SessionStore) clearSession(ctx context.Context, sessionID string, delet
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM agent_context_summaries WHERE session_id = ?", sessionID); err != nil {
+		return err
+	}
+	var hasMemoryOrigins bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM pragma_table_info('agent_memories') WHERE name='source_message_id')").Scan(&hasMemoryOrigins); err != nil {
+		return err
+	}
+	if hasMemoryOrigins {
+		if _, err := tx.ExecContext(ctx, "UPDATE agent_memories SET source_message_id='', source_message_number=0 WHERE source_session=? AND source_message_id<>''", sessionID); err != nil {
+			return err
+		}
+	}
+	if err := historyindex.DeleteSession(ctx, tx, sessionID); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM agent_chat_messages WHERE session_id = ?", sessionID); err != nil {

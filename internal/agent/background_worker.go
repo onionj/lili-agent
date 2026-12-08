@@ -57,18 +57,19 @@ func WithBackgroundReview(ctx context.Context) context.Context {
 }
 
 type reviewCandidate struct {
-	pinnedFacts    []string
-	turn           uint64
-	user           string
-	history        []llm.Message
-	tools          []ToolExecutionRecord
-	toolIterations int
-	memoryWritten  bool
-	skillWritten   bool
-	request        llm.ChatRequest
-	client         llm.Client
-	stream         bool
-	final          llm.Message
+	pinnedFacts     []string
+	turn            uint64
+	user            string
+	sourceMessageID string
+	history         []llm.Message
+	tools           []ToolExecutionRecord
+	toolIterations  int
+	memoryWritten   bool
+	skillWritten    bool
+	request         llm.ChatRequest
+	client          llm.Client
+	stream          bool
+	final           llm.Message
 }
 
 type reviewSession struct {

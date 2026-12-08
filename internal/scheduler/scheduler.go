@@ -149,6 +149,10 @@ func (m *Manager) ListAll(ctx context.Context) ([]Job, error) {
 	return m.listJobs(ctx, "ORDER BY created_at DESC, id")
 }
 
+func (m *Manager) Page(ctx context.Context, limit, offset int) ([]Job, error) {
+	return m.listJobs(ctx, "ORDER BY created_at DESC, id LIMIT ? OFFSET ?", limit, offset)
+}
+
 // ListInSession returns scheduled jobs belonging to the originating conversation.
 func (m *Manager) ListInSession(ctx context.Context, sessionID string) ([]Job, error) {
 	return m.listJobs(ctx, "WHERE session_id = ? ORDER BY created_at DESC, id", sessionID)

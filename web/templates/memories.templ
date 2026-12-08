@@ -9,7 +9,7 @@ import (
 
 )
 
-templ MemoriesPage(items []tools.MemoryItem, pinnedMemoryChars int) {
+templ MemoriesPage(items []tools.MemoryItem, pinnedMemoryChars int, page PanelPage) {
 	@Layout(T(ctx, locale.MemoriesMemoryStoreSelfLearning), "memories") {
 		<!-- Top Controls & Search Bar -->
 		<div style="background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.85rem 1.25rem; margin-bottom: 1.5rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem;">
@@ -26,12 +26,14 @@ templ MemoriesPage(items []tools.MemoryItem, pinnedMemoryChars int) {
 			</div>
 			<div class="memory-toolbar-actions">
 				<input
-					type="text"
+					type="search"
 					id="memory-search"
 					class="form-input"
 					style="padding: 0.45rem 0.85rem; font-size: 0.85rem;"
 					placeholder={ T(ctx, locale.MemoriesSearchMemories) }
-					name="q" hx-get="/memories" hx-trigger="input changed delay:250ms, memoriesChanged from:body" hx-sync="this:replace" hx-select="#memory-results" hx-target="#memory-results" hx-swap="outerHTML"
+					aria-label={ T(ctx, locale.MemoriesSearchMemories) }
+					dir="auto" value={ page.Query } maxlength="200"
+					name="q" hx-get={ string(panelURL(ctx, "/memories", "")) } hx-trigger="input changed delay:250ms, memoriesChanged from:body" hx-sync="#memory-results:replace" hx-target="#memory-results" hx-swap="outerHTML"
 				/>
 				if len(items) > 0 {
 					<button
@@ -77,25 +79,7 @@ templ MemoriesPage(items []tools.MemoryItem, pinnedMemoryChars int) {
 				</form>
 			</div>
 
-			<!-- Memory Items List -->
-			<div class="card" id="memory-results">
-				<div class="card-header">
-					<h2 class="card-title">📋 { T(ctx, locale.MemoriesStoredAgentMemories) }</h2>
-					<span id="memory-count-badge" style="font-size: 0.8rem; color: var(--text-muted);">
-						{ fmt.Sprintf(T(ctx, locale.MemoriesShowingDMemories), len(items)) }
-					</span>
-				</div>
-				<div id="memory-list" style="display: flex; flex-direction: column; gap: 0.75rem; max-height: 520px; overflow-y: auto;">
-					if len(items) == 0 {
-						<div id="empty-memory" style="text-align: center; color: var(--text-muted); padding: 2rem;">
-							{ T(ctx, locale.MemoriesNoMemoriesRecordedYetNewFactsWillAppear) }
-						</div>
-					}
-					for i, it := range items {
-						@MemoryCard(it, i+1)
-					}
-				</div>
-			</div>
+			@MemoryResults(items, page)
 		</div>
 
 		<script>
@@ -116,7 +100,33 @@ templ MemoriesPage(items []tools.MemoryItem, pinnedMemoryChars int) {
 	}
 }
 
-templ MemoryCard(it tools.MemoryItem, index int) {
+templ MemoryResults(items []tools.MemoryItem, page PanelPage) {
+	<section class="card" id="memory-results" aria-live="polite"
+		hx-get={ panelPageURL(ctx, "/memories", page.Query, page.Number) }
+		hx-trigger="memoryPageChanged from:body" hx-swap="outerHTML" hx-sync="this:replace">
+		<div class="card-header">
+			<h2 class="card-title">{ T(ctx, locale.MemoriesStoredAgentMemories) }</h2>
+			@panelResultCount(page, locale.PanelMemoryCount)
+		</div>
+		<div id="memory-list" class="memory-page-list">
+			if len(items) == 0 {
+				<p id="empty-memory" class="panel-list-empty">
+					if page.Query != "" || page.Number > 1 {
+						{ T(ctx, locale.PanelMemoryEmptySearch) }
+					} else {
+						{ T(ctx, locale.MemoriesNoMemoriesRecordedYetNewFactsWillAppear) }
+					}
+				</p>
+			}
+			for _, it := range items {
+				@MemoryCard(it)
+			}
+		</div>
+		@PanelPagination("/memories", page, "#memory-results")
+	</section>
+}
+
+templ MemoryCard(it tools.MemoryItem) {
 	<div
 		id={ "mem-card-" + it.ID }
 		class={ "memory-item-card", templ.KV("is-pinned", it.Pinned) }
@@ -125,7 +135,6 @@ templ MemoryCard(it tools.MemoryItem, index int) {
 	>
 		<div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.4rem;">
 			<div style="display: flex; align-items: center; gap: 0.5rem;">
-				<span class="tag tag-accent">{ fmt.Sprintf("#%d", index) }</span>
 				<span dir="ltr" style="font-size: 0.72rem; color: var(--text-muted); font-family: monospace;">
 					@LocalTime(it.CreatedAt, "", false)
 				</span>

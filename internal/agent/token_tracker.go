@@ -162,15 +162,19 @@ func (t *TokenTracker) ListRecent(ctx context.Context, limit int) ([]TokenLogEnt
 		limit = 50
 	}
 
+	return t.LogPage(ctx, limit, 0)
+}
+
+func (t *TokenTracker) LogPage(ctx context.Context, limit, offset int) ([]TokenLogEntry, error) {
 	query := `
 	SELECT id, session_id, model, prompt_tokens, completion_tokens,
 	       cached_tokens, total_tokens, duration_ms, tool_iterations,
 	       user_query, created_at
 	FROM agent_token_logs
-	ORDER BY created_at DESC
-	LIMIT ?`
+	ORDER BY created_at DESC, id DESC
+	LIMIT ? OFFSET ?`
 
-	rows, err := t.db.QueryContext(ctx, query, limit)
+	rows, err := t.db.QueryContext(ctx, query, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -189,5 +193,5 @@ func (t *TokenTracker) ListRecent(ctx context.Context, limit int) ([]TokenLogEnt
 		}
 		logs = append(logs, entry)
 	}
-	return logs, nil
+	return logs, rows.Err()
 }

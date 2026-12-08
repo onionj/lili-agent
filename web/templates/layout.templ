@@ -103,6 +103,7 @@ templ Layout(title string, activeNav string) {
 							<h2 class="nav-group-label" id="nav-workspace">{ T(ctx, locale.LayoutWorkspace) }</h2>
 							<ul class="nav-group-links">
 								@panelNavLink(activeNav == "tools", "/tools", "tools", locale.NavAgentTools)
+								@panelNavLink(activeNav == "skills", "/skills", "docs", locale.NavSkills)
 								@panelNavLink(activeNav == "memories", "/memories", "memories", locale.NavSavedMemory)
 								@panelNavLink(activeNav == "schedules", "/schedules", "schedules", locale.NavScheduledTasks)
 							</ul>

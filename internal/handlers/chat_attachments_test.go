@@ -262,7 +262,7 @@ func TestChatVoiceUsesSettingsAndNeverForwardsKeyToAnotherConnection(t *testing.
 	current := currentModelMessage()
 	require.Contains(t, current, "متن ویس")
 	require.Contains(t, current, "[Current voice transcribed successfully]")
-	require.NotContains(t, current, "503")
+	require.NotContains(t, current, "Transcription failed")
 	verifyWire(transcriptionRequest{"/v1/audio/transcriptions", "Bearer chat-key", "speech-model"})
 	modelHistory, err := ag.GetSessionStore().GetModelHistory(t.Context(), "voice-settings", 20)
 	require.NoError(t, err)

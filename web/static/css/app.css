@@ -618,6 +618,41 @@ body {
   gap: 0.35rem;
 }
 
+.chat-session-search {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  margin: 0 .65rem;
+  padding-inline: .55rem;
+  min-block-size: 2.45rem;
+  border: 1px solid var(--border);
+  border-radius: .6rem;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+}
+
+.chat-session-search:focus-within { border-color: var(--accent); }
+.chat-session-search input {
+  flex: 1;
+  min-inline-size: 0;
+  border: 0;
+  outline: 0;
+  padding: .45rem 0;
+  font: inherit;
+  font-size: .82rem;
+  background: transparent;
+  color: var(--text-primary);
+}
+.chat-session-search input::-webkit-search-cancel-button { display: none; }
+.chat-session-more {
+  align-self: stretch;
+  flex-shrink: 0;
+  justify-content: center;
+  margin-block: .2rem;
+}
+.chat-session-search [hidden],
+.chat-session-more[hidden] { display: none; }
+
 .chat-session-item {
   padding: 0.65rem 0.85rem;
   border-radius: 8px;
@@ -2404,11 +2439,32 @@ body {
   text-decoration: none;
   color: var(--text-primary);
 }
-.prompt-session-results a[hidden] { display: none; }
 .prompt-session-results a:hover, .prompt-session-results a:focus-visible { background: var(--bg-tertiary); }
 .prompt-session-results a[aria-current="page"] { color: var(--accent); }
 .prompt-session-results bdi { min-inline-size: 0; overflow-wrap: anywhere; }
 .prompt-session-results small { flex: none; color: var(--text-secondary); }
+.prompt-sessions-more { display: block; margin: .5rem auto; }
+
+.panel-pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .75rem;
+  padding-block-start: .85rem;
+  margin-block-start: .85rem;
+  border-block-start: 1px solid var(--border);
+}
+.panel-page-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.panel-page-number, .panel-list-empty { color: var(--text-muted); font-size: .85rem; }
+.panel-list-empty { padding: .8rem 0; }
+.panel-list-search { inline-size: min(100%, 28rem); }
+.panel-skill-list { list-style: none; padding: 0; margin: 0; }
+.panel-skill-list li { padding: .8rem 0; overflow-wrap: anywhere; }
+.panel-skill-list li + li { border-block-start: 1px solid var(--border); }
+.panel-skill-list p { margin: .25rem 0; color: var(--text-secondary); }
+.panel-skill-list code { font-size: .8rem; color: var(--text-muted); }
+.memory-page-list { display: grid; gap: .75rem; max-block-size: 32.5rem; overflow-y: auto; }
 .prompt-preview-text { text-align: start; unicode-bidi: plaintext; }
 
 @media (max-width: 680px), (pointer: coarse) and (max-width: 960px) {

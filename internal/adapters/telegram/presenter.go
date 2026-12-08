@@ -121,23 +121,11 @@ func (v *conversation) Answer(ctx context.Context, finalText string) {
 
 func (v *conversation) Reply(ctx context.Context, finalText string) {
 	b, chatID, threadID := v.bot, v.chatID, v.threadID
-	if v.statusID != 0 {
-		if len(finalText) <= maxTelegramChunk {
-			edited := b.editMessageContext(ctx, chatID, v.statusID, finalText)
-			if !edited {
-				_ = b.sendReplyContext(ctx, chatID, threadID, finalText)
-			}
-		} else {
-			firstChunk, remainder := splitTelegramMessage(finalText)
-			if !b.editMessageContext(ctx, chatID, v.statusID, firstChunk) {
-				remainder = finalText
-			}
-			_ = b.sendReplyContext(ctx, chatID, threadID, remainder)
-		}
-	} else {
-		_ = b.sendReplyContext(ctx, chatID, threadID, finalText)
+	messages := formatTelegramMessages(finalText)
+	if len(messages) > 0 && v.statusID != 0 && b.editTelegramMessage(ctx, chatID, v.statusID, messages[0]) {
+		messages = messages[1:]
 	}
-
+	_ = b.sendTelegramReplies(ctx, chatID, threadID, messages)
 	v.statusID = 0
 }
 

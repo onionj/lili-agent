@@ -4,11 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/onionj/lili-agent/internal/historyindex"
 	"github.com/onionj/lili-agent/internal/memoryindex"
 	"github.com/onionj/lili-agent/internal/scheduler"
 )
@@ -18,7 +20,7 @@ type MemoryManager struct {
 }
 
 func NewMemoryManager(db *sql.DB) (*MemoryManager, error) {
-	if err := memoryindex.Ensure(context.Background(), db); err != nil {
+	if err := memoryindex.EnsureCurrent(context.Background(), db); err != nil {
 		return nil, fmt.Errorf("upgrade memory schema: %w", err)
 	}
 
@@ -26,18 +28,42 @@ func NewMemoryManager(db *sql.DB) (*MemoryManager, error) {
 }
 
 type MemoryItem struct {
-	Pinned        bool      `json:"pinned"`
-	SourceSession string    `json:"source_session,omitempty"`
-	ID            string    `json:"id"`
-	Content       string    `json:"content"`
-	CreatedAt     time.Time `json:"created_at"`
+	Pinned              bool      `json:"pinned"`
+	SourceSession       string    `json:"source_session,omitempty"`
+	SourceMessageID     string    `json:"source_message_id,omitempty"`
+	SourceMessageNumber int       `json:"source_message_number,omitempty"`
+	ID                  string    `json:"id"`
+	Content             string    `json:"content"`
+	CreatedAt           time.Time `json:"created_at"`
 }
 
 func (m *MemoryManager) ListItems(ctx context.Context, limit int) ([]MemoryItem, error) {
 	if limit <= 0 {
 		limit = 100
 	}
-	rows, err := m.db.QueryContext(ctx, "SELECT "+memoryColumns+" FROM agent_memories ORDER BY pinned DESC, created_at DESC LIMIT ?", limit)
+	return m.Page(ctx, "", limit, 0)
+}
+
+func (m *MemoryManager) Page(ctx context.Context, query string, limit, offset int) ([]MemoryItem, error) {
+	if query != "" {
+		return m.searchItemsPage(ctx, query, limit, offset)
+	}
+	return m.queryItems(ctx, "SELECT "+memoryColumns+" FROM agent_memories ORDER BY pinned DESC, created_at DESC, id LIMIT ? OFFSET ?", limit, offset)
+}
+
+func (m *MemoryManager) Count(ctx context.Context, query string) (int, error) {
+	var count int
+	if query == "" {
+		err := m.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM agent_memories").Scan(&count)
+		return count, err
+	}
+	statement, args := memorySearchQuery(query, "COUNT(*)")
+	err := m.db.QueryRowContext(ctx, statement, args...).Scan(&count)
+	return count, err
+}
+
+func (m *MemoryManager) queryItems(ctx context.Context, statement string, args ...any) ([]MemoryItem, error) {
+	rows, err := m.db.QueryContext(ctx, statement, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -53,11 +79,11 @@ func (m *MemoryManager) ListItems(ctx context.Context, limit int) ([]MemoryItem,
 	return items, rows.Err()
 }
 
-const memoryColumns = "id, content, created_at, pinned, source_session"
+const memoryColumns = "id, content, created_at, pinned, source_session, source_message_id, source_message_number"
 
 func scanMemory(row interface{ Scan(...any) error }) (MemoryItem, error) {
 	var it MemoryItem
-	err := row.Scan(&it.ID, &it.Content, &it.CreatedAt, &it.Pinned, &it.SourceSession)
+	err := row.Scan(&it.ID, &it.Content, &it.CreatedAt, &it.Pinned, &it.SourceSession, &it.SourceMessageID, &it.SourceMessageNumber)
 	return it, err
 }
 
@@ -126,28 +152,24 @@ func (m *MemoryManager) SearchItems(ctx context.Context, keyword string) ([]Memo
 }
 
 func (m *MemoryManager) searchItems(ctx context.Context, keyword string, limit int) ([]MemoryItem, error) {
+	return m.searchItemsPage(ctx, keyword, limit, 0)
+}
+
+func (m *MemoryManager) searchItemsPage(ctx context.Context, keyword string, limit, offset int) ([]MemoryItem, error) {
+	statement, args := memorySearchQuery(keyword, memoryColumns)
+	statement += ` ORDER BY COALESCE(matches.score,0) DESC, (source_session != '' AND source_session=?) DESC,
+		created_at DESC, id LIMIT ? OFFSET ?`
+	args = append(args, scheduler.SessionFromContext(ctx), limit, offset)
+	return m.queryItems(ctx, statement, args...)
+}
+
+func memorySearchQuery(keyword, columns string) (string, []any) {
 	matches, args := lexicalMatches(keyword)
 	// Substring fallback retains matches for partial identifiers in explicit searches.
-	statement := "WITH matches AS (" + matches + ") SELECT " + memoryColumns + ` FROM agent_memories
+	statement := "WITH matches AS (" + matches + ") SELECT " + columns + ` FROM agent_memories
 		LEFT JOIN matches ON matches.memory_id=id
-		WHERE matches.score IS NOT NULL OR content LIKE ?
-		ORDER BY COALESCE(matches.score,0) DESC, (source_session != '' AND source_session=?) DESC,
-		created_at DESC, id LIMIT ?`
-	args = append(args, "%"+keyword+"%", scheduler.SessionFromContext(ctx), limit)
-	rows, err := m.db.QueryContext(ctx, statement, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []MemoryItem
-	for rows.Next() {
-		item, err := scanMemory(rows)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, item)
-	}
-	return items, rows.Err()
+		WHERE matches.score IS NOT NULL OR content LIKE ?`
+	return statement, append(args, "%"+keyword+"%")
 }
 
 func (m *MemoryManager) Save(ctx context.Context, content string) error {
@@ -174,20 +196,39 @@ func (m *MemoryManager) insertFact(ctx context.Context, content string, pinned, 
 		Content:       content,
 		CreatedAt:     now,
 	}
-	query := `INSERT INTO agent_memories (id, content, created_at, source_session, pinned)
-		SELECT ?, ?, ?, ?, ?
-		WHERE NOT EXISTS (SELECT 1 FROM agent_memories WHERE content = ?)`
 	tx, err := m.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
-	result, err := tx.ExecContext(ctx, query, item.ID, item.Content, now, item.SourceSession, pinned, content)
-	if err != nil {
-		return nil, err
+	sourceID := CurrentUserMessage(ctx)
+	if sourceID != "" && item.SourceSession != "" {
+		query := `
+			WITH anchor AS (
+				SELECT rowid AS seq FROM agent_chat_messages
+				WHERE id = @message AND session_id = @session AND role = 'user' AND ` + historyindex.Visible("") + `
+			)
+			INSERT INTO agent_memories (id, content, created_at, source_session, pinned, source_message_id, source_message_number)
+			SELECT @id, @content, @created, @session, @pinned,
+				CASE WHEN EXISTS (SELECT 1 FROM anchor) THEN @message ELSE '' END,
+				(SELECT count(*) FROM agent_chat_messages older
+				 WHERE older.session_id = @session AND older.rowid <= (SELECT seq FROM anchor)
+				   AND ` + historyindex.Visible("older.") + `)
+			WHERE NOT EXISTS (SELECT 1 FROM agent_memories WHERE content = @content)
+			RETURNING source_message_id, source_message_number`
+		err = tx.QueryRowContext(ctx, query, sql.Named("id", item.ID), sql.Named("content", content),
+			sql.Named("created", now), sql.Named("session", item.SourceSession), sql.Named("pinned", pinned),
+			sql.Named("message", sourceID)).Scan(&item.SourceMessageID, &item.SourceMessageNumber)
+	} else {
+		const query = `INSERT INTO agent_memories (id, content, created_at, source_session, pinned)
+			SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM agent_memories WHERE content = ?)
+			RETURNING id`
+		err = tx.QueryRowContext(ctx, query, item.ID, content, now, item.SourceSession, pinned, content).Scan(&item.ID)
 	}
-	count, err := result.RowsAffected()
-	if err != nil || count == 0 {
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
 		return nil, err
 	}
 	if review {

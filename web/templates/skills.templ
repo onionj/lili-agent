@@ -1,0 +1,43 @@
+package templates
+
+import (
+	"github.com/onionj/lili-agent/internal/locale"
+	"github.com/onionj/lili-agent/internal/tools"
+)
+
+templ SkillsPage(skills []tools.SkillMatch, page PanelPage) {
+	@Layout(T(ctx, locale.NavSkills), "skills") {
+		<form action="/skills" class="prompt-inspector-toolbar">
+			<input type="search" name="q" dir="auto" class="form-input panel-list-search"
+				placeholder={ T(ctx, locale.SkillsSearch) } aria-label={ T(ctx, locale.SkillsSearch) }
+				value={ page.Query } maxlength="200" hx-get={ string(panelURL(ctx, "/skills", "")) }
+				hx-trigger="input changed delay:250ms, search" hx-target="#skill-results"
+				hx-swap="outerHTML" hx-sync="#skill-results:replace"/>
+		</form>
+		@SkillResults(skills, page)
+	}
+}
+
+templ SkillResults(skills []tools.SkillMatch, page PanelPage) {
+	<section id="skill-results" class="card" aria-live="polite">
+		<div class="card-header">
+			@panelResultCount(page, locale.PanelSkillCount)
+		</div>
+		if len(skills) == 0 {
+			<p class="panel-list-empty">{ T(ctx, locale.SkillsEmpty) }</p>
+		} else {
+			<ul class="panel-skill-list">
+				for _, skill := range skills {
+					<li>
+						<strong dir="ltr">{ skill.Name }</strong>
+						if skill.Description != "" {
+							<p dir="auto">{ skill.Description }</p>
+						}
+						<code dir="ltr">{ skill.Path }</code>
+					</li>
+				}
+			</ul>
+		}
+		@PanelPagination("/skills", page, "#skill-results")
+	</section>
+}
