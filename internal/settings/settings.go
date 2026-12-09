@@ -326,105 +326,34 @@ func (s *Store) Get() Settings {
 	return s.cached
 }
 
-// Update saves new settings to the database and notifies listeners
+// Update saves new settings to the database and notifies listeners.
 func (s *Store) Update(ctx context.Context, updated Settings) error {
 	return s.update(ctx, &updated, nil)
 }
 
-// ModelProviderUpdate carries only provider settings explicitly requested in a tool call.
-type ModelProviderUpdate struct {
-	EmbeddingBaseURL *string
-	EmbeddingEnabled *bool
-	EmbeddingHistory *bool
-	EmbeddingSkills  *bool
-	EmbeddingModel   *string
-	STTBaseURL       *string
-	STTModel         *string
-	STTEnabled       *bool
+// Patch applies a validated edit to the latest settings and writes only changed values.
+func (s *Store) Patch(ctx context.Context, edit func(*Settings) error) error {
+	return s.update(ctx, nil, edit)
 }
 
-// UpdateFromModel preserves operator-only settings during concurrent updates.
-func (s *Store) UpdateFromModel(ctx context.Context, updated Settings) error {
-	return s.update(ctx, &updated, &ModelProviderUpdate{})
-}
-
-// UpdateModelProviders applies provider changes to the latest settings without replacing other values.
-func (s *Store) UpdateModelProviders(ctx context.Context, providers ModelProviderUpdate) error {
-	return s.update(ctx, nil, &providers)
-}
-
-func (s *Store) update(ctx context.Context, replacement *Settings, providers *ModelProviderUpdate) error {
+func (s *Store) update(ctx context.Context, replacement *Settings, edit func(*Settings) error) error {
 	s.updateMu.Lock()
 	defer s.updateMu.Unlock()
 	current := s.Get()
 	updated := current
-	if replacement != nil {
+	if edit != nil {
+		if err := edit(&updated); err != nil {
+			return err
+		}
+	} else {
 		updated = *replacement
-	}
-	if providers != nil {
-		updated.EmbeddingBaseURL, updated.EmbeddingAPIKey = current.EmbeddingBaseURL, current.EmbeddingAPIKey
-		updated.EmbeddingEnabled, updated.EmbeddingModel = current.EmbeddingEnabled, current.EmbeddingModel
-		updated.EmbeddingHistory, updated.EmbeddingSkills = current.EmbeddingHistory, current.EmbeddingSkills
-		updated.VectorBackend = current.VectorBackend
-		updated.TelegramAllowedUsers = current.TelegramAllowedUsers
-		updated.RouterAPIKey = current.RouterAPIKey
-		updated.RouterBaseURL = current.RouterBaseURL
-		updated.STTEnabled = current.STTEnabled
-		updated.STTBaseURL = current.STTBaseURL
-		updated.STTAPIKey = current.STTAPIKey
-		updated.STTModel = current.STTModel
-		updated.ContextWindow = current.ContextWindow
-		updated.CompactRatio = current.CompactRatio
-		updated.AutoCompressTokens = current.AutoCompressTokens
-		updated.SafetyGuardEnabled = current.SafetyGuardEnabled
-		updated.PinnedMemoryChars = current.PinnedMemoryChars
-
-		if providers.EmbeddingBaseURL != nil {
-			baseURL := strings.TrimSpace(*providers.EmbeddingBaseURL)
-			if baseURL != "" && !embedding.ValidBaseURL(baseURL) {
-				return ErrEmbeddingURL
-			}
-			updated.EmbeddingBaseURL = strings.TrimRight(baseURL, "/")
-			if updated.EmbeddingBaseURL != current.EmbeddingBaseURL {
-				updated.EmbeddingAPIKey = ""
-			}
+		if updated.VectorBackend == "" {
+			updated.VectorBackend = embedding.DefaultBackend
 		}
-		if providers.EmbeddingModel != nil {
-			updated.EmbeddingModel = *providers.EmbeddingModel
+		if updated.EmbeddingBaseURL == "" {
+			updated.EmbeddingAPIKey = ""
 		}
-		if providers.EmbeddingEnabled != nil {
-			updated.EmbeddingEnabled = *providers.EmbeddingEnabled
-		}
-		if providers.EmbeddingHistory != nil {
-			updated.EmbeddingHistory = *providers.EmbeddingHistory
-		}
-		if providers.EmbeddingSkills != nil {
-			updated.EmbeddingSkills = *providers.EmbeddingSkills
-		}
-		if providers.STTBaseURL != nil {
-			baseURL := strings.TrimSpace(*providers.STTBaseURL)
-			if baseURL != "" && !embedding.ValidBaseURL(baseURL) {
-				return ErrTranscriptionURL
-			}
-			updated.STTBaseURL = strings.TrimRight(baseURL, "/")
-			if updated.STTBaseURL == "" || updated.STTBaseURL != strings.TrimRight(strings.TrimSpace(current.STTBaseURL), "/") {
-				updated.STTAPIKey = ""
-			}
-		}
-		if providers.STTModel != nil {
-			updated.STTModel = strings.TrimSpace(*providers.STTModel)
-		}
-		if providers.STTEnabled != nil {
-			updated.STTEnabled = *providers.STTEnabled
-		}
-		if providers.STTBaseURL != nil || providers.STTModel != nil || providers.STTEnabled != nil {
-			if err := updated.ValidateTranscription(); err != nil {
-				return err
-			}
-		}
-	}
-	if updated.VectorBackend == "" {
-		updated.VectorBackend = embedding.DefaultBackend
+		updated.EmbeddingModel = strings.TrimSpace(updated.EmbeddingModel)
 	}
 	if _, ok := embedding.LookupBackend(updated.VectorBackend); !ok {
 		return ErrVectorBackend
@@ -432,10 +361,6 @@ func (s *Store) update(ctx context.Context, replacement *Settings, providers *Mo
 	if updated.EmbeddingBaseURL != "" && !embedding.ValidBaseURL(updated.EmbeddingBaseURL) {
 		return ErrEmbeddingURL
 	}
-	if updated.EmbeddingBaseURL == "" {
-		updated.EmbeddingAPIKey = ""
-	}
-	updated.EmbeddingModel = strings.TrimSpace(updated.EmbeddingModel)
 	if updated.EmbeddingEnabled && updated.EmbeddingModel == "" {
 		return ErrEmbeddingModel
 	}
@@ -449,42 +374,23 @@ func (s *Store) update(ctx context.Context, replacement *Settings, providers *Mo
 	if err := updated.ScheduleTimeouts.Validate(); err != nil {
 		return err
 	}
+	pairs := settingValues(updated)
+	if edit != nil {
+		for key, value := range settingValues(current) {
+			if pairs[key] == value {
+				delete(pairs, key)
+			}
+		}
+		if len(pairs) == 0 {
+			return nil
+		}
+	}
 	now := time.Now().UTC()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-
-	pairs := map[string]string{
-		"schedule_idle_seconds":   strconv.Itoa(updated.ScheduleIdleSeconds),
-		"schedule_model_seconds":  strconv.Itoa(updated.ScheduleModelSeconds),
-		"schedule_script_seconds": strconv.Itoa(updated.ScheduleScriptSeconds),
-		"default_language":        updated.DefaultLanguage,
-		"router_base_url":         updated.RouterBaseURL,
-		"router_api_key":          updated.RouterAPIKey,
-		"router_model":            updated.RouterModel,
-		"vector_backend":          updated.VectorBackend,
-		"embedding_skills":        strconv.FormatBool(updated.EmbeddingSkills),
-		"embedding_history":       strconv.FormatBool(updated.EmbeddingHistory),
-		"embedding_enabled":       strconv.FormatBool(updated.EmbeddingEnabled),
-		"embedding_api_key":       updated.EmbeddingAPIKey,
-		"embedding_base_url":      updated.EmbeddingBaseURL,
-		"embedding_model":         updated.EmbeddingModel,
-		"stt_enabled":             strconv.FormatBool(updated.STTEnabled),
-		"stt_base_url":            updated.STTBaseURL,
-		"stt_api_key":             updated.STTAPIKey,
-		"stt_model":               updated.STTModel,
-		"context_window":          strconv.Itoa(updated.ContextWindow),
-		"compact_ratio":           fmt.Sprintf("%.2f", updated.CompactRatio),
-		"max_history_turns":       strconv.Itoa(updated.MaxHistoryTurns),
-		"auto_compress_tokens":    strconv.Itoa(updated.AutoCompressTokens),
-		"max_tool_iterations":     strconv.Itoa(updated.MaxToolIterations),
-		"pinned_memory_chars":     strconv.Itoa(updated.PinnedMemoryChars),
-		"code_timeout_seconds":    strconv.Itoa(updated.CodeTimeoutSeconds),
-		"telegram_allowed_users":  updated.TelegramAllowedUsers,
-		"safety_guard_enabled":    strconv.FormatBool(updated.SafetyGuardEnabled),
-	}
 
 	query := `INSERT INTO agent_settings (key, value, updated_at) VALUES (?, ?, ?)
 	          ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
@@ -519,6 +425,38 @@ func (s *Store) update(ctx context.Context, replacement *Settings, providers *Mo
 	}
 
 	return nil
+}
+
+func settingValues(updated Settings) map[string]string {
+	return map[string]string{
+		"schedule_idle_seconds":   strconv.Itoa(updated.ScheduleIdleSeconds),
+		"schedule_model_seconds":  strconv.Itoa(updated.ScheduleModelSeconds),
+		"schedule_script_seconds": strconv.Itoa(updated.ScheduleScriptSeconds),
+		"default_language":        updated.DefaultLanguage,
+		"router_base_url":         updated.RouterBaseURL,
+		"router_api_key":          updated.RouterAPIKey,
+		"router_model":            updated.RouterModel,
+		"vector_backend":          updated.VectorBackend,
+		"embedding_skills":        strconv.FormatBool(updated.EmbeddingSkills),
+		"embedding_history":       strconv.FormatBool(updated.EmbeddingHistory),
+		"embedding_enabled":       strconv.FormatBool(updated.EmbeddingEnabled),
+		"embedding_api_key":       updated.EmbeddingAPIKey,
+		"embedding_base_url":      updated.EmbeddingBaseURL,
+		"embedding_model":         updated.EmbeddingModel,
+		"stt_enabled":             strconv.FormatBool(updated.STTEnabled),
+		"stt_base_url":            updated.STTBaseURL,
+		"stt_api_key":             updated.STTAPIKey,
+		"stt_model":               updated.STTModel,
+		"context_window":          strconv.Itoa(updated.ContextWindow),
+		"compact_ratio":           fmt.Sprintf("%.2f", updated.CompactRatio),
+		"max_history_turns":       strconv.Itoa(updated.MaxHistoryTurns),
+		"auto_compress_tokens":    strconv.Itoa(updated.AutoCompressTokens),
+		"max_tool_iterations":     strconv.Itoa(updated.MaxToolIterations),
+		"pinned_memory_chars":     strconv.Itoa(updated.PinnedMemoryChars),
+		"code_timeout_seconds":    strconv.Itoa(updated.CodeTimeoutSeconds),
+		"telegram_allowed_users":  updated.TelegramAllowedUsers,
+		"safety_guard_enabled":    strconv.FormatBool(updated.SafetyGuardEnabled),
+	}
 }
 
 // OnChange registers a callback triggered whenever settings change

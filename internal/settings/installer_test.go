@@ -59,7 +59,7 @@ func TestInstallerEditsOverrideOnlyChangedPanelSettingsOnce(t *testing.T) {
 	require.Empty(t, store.Get().TelegramAllowedUsers)
 }
 
-func TestStaleModelUpdatePreservesOperatorAccess(t *testing.T) {
+func TestSettingsPatchPreservesOperatorAccess(t *testing.T) {
 	ctx := context.Background()
 	db, err := sql.Open("sqlite", ":memory:")
 	require.NoError(t, err)
@@ -74,8 +74,10 @@ func TestStaleModelUpdatePreservesOperatorAccess(t *testing.T) {
 	operator.RouterAPIKey = "rotated"
 	operator.EmbeddingHistory = false
 	require.NoError(t, store.Update(ctx, operator))
-	stale.RouterModel = "new-model"
-	require.NoError(t, store.UpdateFromModel(ctx, stale))
+	require.NoError(t, store.Patch(ctx, func(current *settings.Settings) error {
+		current.RouterModel = "new-model"
+		return nil
+	}))
 	reopened, err := settings.NewStore(db, env)
 	require.NoError(t, err)
 	require.Empty(t, reopened.Get().TelegramAllowedUsers)

@@ -52,8 +52,10 @@ func TestTranscriptionSettingsPersistAndSurviveModelUpdates(t *testing.T) {
 	updated.STTAPIKey = ""
 	updated.STTModel = ""
 	require.NoError(t, store.Update(t.Context(), updated))
-	stale.RouterModel = "new-chat-model"
-	require.NoError(t, store.UpdateFromModel(t.Context(), stale))
+	require.NoError(t, store.Patch(t.Context(), func(current *Settings) error {
+		current.RouterModel = "new-chat-model"
+		return nil
+	}))
 	reopened, err := NewStore(db, env)
 	require.NoError(t, err)
 	saved := reopened.Get()

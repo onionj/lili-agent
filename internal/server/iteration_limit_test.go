@@ -31,14 +31,14 @@ func TestManageSettingsDisablesIterationLimitAcrossRestarts(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 100, s.agent.GetConfig().MaxIterations)
 	registry := s.agent.GetToolsRegistry()
-	_, err = registry.Execute(ctx, "manage_settings", json.RawMessage(`{"action":"update","max_tool_iterations":0}`))
+	_, err = registry.Execute(ctx, "manage_settings", json.RawMessage(`{"action":"update","changes":[{"key":"max_tool_iterations","value":0}]}`))
 	require.NoError(t, err)
 	require.Equal(t, agent.UnlimitedIterations, s.agent.GetConfig().MaxIterations)
 
 	restarted, err := New(env, db, cache, log, true)
 	require.NoError(t, err)
 	require.Equal(t, agent.UnlimitedIterations, restarted.agent.GetConfig().MaxIterations)
-	_, err = restarted.agent.GetToolsRegistry().Execute(ctx, "manage_settings", json.RawMessage(`{"action":"update","max_tool_iterations":240}`))
+	_, err = restarted.agent.GetToolsRegistry().Execute(ctx, "manage_settings", json.RawMessage(`{"action":"update","changes":[{"key":"max_tool_iterations","value":240}]}`))
 	require.NoError(t, err)
 	require.Equal(t, 240, restarted.agent.GetConfig().MaxIterations)
 }

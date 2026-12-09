@@ -23,9 +23,9 @@ func TestManageSettingsScheduledTimeoutsPersist(t *testing.T) {
 	require.NoError(t, err)
 	tool := NewManageSettingsTool(store)
 
-	_, err = tool.Execute(ctx, json.RawMessage(`{"action":"update","schedule_idle_seconds":0,"schedule_model_seconds":180,"schedule_script_seconds":300}`))
+	_, err = tool.Execute(ctx, json.RawMessage(`{"action":"update","changes":[{"key":"schedule_idle_seconds","value":0},{"key":"schedule_model_seconds","value":180},{"key":"schedule_script_seconds","value":300}]}`))
 	require.NoError(t, err)
-	_, err = tool.Execute(ctx, json.RawMessage(`{"action":"update","schedule_idle_seconds":10,"schedule_model_seconds":0}`))
+	_, err = tool.Execute(ctx, json.RawMessage(`{"action":"update","changes":[{"key":"schedule_idle_seconds","value":10},{"key":"schedule_model_seconds","value":0}]}`))
 	require.Error(t, err)
 
 	reloaded, err := settings.NewStore(db, nil)
@@ -44,10 +44,51 @@ func TestModelCannotChangeSafetyGuard(t *testing.T) {
 	store, err := settings.NewStore(db, nil)
 	require.NoError(t, err)
 	tool := NewManageSettingsTool(store)
-	_, err = tool.Execute(context.Background(), json.RawMessage(`{"action":"update","safety_guard_enabled":false,"model":"test"}`))
+	_, err = tool.Execute(context.Background(), json.RawMessage(`{"action":"update","changes":[{"key":"safety_guard_enabled","value":false},{"key":"model","value":"test"}]}`))
 	require.Error(t, err)
 	require.True(t, store.Get().SafetyGuardEnabled)
 	require.NotEqual(t, "test", store.Get().RouterModel)
+}
+
+func TestManageSettingsChangesAreExplicitAndAtomic(t *testing.T) {
+	ctx := t.Context()
+	db, err := sql.Open("sqlite", ":memory:")
+	require.NoError(t, err)
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	env := &envs.Env{STTBaseURL: "https://voice.example/v1", STTAPIKey: "test-key", STTModel: "old-model"}
+	store, err := settings.NewStore(db, env)
+	require.NoError(t, err)
+	before := store.Get()
+	require.NoError(t, store.Update(ctx, before))
+	tool := NewManageSettingsTool(store)
+	for _, invalid := range []string{
+		`{"action":"update","default_language":"fa"}`,
+		`{"action":"update","changes":[]}`,
+		`{"action":"get","changes":[{"key":"default_language","value":"fa"}]}`,
+		`{"action":"update","changes":[{"key":"default_language","value":"fa"},{"key":"router_api_key","value":"bad"}]}`,
+		`{"action":"update","changes":[{"key":"default_language","value":"fa"},{"key":"default_language","value":"en"}]}`,
+		`{"action":"update","changes":[{"key":"default_language","value":"fa"},{"key":"max_tool_iterations","value":-1}]}`,
+		`{"action":"update","changes":[{"key":"stt_enabled","value":"false"}]}`,
+		`{"action":"update","changes":[{"key":"stt_model","value":null}]}`,
+		`{"action":"update","changes":[{"key":"stt_model"}]}`,
+	} {
+		_, err := tool.Execute(ctx, json.RawMessage(invalid))
+		require.Error(t, err, invalid)
+		require.Equal(t, before, store.Get())
+	}
+
+	var unchangedAt string
+	require.NoError(t, db.QueryRowContext(ctx, "SELECT updated_at FROM agent_settings WHERE key = 'stt_base_url'").Scan(&unchangedAt))
+	_, err = tool.Execute(ctx, json.RawMessage(`{"action":"update","changes":[{"key":"stt_model","value":"next-model"},{"key":"max_tool_iterations","value":0}]}`))
+	require.NoError(t, err)
+	reloaded, err := settings.NewStore(db, env)
+	require.NoError(t, err)
+	before.STTModel, before.MaxToolIterations = "next-model", 0
+	require.Equal(t, before, reloaded.Get())
+	var afterAt string
+	require.NoError(t, db.QueryRowContext(ctx, "SELECT updated_at FROM agent_settings WHERE key = 'stt_base_url'").Scan(&afterAt))
+	require.Equal(t, unchangedAt, afterAt)
 }
 
 func TestManageSettingsSeparateProviderConnections(t *testing.T) {
@@ -67,7 +108,7 @@ func TestManageSettingsSeparateProviderConnections(t *testing.T) {
 	call := func(body string) (any, error) {
 		return tool.Execute(ctx, json.RawMessage(body))
 	}
-	_, err = call(`{"action":"update_embedding","embedding_base_url":"https://embedding.example/v1/","stt_base_url":"","stt_enabled":false,"max_tool_iterations":0,"default_language":"fa"}`)
+	_, err = call(`{"action":"update","changes":[{"key":"embedding_base_url","value":"https://embedding.example/v1/"}]}`)
 	require.NoError(t, err)
 	require.Equal(t, "embedding-secret", store.Get().EmbeddingAPIKey)
 	require.Equal(t, "speech-secret", store.Get().STTAPIKey)
@@ -75,9 +116,9 @@ func TestManageSettingsSeparateProviderConnections(t *testing.T) {
 	require.Equal(t, "en", store.Get().DefaultLanguage)
 	require.Equal(t, 100, store.Get().MaxToolIterations)
 
-	_, err = call(`{"action":"update_embedding","embedding_base_url":" http://127.0.0.1:11434/v1/ ","embedding_model":"bge-m3","embedding_enabled":true}`)
+	_, err = call(`{"action":"update","changes":[{"key":"embedding_base_url","value":" http://127.0.0.1:11434/v1/ "},{"key":"embedding_model","value":"bge-m3"},{"key":"embedding_enabled","value":true}]}`)
 	require.NoError(t, err)
-	_, err = call(`{"action":"update_stt","stt_base_url":"https://speech.example/v1/","stt_model":"whisper","stt_enabled":true,"embedding_base_url":"","embedding_enabled":false}`)
+	_, err = call(`{"action":"update","changes":[{"key":"stt_base_url","value":"https://speech.example/v1/"},{"key":"stt_model","value":"whisper"},{"key":"stt_enabled","value":true}]}`)
 	require.NoError(t, err)
 	reloaded, err := settings.NewStore(db, env)
 	require.NoError(t, err)
@@ -99,25 +140,19 @@ func TestManageSettingsSeparateProviderConnections(t *testing.T) {
 	require.NotContains(t, string(payload), "secret")
 
 	for _, invalid := range []string{
-		`{"action":"update_embedding","embedding_base_url":"file:///tmp/index","stt_model":"other"}`,
-		`{"action":"update_embedding","embedding_base_url":"/"}`,
-		`{"action":"update_stt","stt_base_url":"https://user:pass@bad.example/v1","embedding_enabled":false}`,
-		`{"action":"update_stt","stt_model":""}`,
+		`{"action":"update","changes":[{"key":"embedding_base_url","value":"file:///tmp/index"},{"key":"stt_model","value":"other"}]}`,
+		`{"action":"update","changes":[{"key":"embedding_base_url","value":"/"}]}`,
+		`{"action":"update","changes":[{"key":"stt_base_url","value":"https://user:pass@bad.example/v1"},{"key":"embedding_enabled","value":false}]}`,
+		`{"action":"update","changes":[{"key":"stt_model","value":""}]}`,
 	} {
 		_, err = call(invalid)
 		require.Error(t, err)
 		require.Equal(t, got, store.Get())
 	}
 
-	_, err = call(`{"action":"update","embedding_base_url":"","stt_base_url":"","embedding_enabled":false,"stt_enabled":false}`)
-	require.ErrorContains(t, err, "use update_embedding or update_stt")
-	_, err = call(`{"action":"update","default_language":"en","embedding_base_url":"","stt_base_url":"","embedding_enabled":false,"stt_enabled":false}`)
+	_, err = call(`{"action":"update","changes":[{"key":"embedding_base_url","value":""}]}`)
 	require.NoError(t, err)
-	require.Equal(t, got, store.Get())
-
-	_, err = call(`{"action":"update_embedding","embedding_base_url":""}`)
-	require.NoError(t, err)
-	_, err = call(`{"action":"update_stt","stt_base_url":""}`)
+	_, err = call(`{"action":"update","changes":[{"key":"stt_base_url","value":""}]}`)
 	require.NoError(t, err)
 	got = store.Get()
 	embeddingURL, embeddingKey = got.EmbeddingConnection()
@@ -152,18 +187,18 @@ func TestManageSettingsToolIterationLimitPersists(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, tt.want, result.(map[string]any)["max_tool_iterations"])
 
-			_, err = tool.Execute(ctx, json.RawMessage(`{"action":"update","max_tool_iterations":150}`))
+			_, err = tool.Execute(ctx, json.RawMessage(`{"action":"update","changes":[{"key":"max_tool_iterations","value":150}]}`))
 			require.NoError(t, err)
 			reopened, err := settings.NewStore(db, nil)
 			require.NoError(t, err)
 			require.Equal(t, 150, reopened.Get().MaxToolIterations)
 
-			_, err = tool.Execute(ctx, json.RawMessage(`{"action":"update","max_tool_iterations":0}`))
+			_, err = tool.Execute(ctx, json.RawMessage(`{"action":"update","changes":[{"key":"max_tool_iterations","value":0}]}`))
 			require.NoError(t, err)
 			reopened, err = settings.NewStore(db, nil)
 			require.NoError(t, err)
 			require.Zero(t, reopened.Get().MaxToolIterations)
-			_, err = tool.Execute(ctx, json.RawMessage(`{"action":"update","max_tool_iterations":-1}`))
+			_, err = tool.Execute(ctx, json.RawMessage(`{"action":"update","changes":[{"key":"max_tool_iterations","value":-1}]}`))
 			require.Error(t, err)
 		})
 	}

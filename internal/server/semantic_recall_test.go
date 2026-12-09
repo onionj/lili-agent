@@ -81,7 +81,7 @@ func TestSemanticRecallUsesSelectedSourcesAndVisibleHistory(t *testing.T) {
 		require.NoError(t, err)
 		return string(out)
 	}
-	run("manage_settings", `{"action":"update_embedding","embedding_enabled":true,"embedding_model":"test","embedding_history":false,"embedding_skills":false}`)
+	run("manage_settings", `{"action":"update","changes":[{"key":"embedding_enabled","value":true},{"key":"embedding_model","value":"test"},{"key":"embedding_history","value":false},{"key":"embedding_skills","value":false}]}`)
 	ready := func() {
 		require.Eventually(t, func() bool { return server.vectors.Status() == "ready" }, 3*time.Second, 10*time.Millisecond)
 	}
@@ -95,7 +95,7 @@ func TestSemanticRecallUsesSelectedSourcesAndVisibleHistory(t *testing.T) {
 	mu.Unlock()
 	require.NotContains(t, before, "در باغ")
 	require.NotContains(t, before, "night")
-	run("manage_settings", `{"action":"update_embedding","embedding_history":true,"embedding_skills":true}`)
+	run("manage_settings", `{"action":"update","changes":[{"key":"embedding_history","value":true},{"key":"embedding_skills","value":true}]}`)
 	ready()
 	late := run("session_history", `{"action":"search","session_id":"late","query":"moonlight"}`)
 	require.Contains(t, late, lateEvidence)
