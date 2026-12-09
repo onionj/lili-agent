@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -9,43 +10,50 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestInstallLiliGuideUpgradesOnlyBundledCopies(t *testing.T) {
-	current := string(prompts.LiliSkill)
+func TestInstallLiliGuideRefreshesOfficialAndPreservesCustomSkill(t *testing.T) {
 	released, err := os.ReadFile("testdata/lili-guide-v0.0.12.md")
 	require.NoError(t, err)
-	legacy := string(released)
 	for _, tt := range []struct {
 		name, existing string
-		upgrade        bool
+		archive        bool
 	}{
-		{name: "fresh", upgrade: true},
-		{name: "published legacy", existing: legacy, upgrade: true},
-		{name: "managed version", existing: markBundledGuide("Older bundled guide\n"), upgrade: true},
-		{name: "empty override"},
-		{name: "unmarked edited copy", existing: legacy + "\nLocal notes\n"},
-		{name: "edited managed copy", existing: markBundledGuide("Older bundled guide\n") + "Local notes\n"},
+		{name: "fresh"},
+		{name: "published legacy", existing: string(released)},
+		{name: "managed", existing: markBundledGuide("Old guide\n")},
+		{name: "edited managed", existing: markBundledGuide(string(prompts.LiliSkill)) + "Local notes\n", archive: true},
+		{name: "unmarked", existing: "---\nname: lili-agent\ndescription: Site workflow\n---\nCustom guide\n", archive: true},
+		{name: "empty override", archive: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			workspace := t.TempDir()
-			path := filepath.Join(workspace, liliGuidePath)
+			guide := filepath.Join(workspace, liliGuidePath)
 			if tt.name != "fresh" {
-				require.NoError(t, os.MkdirAll(filepath.Dir(path), 0755))
-				require.NoError(t, os.WriteFile(path, []byte(tt.existing), 0644))
+				require.NoError(t, os.MkdirAll(filepath.Join(filepath.Dir(guide), "references"), 0755))
+				require.NoError(t, os.WriteFile(guide, []byte(tt.existing), 0644))
+				require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(guide), "references", "local.md"), []byte("local reference"), 0600))
 			}
 			tool := NewFileOpsTool(workspace)
-			require.NoError(t, tool.InstallLiliGuide())
-			want := tt.existing
-			if tt.upgrade {
-				want = markBundledGuide(current)
+			for range 2 {
+				require.NoError(t, tool.InstallLiliGuide())
 			}
-			require.FileExists(t, path)
-			actual, err := os.ReadFile(path)
+			content, err := os.ReadFile(guide)
 			require.NoError(t, err)
-			require.Equal(t, want, string(actual))
-			require.NoError(t, tool.InstallLiliGuide())
-			reopened, err := os.ReadFile(path)
+			require.Equal(t, markBundledGuide(string(prompts.LiliSkill)), string(content))
+			archived, err := filepath.Glob(filepath.Join(workspace, "skills", "lili-agent-local-*"))
 			require.NoError(t, err)
-			require.Equal(t, want, string(reopened))
+			if tt.archive {
+				require.Len(t, archived, 1)
+				preserved, err := os.ReadFile(filepath.Join(archived[0], "SKILL.md"))
+				require.NoError(t, err)
+				require.Equal(t, tt.existing, string(preserved))
+				require.FileExists(t, filepath.Join(archived[0], "references", "local.md"))
+				results, _, err := tool.SkillPage(t.Context(), "", 10, 0)
+				require.NoError(t, err)
+				require.Len(t, results, 2)
+				require.Equal(t, filepath.Base(archived[0]), results[1].Name)
+			} else {
+				require.Empty(t, archived)
+			}
 		})
 	}
 }
@@ -61,4 +69,20 @@ func TestInstallLiliGuidePreservesSymlink(t *testing.T) {
 	link, err := os.Readlink(path)
 	require.NoError(t, err)
 	require.Equal(t, target, link)
+}
+
+func TestFileOpsProtectsOfficialSkillAndAllowsCustomSkill(t *testing.T) {
+	workspace := t.TempDir()
+	tool := NewHostFileOpsTool(workspace, nil)
+	require.NoError(t, tool.InstallLiliGuide())
+	for _, action := range []string{"write", "delete"} {
+		for _, path := range []string{liliGuidePath, filepath.Join(workspace, liliGuidePath), "skills/Lili-Agent/SKILL.md"} {
+			args, err := json.Marshal(map[string]string{"action": action, "path": path, "content": "override"})
+			require.NoError(t, err)
+			_, err = tool.Execute(t.Context(), args)
+			require.ErrorContains(t, err, "separate skill")
+		}
+	}
+	_, err := tool.Execute(t.Context(), json.RawMessage(`{"action":"write","path":"skills/operator-workflow/SKILL.md","content":"custom"}`))
+	require.NoError(t, err)
 }

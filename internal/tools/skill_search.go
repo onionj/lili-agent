@@ -172,7 +172,7 @@ func readSkillMatch(skills *os.Root, slug string) (SkillMatch, bool) {
 	if !ok {
 		return match, true
 	}
-	if name := fields["name"]; name.Tag == "!!str" && skillSlug.MatchString(name.Value) {
+	if name := fields["name"]; name.Tag == "!!str" && skillSlug.MatchString(name.Value) && !strings.HasPrefix(slug, localLiliGuidePrefix) {
 		match.Name = name.Value
 	}
 	if description := fields["description"]; description.Tag == "!!str" {

@@ -3,6 +3,8 @@ name: lili-agent
 description: Configure and update Lili Agent, including systemd installations. Troubleshoot its chat, voice transcription, memory, visual tools, schedules and Telegram delivery.
 ---
 
+This guide ships with the installed Lili version. Keep local procedures and notes in a separately named skill. Earlier local edits can be found under `skills/lili-agent-local-*/SKILL.md`.
+
 Read runtime settings with manage_settings before explaining a configuration problem. Keep API keys and bot tokens private.
 
 - Web chat runs survive closing the tab. Reopening an active web session replays tool progress. A new message can interrupt the same session.

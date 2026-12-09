@@ -7,7 +7,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"strings"
 	"syscall"
 
@@ -16,8 +15,10 @@ import (
 )
 
 const (
-	liliGuidePath = "skills/lili-agent/SKILL.md"
-	guideMarker   = "\n<!-- lili-bundled-sha256: "
+	liliGuideDir         = "skills/lili-agent"
+	liliGuidePath        = liliGuideDir + "/SKILL.md"
+	localLiliGuidePrefix = "lili-agent-local-"
+	guideMarker          = "\n<!-- lili-bundled-sha256: "
 	// The unmarked guide shipped with releases through v0.0.12.
 	legacyGuideDigest = "78255b89cd8c04618bb39d7640c472b34a65fd58bc24827ab733877e3b64e42c"
 )
@@ -33,65 +34,117 @@ func isBundledGuide(content string) bool {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(content))) == legacyGuideDigest
 }
 
-// InstallLiliGuide installs updates to the bundled skill and preserves local overrides.
+// InstallLiliGuide publishes the current built-in guide at its reserved path.
+// A customized guide and its companion files move together to a local skill.
 func (t *FileOpsTool) InstallLiliGuide() error {
 	root, err := os.OpenRoot(t.workspaceDir)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
-	dir := filepath.Dir(liliGuidePath)
-	if err := root.MkdirAll(dir, 0755); err != nil {
+	if err := root.MkdirAll("skills", 0755); err != nil {
 		return err
 	}
-	next := markBundledGuide(string(prompts.LiliSkill))
-	current, err := readBundledGuide(root)
-	install := errors.Is(err, fs.ErrNotExist)
-	if !install && (err != nil || current == next || !isBundledGuide(current)) {
-		return err
-	}
-
-	staging := filepath.Join(dir, ".lili-guide-"+uuid.NewString())
-	file, err := root.OpenFile(staging, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+	skills, err := openReviewDirectory(root, "skills")
 	if err != nil {
 		return err
 	}
-	defer root.Remove(staging)
+	defer skills.Close()
+
+	const dir = "lili-agent"
+	const guide = dir + "/SKILL.md"
+	if err := skills.MkdirAll(dir, 0755); err != nil {
+		return err
+	}
+	skillDir, err := openReviewDirectory(skills, dir)
+	if err != nil {
+		return err
+	}
+	skillDir.Close()
+
+	next := markBundledGuide(string(prompts.LiliSkill))
+	current, err := readBundledGuide(skills, guide)
+	missing := errors.Is(err, fs.ErrNotExist)
+	if errors.Is(err, errNonregularLiliGuide) {
+		return nil
+	}
+	if !missing && (err != nil || current == next) {
+		return err
+	}
+
+	staging := ".lili-guide-" + uuid.NewString()
+	file, err := skills.OpenFile(staging, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+	if err != nil {
+		return err
+	}
+	defer skills.Remove(staging)
 	_, writeErr := file.WriteString(next)
 	if err := errors.Join(writeErr, file.Sync(), file.Close()); err != nil {
 		return err
 	}
-	if install {
-		if err := root.Link(staging, liliGuidePath); !errors.Is(err, fs.ErrExist) {
-			return err
-		}
-		return nil
+	if missing {
+		return publishLiliGuide(skills, staging, guide)
 	}
-	// Skip replacement if the operator edited the skill while staging the update.
-	seen, err := readBundledGuide(root)
-	if errors.Is(err, fs.ErrNotExist) {
+
+	// Respect an edit that appeared while the replacement was being prepared.
+	seen, err := readBundledGuide(skills, guide)
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errNonregularLiliGuide) {
 		return nil
 	}
 	if err != nil || seen != current {
 		return err
 	}
-	return root.Rename(staging, liliGuidePath)
+	if isBundledGuide(current) {
+		return skills.Rename(staging, guide)
+	}
+
+	archived := localLiliGuidePrefix + uuid.NewString()
+	if _, err := skills.Lstat(archived); !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("cannot reserve local Lili skill path %s", archived)
+	}
+	if err := skills.Rename(dir, archived); err != nil {
+		return err
+	}
+	if err := skills.Mkdir(dir, 0755); err != nil && !errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	return publishLiliGuide(skills, staging, guide)
 }
 
-func readBundledGuide(root *os.Root) (string, error) {
-	info, err := root.Lstat(liliGuidePath)
+func publishLiliGuide(skills *os.Root, staging, guide string) error {
+	err := skills.Link(staging, guide)
+	if errors.Is(err, fs.ErrExist) {
+		return nil
+	}
+	return err
+}
+
+var errNonregularLiliGuide = errors.New("reserved Lili skill is not a regular file")
+
+func readBundledGuide(root *os.Root, guide string) (string, error) {
+	info, err := root.Lstat(guide)
 	const maxSize = 128 << 10
-	if err != nil || !info.Mode().IsRegular() || info.Size() > maxSize {
+	if err != nil {
 		return "", err
 	}
-	file, err := root.OpenFile(liliGuidePath, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if !info.Mode().IsRegular() {
+		return "", errNonregularLiliGuide
+	}
+	if info.Size() > maxSize {
+		return "", nil
+	}
+
+	file, err := root.OpenFile(guide, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return "", err
 	}
 	defer file.Close()
 	opened, err := file.Stat()
-	if err != nil || !os.SameFile(info, opened) {
+	if err != nil {
 		return "", err
+	}
+	if !os.SameFile(info, opened) {
+		return "", errors.New("Lili skill changed while opening it")
 	}
 	data, err := io.ReadAll(io.LimitReader(file, maxSize+1))
 	return string(data), err

@@ -165,6 +165,24 @@ func (t *FileOpsTool) Execute(ctx context.Context, rawArgs json.RawMessage) (any
 	}
 
 	path := filepath.Clean(args.Path)
+	if args.Action == "write" || args.Action == "delete" {
+		relative := path
+		if filepath.IsAbs(path) {
+			workspace, err := filepath.Abs(t.workspaceDir)
+			if err != nil {
+				return nil, err
+			}
+			relative, err = filepath.Rel(workspace, path)
+			if err != nil {
+				return nil, err
+			}
+		}
+		reserved := strings.ToLower(filepath.ToSlash(relative))
+		if reserved == liliGuideDir || strings.HasPrefix(reserved, liliGuideDir+"/") {
+			return nil, errors.New("the built-in Lili guide is managed by the release; create a separate skill under skills/<name>/SKILL.md for local instructions")
+		}
+	}
+
 	stat, open, mkdir, remove, readDir := os.Stat, os.OpenFile, os.MkdirAll, os.Remove, os.ReadDir
 	if t.hostAccess && args.Action == "delete" && filepath.IsAbs(path) {
 		workspace, err := filepath.Abs(t.workspaceDir)
