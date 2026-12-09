@@ -129,11 +129,7 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 	sessionStore.SetVectorSearch(vectors)
 	memMgr.SetVectorSearch(vectors)
 	settingsTool := tools.NewManageSettingsTool(settingsStore)
-	settingsTool.SetEmbeddingStatus(func() map[string]string {
-		info := vectors.Details()
-		info["origin"] = settingsStore.Get().EmbeddingOrigin()
-		return info
-	})
+	settingsTool.SetEmbeddingStatus(vectors.Details)
 	toolsReg.Register(settingsTool)
 
 	promptMgr, err := prompt.NewDatabaseManager(db.SQL, env.SoulFilePath)

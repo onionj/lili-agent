@@ -328,20 +328,43 @@ func (s *Store) Get() Settings {
 
 // Update saves new settings to the database and notifies listeners
 func (s *Store) Update(ctx context.Context, updated Settings) error {
-	return s.update(ctx, updated, true)
+	return s.update(ctx, &updated, nil)
+}
+
+// ModelProviderUpdate carries only provider settings explicitly requested in a tool call.
+type ModelProviderUpdate struct {
+	EmbeddingBaseURL *string
+	EmbeddingEnabled *bool
+	EmbeddingHistory *bool
+	EmbeddingSkills  *bool
+	EmbeddingModel   *string
+	STTBaseURL       *string
+	STTModel         *string
+	STTEnabled       *bool
 }
 
 // UpdateFromModel preserves operator-only settings during concurrent updates.
 func (s *Store) UpdateFromModel(ctx context.Context, updated Settings) error {
-	return s.update(ctx, updated, false)
+	return s.update(ctx, &updated, &ModelProviderUpdate{})
 }
 
-func (s *Store) update(ctx context.Context, updated Settings, operatorUpdate bool) error {
+// UpdateModelProviders applies provider changes to the latest settings without replacing other values.
+func (s *Store) UpdateModelProviders(ctx context.Context, providers ModelProviderUpdate) error {
+	return s.update(ctx, nil, &providers)
+}
+
+func (s *Store) update(ctx context.Context, replacement *Settings, providers *ModelProviderUpdate) error {
 	s.updateMu.Lock()
 	defer s.updateMu.Unlock()
 	current := s.Get()
-	if !operatorUpdate {
+	updated := current
+	if replacement != nil {
+		updated = *replacement
+	}
+	if providers != nil {
 		updated.EmbeddingBaseURL, updated.EmbeddingAPIKey = current.EmbeddingBaseURL, current.EmbeddingAPIKey
+		updated.EmbeddingEnabled, updated.EmbeddingModel = current.EmbeddingEnabled, current.EmbeddingModel
+		updated.EmbeddingHistory, updated.EmbeddingSkills = current.EmbeddingHistory, current.EmbeddingSkills
 		updated.VectorBackend = current.VectorBackend
 		updated.TelegramAllowedUsers = current.TelegramAllowedUsers
 		updated.RouterAPIKey = current.RouterAPIKey
@@ -355,6 +378,50 @@ func (s *Store) update(ctx context.Context, updated Settings, operatorUpdate boo
 		updated.AutoCompressTokens = current.AutoCompressTokens
 		updated.SafetyGuardEnabled = current.SafetyGuardEnabled
 		updated.PinnedMemoryChars = current.PinnedMemoryChars
+
+		if providers.EmbeddingBaseURL != nil {
+			baseURL := strings.TrimSpace(*providers.EmbeddingBaseURL)
+			if baseURL != "" && !embedding.ValidBaseURL(baseURL) {
+				return ErrEmbeddingURL
+			}
+			updated.EmbeddingBaseURL = strings.TrimRight(baseURL, "/")
+			if updated.EmbeddingBaseURL != current.EmbeddingBaseURL {
+				updated.EmbeddingAPIKey = ""
+			}
+		}
+		if providers.EmbeddingModel != nil {
+			updated.EmbeddingModel = *providers.EmbeddingModel
+		}
+		if providers.EmbeddingEnabled != nil {
+			updated.EmbeddingEnabled = *providers.EmbeddingEnabled
+		}
+		if providers.EmbeddingHistory != nil {
+			updated.EmbeddingHistory = *providers.EmbeddingHistory
+		}
+		if providers.EmbeddingSkills != nil {
+			updated.EmbeddingSkills = *providers.EmbeddingSkills
+		}
+		if providers.STTBaseURL != nil {
+			baseURL := strings.TrimSpace(*providers.STTBaseURL)
+			if baseURL != "" && !embedding.ValidBaseURL(baseURL) {
+				return ErrTranscriptionURL
+			}
+			updated.STTBaseURL = strings.TrimRight(baseURL, "/")
+			if updated.STTBaseURL == "" || updated.STTBaseURL != strings.TrimRight(strings.TrimSpace(current.STTBaseURL), "/") {
+				updated.STTAPIKey = ""
+			}
+		}
+		if providers.STTModel != nil {
+			updated.STTModel = strings.TrimSpace(*providers.STTModel)
+		}
+		if providers.STTEnabled != nil {
+			updated.STTEnabled = *providers.STTEnabled
+		}
+		if providers.STTBaseURL != nil || providers.STTModel != nil || providers.STTEnabled != nil {
+			if err := updated.ValidateTranscription(); err != nil {
+				return err
+			}
+		}
 	}
 	if updated.VectorBackend == "" {
 		updated.VectorBackend = embedding.DefaultBackend

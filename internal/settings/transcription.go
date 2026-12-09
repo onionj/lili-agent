@@ -28,15 +28,20 @@ func TranscriptionDefaults(env *envs.Env) Settings {
 	return st
 }
 
-func (s Settings) Transcriber() attachments.Transcriber {
-	if !s.STTEnabled {
-		return attachments.Transcriber{}
-	}
+// TranscriptionConnection returns the selected connection even while transcription is off.
+func (s Settings) TranscriptionConnection() (string, string) {
 	baseURL, key := strings.TrimSpace(s.STTBaseURL), s.STTAPIKey
 	if baseURL == "" {
 		baseURL, key = strings.TrimSpace(s.RouterBaseURL), s.RouterAPIKey
 	}
-	baseURL = strings.TrimRight(baseURL, "/")
+	return strings.TrimRight(baseURL, "/"), key
+}
+
+func (s Settings) Transcriber() attachments.Transcriber {
+	if !s.STTEnabled {
+		return attachments.Transcriber{}
+	}
+	baseURL, key := s.TranscriptionConnection()
 	model := strings.TrimSpace(s.STTModel)
 	if model == "" && baseURL == "https://api.openai.com/v1" {
 		model = OpenAITranscriptionModel

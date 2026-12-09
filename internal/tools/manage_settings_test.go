@@ -50,6 +50,83 @@ func TestModelCannotChangeSafetyGuard(t *testing.T) {
 	require.NotEqual(t, "test", store.Get().RouterModel)
 }
 
+func TestManageSettingsSeparateProviderConnections(t *testing.T) {
+	ctx := t.Context()
+	db, err := sql.Open("sqlite", ":memory:")
+	require.NoError(t, err)
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	env := &envs.Env{
+		RouterBaseURL: "https://chat.example/v1", RouterAPIKey: "chat-secret",
+		EmbeddingBaseURL: "https://embedding.example/v1", EmbeddingAPIKey: "embedding-secret",
+		STTBaseURL: "https://voice.example/v1", STTAPIKey: "speech-secret",
+	}
+	store, err := settings.NewStore(db, env)
+	require.NoError(t, err)
+	tool := NewManageSettingsTool(store)
+	call := func(body string) (any, error) {
+		return tool.Execute(ctx, json.RawMessage(body))
+	}
+	_, err = call(`{"action":"update_embedding","embedding_base_url":"https://embedding.example/v1/","stt_base_url":"","stt_enabled":false,"max_tool_iterations":0,"default_language":"fa"}`)
+	require.NoError(t, err)
+	require.Equal(t, "embedding-secret", store.Get().EmbeddingAPIKey)
+	require.Equal(t, "speech-secret", store.Get().STTAPIKey)
+	require.Equal(t, "https://voice.example/v1", store.Get().STTBaseURL)
+	require.Equal(t, "en", store.Get().DefaultLanguage)
+	require.Equal(t, 100, store.Get().MaxToolIterations)
+
+	_, err = call(`{"action":"update_embedding","embedding_base_url":" http://127.0.0.1:11434/v1/ ","embedding_model":"bge-m3","embedding_enabled":true}`)
+	require.NoError(t, err)
+	_, err = call(`{"action":"update_stt","stt_base_url":"https://speech.example/v1/","stt_model":"whisper","stt_enabled":true,"embedding_base_url":"","embedding_enabled":false}`)
+	require.NoError(t, err)
+	reloaded, err := settings.NewStore(db, env)
+	require.NoError(t, err)
+	got := reloaded.Get()
+	embeddingURL, embeddingKey := got.EmbeddingConnection()
+	require.Equal(t, "http://127.0.0.1:11434/v1", embeddingURL)
+	require.Empty(t, embeddingKey)
+	require.Equal(t, "bge-m3", got.EmbeddingModel)
+	require.True(t, got.EmbeddingEnabled)
+	require.Equal(t, "https://speech.example/v1", got.Transcriber().BaseURL)
+	require.Equal(t, "whisper", got.Transcriber().Model)
+	require.Empty(t, got.Transcriber().APIKey)
+	result, err := NewManageSettingsTool(reloaded).Execute(ctx, json.RawMessage(`{"action":"get"}`))
+	require.NoError(t, err)
+	require.Equal(t, embeddingURL, result.(map[string]any)["embedding_base_url"])
+	require.Equal(t, got.Transcriber().BaseURL, result.(map[string]any)["stt_base_url"])
+	payload, err := json.Marshal(result)
+	require.NoError(t, err)
+	require.NotContains(t, string(payload), "secret")
+
+	for _, invalid := range []string{
+		`{"action":"update_embedding","embedding_base_url":"file:///tmp/index","stt_model":"other"}`,
+		`{"action":"update_embedding","embedding_base_url":"/"}`,
+		`{"action":"update_stt","stt_base_url":"https://user:pass@bad.example/v1","embedding_enabled":false}`,
+		`{"action":"update_stt","stt_model":""}`,
+	} {
+		_, err = call(invalid)
+		require.Error(t, err)
+		require.Equal(t, got, store.Get())
+	}
+
+	_, err = call(`{"action":"update","embedding_base_url":"","stt_base_url":"","embedding_enabled":false,"stt_enabled":false}`)
+	require.ErrorContains(t, err, "use update_embedding or update_stt")
+	_, err = call(`{"action":"update","default_language":"en","embedding_base_url":"","stt_base_url":"","embedding_enabled":false,"stt_enabled":false}`)
+	require.NoError(t, err)
+	require.Equal(t, got, store.Get())
+
+	_, err = call(`{"action":"update_embedding","embedding_base_url":""}`)
+	require.NoError(t, err)
+	_, err = call(`{"action":"update_stt","stt_base_url":""}`)
+	require.NoError(t, err)
+	got = store.Get()
+	embeddingURL, embeddingKey = got.EmbeddingConnection()
+	require.Equal(t, env.RouterBaseURL, embeddingURL)
+	require.Equal(t, env.RouterAPIKey, embeddingKey)
+	require.Equal(t, env.RouterBaseURL, got.Transcriber().BaseURL)
+	require.Equal(t, env.RouterAPIKey, got.Transcriber().APIKey)
+}
+
 func TestManageSettingsToolIterationLimitPersists(t *testing.T) {
 	override, unlimited := 60, 0
 	for _, tt := range []struct {

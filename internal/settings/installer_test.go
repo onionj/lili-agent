@@ -72,6 +72,7 @@ func TestStaleModelUpdatePreservesOperatorAccess(t *testing.T) {
 	operator := stale
 	operator.TelegramAllowedUsers = ""
 	operator.RouterAPIKey = "rotated"
+	operator.EmbeddingHistory = false
 	require.NoError(t, store.Update(ctx, operator))
 	stale.RouterModel = "new-model"
 	require.NoError(t, store.UpdateFromModel(ctx, stale))
@@ -79,5 +80,6 @@ func TestStaleModelUpdatePreservesOperatorAccess(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, reopened.Get().TelegramAllowedUsers)
 	require.Equal(t, "rotated", reopened.Get().RouterAPIKey)
+	require.False(t, reopened.Get().EmbeddingHistory)
 	require.Equal(t, "new-model", reopened.Get().RouterModel)
 }
