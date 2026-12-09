@@ -193,7 +193,6 @@ waitForTyping:
 				break waitForTyping
 			}
 			edited = edited || path == "/editMessageText"
-			// The original turn also edits its progress message before the callback.
 			if path == "/answerCallbackQuery" {
 				edited = false
 			}

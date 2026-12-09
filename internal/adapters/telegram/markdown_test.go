@@ -11,19 +11,23 @@ import (
 )
 
 type markdownRequest struct {
-	method  string
-	payload sendMessagePayload
+	method    string
+	payload   sendMessagePayload
+	messageID int
 }
 
 func markdownTestBot(t *testing.T, rejectHTML bool) (*Bot, *[]markdownRequest) {
 	t.Helper()
 	var requests []markdownRequest
 	client := &http.Client{Transport: startupTransport(func(req *http.Request) (*http.Response, error) {
-		var payload sendMessagePayload
+		var payload struct {
+			sendMessagePayload
+			MessageID int `json:"message_id"`
+		}
 		if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
 			return nil, err
 		}
-		requests = append(requests, markdownRequest{req.URL.Path, payload})
+		requests = append(requests, markdownRequest{req.URL.Path, payload.sendMessagePayload, payload.MessageID})
 		if rejectHTML && payload.ParseMode == "HTML" {
 			return &http.Response{StatusCode: http.StatusBadRequest, Body: io.NopCloser(strings.NewReader(`{"ok":false,"description":"Bad Request: can't parse entities"}`))}, nil
 		}
@@ -48,12 +52,15 @@ func TestTelegramRepliesRenderMarkdownLinks(t *testing.T) {
 
 	conversation.statusID = 123
 	conversation.Answer(t.Context(), markdown)
-	require.Len(t, *requests, 2)
-	require.Equal(t, "/editMessageText", (*requests)[1].method)
-	edited := (*requests)[1].payload
-	require.Equal(t, int64(-123), edited.ChatID)
-	require.Equal(t, "HTML", edited.ParseMode)
-	require.Equal(t, want, edited.Text)
+	require.Len(t, *requests, 3)
+	require.Equal(t, "/sendMessage", (*requests)[1].method)
+	sent = (*requests)[1].payload
+	require.Equal(t, int64(-123), sent.ChatID)
+	require.Equal(t, 77, sent.MessageThreadID)
+	require.Equal(t, "HTML", sent.ParseMode)
+	require.Equal(t, want, sent.Text)
+	require.Equal(t, "/deleteMessage", (*requests)[2].method)
+	require.Equal(t, 123, (*requests)[2].messageID)
 }
 
 func TestTelegramMarkdownRendersTablesAndPreservesEscaping(t *testing.T) {
@@ -85,7 +92,7 @@ func TestTelegramMarkdownRendersTablesAndPreservesEscaping(t *testing.T) {
 	require.Contains(t, got, "<pre><code>*literal* &lt;tag&gt;\n</code></pre>")
 }
 
-func TestTelegramLongTableKeepsRenderedRowsAfterStatusEdit(t *testing.T) {
+func TestTelegramLongTableKeepsRenderedRowsInNewMessages(t *testing.T) {
 	bot, requests := markdownTestBot(t, false)
 	conversation := &conversation{bot: bot, telegramTarget: telegramTarget{chatID: -123, threadID: 77}, statusID: 123}
 	row := "| Start | " + strings.Repeat("界", 700) + " |\n"
@@ -93,15 +100,13 @@ func TestTelegramLongTableKeepsRenderedRowsAfterStatusEdit(t *testing.T) {
 
 	conversation.Answer(t.Context(), markdown)
 	require.Greater(t, len(*requests), 1)
-	require.Equal(t, "/editMessageText", (*requests)[0].method)
+	require.Equal(t, "/deleteMessage", (*requests)[len(*requests)-1].method)
 	var output strings.Builder
-	for index, request := range *requests {
+	for _, request := range (*requests)[:len(*requests)-1] {
 		reply := request.payload
 		require.Equal(t, "HTML", reply.ParseMode)
-		if index > 0 {
-			require.Equal(t, "/sendMessage", request.method)
-			require.Equal(t, 77, reply.MessageThreadID)
-		}
+		require.Equal(t, "/sendMessage", request.method)
+		require.Equal(t, 77, reply.MessageThreadID)
 		require.LessOrEqual(t, len(reply.Text), maxTelegramChunk)
 		output.WriteString(reply.Text)
 	}
@@ -120,11 +125,30 @@ func TestTelegramRepliesRetryPlainTextIfHTMLIsRejected(t *testing.T) {
 		conversation := &conversation{bot: bot, telegramTarget: telegramTarget{chatID: -123, threadID: 77}, statusID: statusID}
 		conversation.Answer(t.Context(), markdown)
 
-		require.Len(t, *requests, 2)
+		wantRequests := 2
+		if statusID != 0 {
+			wantRequests++
+		}
+		require.Len(t, *requests, wantRequests)
 		first, retry := (*requests)[0], (*requests)[1]
-		require.Equal(t, first.method, retry.method)
+		require.Equal(t, "/sendMessage", first.method)
+		require.Equal(t, "/sendMessage", retry.method)
 		require.Equal(t, "HTML", first.payload.ParseMode)
 		require.Empty(t, retry.payload.ParseMode)
 		require.Equal(t, markdown, retry.payload.Text)
 	}
+}
+
+func TestTelegramFailedFinalSendKeepsProgressMessage(t *testing.T) {
+	var requests []string
+	bot := &Bot{apiBaseURL: "https://example.com", httpClient: &http.Client{Transport: startupTransport(func(req *http.Request) (*http.Response, error) {
+		requests = append(requests, req.URL.Path)
+		return &http.Response{StatusCode: http.StatusForbidden, Body: io.NopCloser(strings.NewReader(`{"ok":false,"description":"Forbidden"}`))}, nil
+	})}}
+	view := &conversation{bot: bot, telegramTarget: telegramTarget{chatID: -123, threadID: 77}, statusID: 123}
+	view.Answer(t.Context(), "The answer is ready.")
+	view.Close(false)
+
+	require.Equal(t, []string{"/sendMessage"}, requests)
+	require.Equal(t, 123, view.statusID)
 }

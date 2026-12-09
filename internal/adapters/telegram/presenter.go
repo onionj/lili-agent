@@ -40,7 +40,7 @@ func (v *conversation) Progress(ctx context.Context, ev transport.ChatEvent) err
 		at := retry.NextAt.UTC().Format("15:04:05 UTC")
 		label := fmt.Sprintf(b.text(locale.RetryScheduled), retry.Attempt, retry.Limit, at)
 		if v.retryID == 0 {
-			v.retryID = b.sendInitialMessage(ctx, chatID, threadID, label)
+			v.retryID = b.sendProgressMessage(ctx, chatID, threadID, label)
 		} else {
 			b.editMessageContext(ctx, chatID, v.retryID, label)
 		}
@@ -61,7 +61,7 @@ func (v *conversation) Progress(ctx context.Context, ev transport.ChatEvent) err
 
 		if v.statusID == 0 {
 			// Only send the status message on the first real tool execution
-			v.statusID = b.sendInitialMessage(ctx, chatID, threadID, b.renderStepsMessage(v.steps))
+			v.statusID = b.sendProgressMessage(ctx, chatID, threadID, b.renderStepsMessage(v.steps))
 			v.refreshTyping()
 			v.lastEdit = time.Now()
 		} else if time.Since(v.lastEdit) >= 1200*time.Millisecond {
@@ -122,11 +122,20 @@ func (v *conversation) Answer(ctx context.Context, finalText string) {
 func (v *conversation) Reply(ctx context.Context, finalText string) {
 	b, chatID, threadID := v.bot, v.chatID, v.threadID
 	messages := formatTelegramMessages(finalText)
-	if len(messages) > 0 && v.statusID != 0 && b.editTelegramMessage(ctx, chatID, v.statusID, messages[0]) {
-		messages = messages[1:]
+	if len(messages) == 0 {
+		return
 	}
-	_ = b.sendTelegramReplies(ctx, chatID, threadID, messages)
-	v.statusID = 0
+	// Sending a new message lets Telegram notify users who left the chat during the turn.
+	if err := b.sendTelegramReplies(ctx, chatID, threadID, messages); err != nil {
+		if ctx.Err() == nil && b.logger != nil {
+			b.logger.Warn("could not send Telegram reply", map[string]any{"error": err.Error()})
+		}
+		return
+	}
+	if v.statusID != 0 {
+		b.deleteMessage(chatID, v.statusID)
+		v.statusID = 0
+	}
 }
 
 func (v *conversation) File(ctx context.Context, file *os.File, info os.FileInfo, output *agent.ChatFile) error {

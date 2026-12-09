@@ -595,14 +595,19 @@ func testTelegramTypingWhileBrowserViewsSession(t *testing.T, topicID, typingTop
 	require.Contains(t, response.Body.String(), `"running":true`)
 	expectRequest("/sendChatAction")
 	close(model.finish)
-	expectRequest("/editMessageText")
-	require.Equal(t, topicID, (<-replies).MessageThreadID) // The final edit keeps this message's topic.
+	expectRequest("/sendMessage")
+	progress := <-replies
+	require.Equal(t, topicID, progress.MessageThreadID)
+	require.True(t, progress.DisableNotification)
 	select {
 	case reply := <-replies:
 		require.Equal(t, "The answer is ready.", reply.Text)
+		require.Equal(t, topicID, reply.MessageThreadID)
+		require.False(t, reply.DisableNotification)
 	case <-time.After(2 * time.Second):
 		t.Fatal("missing final Telegram reply")
 	}
+	expectRequest("/deleteMessage")
 }
 
 func TestTelegramRequiresValidNumericAllowlist(t *testing.T) {

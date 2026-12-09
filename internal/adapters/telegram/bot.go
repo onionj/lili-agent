@@ -93,11 +93,12 @@ type apiResponse[T any] struct {
 }
 
 type sendMessagePayload struct {
-	ChatID          int64                 `json:"chat_id"`
-	MessageThreadID int                   `json:"message_thread_id,omitempty"`
-	Text            string                `json:"text"`
-	ParseMode       string                `json:"parse_mode,omitempty"`
-	ReplyMarkup     *InlineKeyboardMarkup `json:"reply_markup,omitempty"`
+	ChatID              int64                 `json:"chat_id"`
+	MessageThreadID     int                   `json:"message_thread_id,omitempty"`
+	Text                string                `json:"text"`
+	ParseMode           string                `json:"parse_mode,omitempty"`
+	DisableNotification bool                  `json:"disable_notification,omitempty"`
+	ReplyMarkup         *InlineKeyboardMarkup `json:"reply_markup,omitempty"`
 }
 
 type sendActionPayload struct {
@@ -588,19 +589,19 @@ func (b *Bot) telegramRequestError(method string, err error) error {
 	return fmt.Errorf("telegram %s: %s", method, message)
 }
 
-func (b *Bot) sendInitialMessage(ctx context.Context, chatID int64, threadID int, text string) int {
+func (b *Bot) sendProgressMessage(ctx context.Context, chatID int64, threadID int, text string) int {
 	messages := formatTelegramMessages(text)
 	if len(messages) != 1 {
 		return 0
 	}
-	messageID, _ := b.sendTelegramMessage(ctx, chatID, threadID, messages[0])
+	messageID, _ := b.sendTelegramMessage(ctx, chatID, threadID, messages[0], true)
 	return messageID
 }
 
-func (b *Bot) sendTelegramMessage(ctx context.Context, chatID int64, threadID int, message telegramMessage) (int, error) {
+func (b *Bot) sendTelegramMessage(ctx context.Context, chatID int64, threadID int, message telegramMessage, silent bool) (int, error) {
 	payload := sendMessagePayload{
 		ChatID: chatID, MessageThreadID: threadID,
-		Text: message.html, ParseMode: "HTML",
+		Text: message.html, ParseMode: "HTML", DisableNotification: silent,
 	}
 	apiResp, err := b.sendMessageRequest(ctx, payload)
 	if err != nil {
@@ -750,7 +751,7 @@ func (b *Bot) sendReplyContext(ctx context.Context, chatID int64, threadID int, 
 
 func (b *Bot) sendTelegramReplies(ctx context.Context, chatID int64, threadID int, messages []telegramMessage) error {
 	for _, message := range messages {
-		if _, err := b.sendTelegramMessage(ctx, chatID, threadID, message); err != nil {
+		if _, err := b.sendTelegramMessage(ctx, chatID, threadID, message, false); err != nil {
 			return err
 		}
 	}
