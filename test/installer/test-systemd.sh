@@ -82,6 +82,9 @@ cmp "$root/original.env" "$root/$first/.env"
 grep -Fq '/refresh_memory' "$guide"
 printf '\nLocal customization fixture.\n' >> "$guide"
 cp "$guide" "$root/custom-guide.md"
+mkdir -- "${guide%/*}/references"
+printf '%s\n' 'Local reference fixture.' > "$root/custom-reference.md"
+cp "$root/custom-reference.md" "${guide%/*}/references/local.md"
 test "$(systemctl show "lili-agent-$first.service" --property=ProtectSystem --value)" = no
 test "$(systemctl show "lili-agent-$first.service" --property=ProtectHome --value)" = no
 test "$(systemctl show "lili-agent-$first.service" --property=NoNewPrivileges --value)" = no
@@ -91,7 +94,14 @@ ln -s "$root_probe" "$workspace/probe-link"
 ln "$root_probe" "$workspace/probe-hardlink"
 bash "$installer" --instance "$first" --non-interactive --binary "$binary" --access isolated
 grep -Fxq 'LILI_ACCESS_MODE=isolated' "$root/$first/.env"
-cmp "$root/custom-guide.md" "$guide"
+grep -Fq 'This guide ships with the installed Lili version' "$guide"
+! grep -Fq 'Local customization fixture.' "$guide" || exit 1
+shopt -s nullglob
+local_guides=("$workspace/skills/"lili-agent-local-*)
+test "${#local_guides[@]}" = 1
+cmp "$root/custom-guide.md" "${local_guides[0]}/SKILL.md"
+cmp "$root/custom-reference.md" "${local_guides[0]}/references/local.md"
+runuser -u "lili-agent-$first" -- test -r "${local_guides[0]}/references/local.md"
 test "$(systemctl show "lili-agent-$first.service" --property=ProtectSystem --value)" = strict
 test "$(systemctl show "lili-agent-$first.service" --property=NoNewPrivileges --value)" = yes
 test "$(systemctl show "lili-agent-$first.service" --property=User --value)" = "lili-agent-$first"
@@ -100,6 +110,10 @@ test "$(stat -c %u "$root_probe")" = 0
 test "$(stat -c %u "$workspace/probe-link")" = 0
 curl -fsS "http://127.0.0.1:${ports[0]}/login" >/dev/null
 bash "$installer" --instance "$first" --non-interactive --binary "$binary" --access host
+local_guides=("$workspace/skills/"lili-agent-local-*)
+test "${#local_guides[@]}" = 1
+cmp "$root/custom-guide.md" "${local_guides[0]}/SKILL.md"
+cmp "$root/custom-reference.md" "${local_guides[0]}/references/local.md"
 test "$(systemctl show "lili-agent-$first.service" --property=User --value)" = root
 test "$(stat -c %u "$workspace/fixture.txt")" = 0
 cmp "$root_probe" "$workspace/fixture.txt"
