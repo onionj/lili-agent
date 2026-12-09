@@ -55,7 +55,7 @@ func TestPanelSearchAndPagination(t *testing.T) {
 	}
 
 	firstMemoryPage := get("/memories?q=orchard", "")
-	require.Contains(t, firstMemoryPage, "55 results")
+	require.Contains(t, firstMemoryPage, "Results (55)")
 	require.Contains(t, firstMemoryPage, "page=3&amp;q=orchard")
 	require.Contains(t, firstMemoryPage, "Last page")
 	require.Contains(t, firstMemoryPage, "orchard fact 55")
@@ -66,16 +66,16 @@ func TestPanelSearchAndPagination(t *testing.T) {
 	require.Contains(t, memoryTail, "page=2&amp;q=orchard")
 	require.NotContains(t, memoryTail, "Last page")
 	require.NotContains(t, memoryTail, "<html")
-	require.Contains(t, get("/memories?q=xylophone&page=9", "memory-results"), "0 results")
+	require.Contains(t, get("/memories?q=xylophone&page=9", "memory-results"), "Results (0)")
 
 	firstSkillPage := get("/skills", "")
-	require.Contains(t, firstSkillPage, "55 skills")
+	require.Contains(t, firstSkillPage, "Skills (55)")
 	require.Contains(t, firstSkillPage, "/skills?page=3")
 	require.Contains(t, firstSkillPage, "Last page")
 	require.Contains(t, firstSkillPage, "fixture-skill-01")
 	require.NotContains(t, firstSkillPage, "fixture-skill-55")
 	skillTail := get("/skills?q=orchard&page=3", "skill-results")
-	require.Contains(t, skillTail, "55 results")
+	require.Contains(t, skillTail, "Results (55)")
 	require.Contains(t, skillTail, "fixture-skill-55")
 	require.NotContains(t, skillTail, "Private body")
 	require.NotContains(t, skillTail, "<html")

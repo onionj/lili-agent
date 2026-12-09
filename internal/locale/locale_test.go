@@ -1,11 +1,28 @@
 package locale
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 )
+
+func TestEnglishPanelCountsUseLabels(t *testing.T) {
+	for _, entry := range []struct {
+		message *Message
+		label   string
+	}{
+		{PanelResultCount, "Results"},
+		{PanelMemoryCount, "Memories"},
+		{PanelSkillCount, "Skills"},
+	} {
+		got := fmt.Sprintf(Text("en", entry.message), "1")
+		if want := entry.label + " (1)"; got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+}
 
 func TestLocaleCoverage(t *testing.T) {
 	if len(messages) == 0 || len(resolve("fa").messages) == 0 {
