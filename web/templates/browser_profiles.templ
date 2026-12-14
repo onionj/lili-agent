@@ -249,6 +249,8 @@ templ browserProfileRow(r browser.ProfileRow, revision int, titles map[string]st
 						@profileClear(r, revision, site.Site)
 					</div>
 				}
+			}
+			if len(r.Active) == 0 && (r.Bytes > 0 || len(r.Sites) > 0) {
 				@profileClear(r, revision, "")
 			}
 			if r.ID!="" && r.ID!="shared" {

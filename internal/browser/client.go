@@ -86,6 +86,7 @@ type Action struct {
 	Y             *int        `json:"y,omitempty"`
 	Script        string      `json:"script,omitempty"`
 	Private       bool        `json:"private,omitempty"`
+	Temporary     bool        `json:"temporary,omitempty"`
 	Viewport      string      `json:"viewport,omitempty"`
 	Accept        *bool       `json:"accept,omitempty"`
 	ColorScheme   string      `json:"color_scheme,omitempty"`

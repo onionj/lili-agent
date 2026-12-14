@@ -74,6 +74,7 @@ func (t *BrowserTool) Parameters() map[string]any {
 		"text":           map[string]any{"type": "string", "description": "inspect: visible, enabled, checked or box with ref or CSS selector. Use count or text with CSS selector. frame: text is iframe selector or main to return. network: recent failed requests. accessibility: automated page checks. pdf: save current page. locate: use a short phrase in the page language for ranked controls. Verify the destination. wait_for also accepts network-idle, ready-state or content-loaded. hover: for hidden row controls supply just the visible row text instead of a checkbox ref. find: search long pages beyond the excerpt with nearby lines and refs, up to 4 literal terms separated by |. read: optional label filter. wait_for: prefer button:NAME or link:NAME for enabled controls. Also case-sensitive text, gone:TEXT, url:PATH or changed (10s). batch: 2-8 lines using current refs, e.g. fill e1 Alice\nselect e2 csv\ncheck e3\nuncheck e4\nclick e5. Click only last. To submit by keyboard use fill e1 Alice\nenter e1 in one batch. For select_option, the option value. fill replaces text. type enters public text character by character at the caret for keyboard-driven editors. Hand private input to the user."},
 	}}
 	props := schema["properties"].(map[string]any)
+	props["temporary"] = map[string]any{"type": "boolean", "description": "Use with open for a one-off public visit in a standalone chat. Starts without saved sign-ins and discards the profile when closed. Omit for sign-in, persistent work, scheduled jobs, or to reuse a saved browser already open."}
 	props["mode"] = map[string]any{"type": "string", "description": "open/read/find: visible for fast text search in large docs, article for prose (no refs). open/read interactive for controls only. Omit for text with refs. look/screenshot: full page or annotated refs, or omit mode and use selector to crop."}
 	props["selector"] = map[string]any{"type": "string", "description": "Optional CSS scope for read or wait_for (text hidden waits for disappearance), or exact CSS instead of ref for click, hover, fill, type, press, inspect or screenshot. Use standard CSS, no :has-text or >> nth=."}
 	act := props["action"].(map[string]any)
@@ -84,7 +85,7 @@ func (t *BrowserTool) Parameters() map[string]any {
 		}
 	}
 	act["enum"] = available
-	for field, capability := range map[string]string{"script": "run_script", "accept": "handle_dialog", "viewport": "set_environment", "width": "set_environment", "height": "set_environment", "color_scheme": "color_scheme", "reduced_motion": "reduced_motion", "private": "private", "attachment": "upload"} {
+	for field, capability := range map[string]string{"script": "run_script", "accept": "handle_dialog", "viewport": "set_environment", "width": "set_environment", "height": "set_environment", "color_scheme": "color_scheme", "reduced_motion": "reduced_motion", "private": "private", "temporary": "temporary", "attachment": "upload"} {
 		if t.client == nil || !t.client.Supports(capability) {
 			delete(props, field)
 		}
@@ -104,6 +105,9 @@ func parseBrowserAction(raw json.RawMessage) (browser.Action, error) {
 	}
 	if act.Private && act.Action != "new_tab" {
 		return act, errors.New("private applies only to new_tab")
+	}
+	if act.Temporary && act.Action != "open" {
+		return act, errors.New("temporary applies only to open")
 	}
 	if act.Action == "look" || act.Action == "screenshot" {
 		if act.Mode != "" && act.Mode != "full" && act.Mode != "annotated" {

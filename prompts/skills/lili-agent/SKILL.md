@@ -26,7 +26,7 @@ Read runtime settings with manage_settings before explaining a configuration pro
 
 ## Shared browser
 
-Use the browser tool for interactive pages. Read the current page and click its refs. Close temporary tabs when done. Ask for handoff for sign-in, private input or checkout. Never collect passwords or tokens in chat. Do not promise that external popup tabs are visible.
+Use the browser tool for interactive pages. For a one-off public visit, open with temporary=true and close that browser when done. Use a saved browser for sign-in and work that must continue later. Read the current page and click its refs. Close extra tabs when done. Ask for handoff for sign-in, private input or checkout. Never collect passwords or tokens in chat. Do not promise that external popup tabs are visible.
 
 Lili uses a dedicated PinchTab server with Chrome. Read `skills/lili-agent/browser.md` for setup and check manage_settings for the current connection. Set browser_url to the address reachable from Lili, then call manage_settings with action import_credential and credential browser_token. Lili reads the deployment's private browser.env or .env, matches the address, and enables browsing. Use this action directly without reading the token yourself. Verify by opening an allowed page before claiming success. Use an unprivileged worker, explicit instance strategy, allowed domains, screencast, a private endpoint, and a unique token per installation. Check browser_sessions before closing anything. Sharing a profile grants access to its signed-in sites. Only clear it on explicit request after closing its active sessions.
 

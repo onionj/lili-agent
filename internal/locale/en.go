@@ -34,7 +34,7 @@ var (
 	BrowserClearConfirm         = defineMessage("Clear all site data for this chat? Close its browser first.")
 	BrowserClearSession         = defineMessage("Clear all sites in this chat")
 	BrowserClearSite            = defineMessage("Clear site data")
-	BrowserStorageEmpty         = defineMessage("No saved cookies or local storage.")
+	BrowserStorageEmpty         = defineMessage("Storage details by site are unavailable.")
 	BrowserStorage              = defineMessage("Stored browser data")
 	ScheduleToolsets            = defineMessage("Allowed tools")
 	ScheduleToolsetsInherit     = defineMessage("All available tools (default)")

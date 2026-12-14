@@ -10,9 +10,23 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/onionj/lili-agent/internal/agent"
+	"github.com/onionj/lili-agent/internal/browser"
 	"github.com/onionj/lili-agent/internal/locale"
 	"github.com/stretchr/testify/require"
 )
+
+func TestBrowserInventoryCanClearInactiveProfileWithoutSiteDetails(t *testing.T) {
+	inv := browser.Inventory{Storage: []browser.StoredSession{{Session: "chat-example", Bytes: 148 << 20}}}
+	var html bytes.Buffer
+	require.NoError(t, BrowserInventory(inv, nil, false, nil).Render(t.Context(), &html))
+	require.Contains(t, html.String(), "148.0 MiB")
+	require.Contains(t, html.String(), `value="clear_session"`)
+
+	inv.Sessions = []browser.ActiveSession{{Session: "chat-example"}}
+	html.Reset()
+	require.NoError(t, BrowserInventory(inv, nil, false, nil).Render(t.Context(), &html))
+	require.NotContains(t, html.String(), `value="clear_session"`)
+}
 
 func TestBrowserViewerHandoffAndMobileInput(t *testing.T) {
 	node, err := exec.LookPath("node")

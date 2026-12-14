@@ -33,7 +33,7 @@ var persianMessages = translations{
 	BrowserClearConfirm:         "داده‌های همهٔ سایت‌های این چت پاک شود؟ ابتدا مرورگر آن را ببندید.",
 	BrowserClearSession:         "پاک کردن همهٔ سایت‌های این چت",
 	BrowserClearSite:            "پاک کردن دادهٔ سایت",
-	BrowserStorageEmpty:         "کوکی یا داده‌ای از سایت‌ها ذخیره نشده است.",
+	BrowserStorageEmpty:         "جزئیات فضای ذخیره‌سازی به تفکیک سایت در دسترس نیست.",
 	BrowserStorage:              "داده‌های ذخیره‌شدهٔ مرورگر",
 	ScheduleToolsets:            "ابزارهای مجاز",
 	ScheduleToolsetsInherit:     "همهٔ ابزارهای در دسترس (پیش‌فرض)",

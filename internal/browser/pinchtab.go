@@ -60,7 +60,7 @@ func newPinchTab(connection func() (string, string), dir string) *pinchTab {
 }
 func (*pinchTab) Supports(name string) bool {
 	switch name {
-	case "open", "href", "locate", "frame", "handle_dialog", "set_environment", "inspect", "network", "accessibility", "download", "download_status", "pdf", "find", "read", "batch", "look", "new_tab", "switch_tab", "close_tab", "list_tabs", "close", "handoff", "request_payment", "screenshot", "upload", "click", "double_click", "right_click", "click_at", "scroll_at", "scroll", "hover", "fill", "fill_fields", "type", "press", "select_option", "set_checked", "drag", "back", "forward", "reload", "wait_for":
+	case "open", "temporary", "href", "locate", "frame", "handle_dialog", "set_environment", "inspect", "network", "accessibility", "download", "download_status", "pdf", "find", "read", "batch", "look", "new_tab", "switch_tab", "close_tab", "list_tabs", "close", "handoff", "request_payment", "screenshot", "upload", "click", "double_click", "right_click", "click_at", "scroll_at", "scroll", "hover", "fill", "fill_fields", "type", "press", "select_option", "set_checked", "drag", "back", "forward", "reload", "wait_for":
 		return true
 	}
 	return false
@@ -175,7 +175,7 @@ func (p *pinchTab) close(ctx context.Context, id string) error {
 	return nil
 }
 func isMissing(err error) bool { var e *Error; return errors.As(err, &e) && e.Status == 404 }
-func (p *pinchTab) create(ctx context.Context, id, source string) (*ptSession, error) {
+func (p *pinchTab) create(ctx context.Context, id, source string, temporary bool) (*ptSession, error) {
 	if !ValidViewerSession(id) {
 		return nil, failure(400)
 	}
@@ -184,6 +184,9 @@ func (p *pinchTab) create(ctx context.Context, id, source string) (*ptSession, e
 		owner = source
 	}
 	key := p.catalog.key(owner)
+	if temporary {
+		key = "temporary:" + id
+	}
 	var instance string
 	active := map[string]bool{}
 	for _, s := range p.sessions {
@@ -197,7 +200,7 @@ func (p *pinchTab) create(ctx context.Context, id, source string) (*ptSession, e
 			return nil, failure(429)
 		}
 		name := ""
-		if !strings.HasPrefix(key, JobPrefix) {
+		if !temporary && !strings.HasPrefix(key, JobPrefix) {
 			name = p.catalog.Names[key]
 			if name == "" {
 				name = "lili-" + uuid.NewString()
@@ -412,10 +415,13 @@ func (p *pinchTab) Execute(ctx context.Context, id, source string, a Action) (Ac
 	if err := p.ready(ctx); err != nil {
 		return result, err
 	}
-	if !p.Supports(a.Action) || a.Private {
+	if !p.Supports(a.Action) || a.Action == "temporary" || a.Private {
 		return result, errors.New("action not supported by this browser provider")
 	}
 	s := p.sessions[id]
+	if a.Temporary && (a.Action != "open" || source != "" || strings.HasPrefix(id, JobPrefix) || (s != nil && s.key != "temporary:"+id)) {
+		return result, errors.New("temporary applies to open in a standalone chat without an active saved browser; omit temporary to reuse that browser")
+	}
 	if s == nil {
 		if a.Action != "open" && a.Action != "new_tab" {
 			return result, failure(404)
@@ -424,7 +430,7 @@ func (p *pinchTab) Execute(ctx context.Context, id, source string, a Action) (Ac
 			return result, failure(400)
 		}
 		var err error
-		s, err = p.create(ctx, id, source)
+		s, err = p.create(ctx, id, source, a.Temporary)
 		if err != nil {
 			return result, err
 		}

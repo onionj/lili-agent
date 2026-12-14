@@ -13,6 +13,43 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestPinchTabTemporaryBrowsingDoesNotCreateSavedProfile(t *testing.T) {
+	var stopped atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/instances/start":
+			var body map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body["profileName"] != nil || body["profileId"] != nil {
+				t.Errorf("temporary browser requested a named profile: %v", body)
+			}
+			fmt.Fprint(w, `{"id":"inst_fake","status":"running"}`)
+		case "/instances/inst_fake/tabs/open":
+			fmt.Fprint(w, `{"tabId":"tab_public"}`)
+		case "/instances/inst_fake/tabs":
+			fmt.Fprint(w, `[{"id":"tab_public","url":"https://example.org"}]`)
+		case "/tabs/tab_public/snapshot":
+			fmt.Fprint(w, `{"nodes":[]}`)
+		case "/instances/inst_fake/stop":
+			stopped.Store(true)
+			fmt.Fprint(w, "{}")
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	p := newPinchTab(func() (string, string) { return srv.URL, testToken }, t.TempDir())
+	ctx := t.Context()
+	action := Action{Action: "open", URL: "https://example.org", Temporary: true}
+	_, err := p.Execute(ctx, "chat-public", "", action)
+	require.NoError(t, err)
+	require.Empty(t, p.catalog.Names)
+	_, err = p.Execute(ctx, "chat-public", "", Action{Action: "close"})
+	require.NoError(t, err)
+	require.True(t, stopped.Load())
+	require.Empty(t, p.sessions)
+}
+
 func TestPinchTabSessionIsolation(t *testing.T) {
 	var actions, opens int
 	var navigated atomic.Bool
