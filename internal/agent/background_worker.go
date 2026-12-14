@@ -63,7 +63,7 @@ type reviewCandidate struct {
 	sourceMessageID string
 	history         []llm.Message
 	tools           []ToolExecutionRecord
-	toolIterations  int
+	skillWork       bool
 	memoryWritten   bool
 	skillWritten    bool
 	request         llm.ChatRequest
@@ -75,7 +75,7 @@ type reviewCandidate struct {
 type reviewSession struct {
 	turn, delivered uint64
 	memoryTurns     int
-	skillIterations int
+	skillTurns      int
 	timer           *time.Timer
 	cancel          context.CancelFunc
 }
@@ -116,11 +116,11 @@ func (r *backgroundReviewer) recordDeliveredTurn(session *reviewSession, candida
 	}
 	if r.skillEvery > 0 {
 		if candidate.skillWritten {
-			session.skillIterations = 0
-		} else {
-			session.skillIterations += min(candidate.toolIterations, r.skillEvery-session.skillIterations)
+			session.skillTurns = 0
+		} else if candidate.skillWork && session.skillTurns < r.skillEvery {
+			session.skillTurns++
 		}
-		if session.skillIterations >= r.skillEvery {
+		if session.skillTurns >= r.skillEvery {
 			due |= skillReview
 		}
 	}
@@ -132,7 +132,7 @@ func (s *reviewSession) completeReview(mode reviewMode) {
 		s.memoryTurns = 0
 	}
 	if mode&skillReview != 0 {
-		s.skillIterations = 0
+		s.skillTurns = 0
 	}
 }
 
@@ -189,7 +189,7 @@ func (a *Agent) CompleteBackgroundReview(ctx context.Context, resp *AgentRespons
 	mode := r.recordDeliveredTurn(session, candidate)
 	fields := map[string]any{
 		"session_id": resp.SessionID, "memory_turns": session.memoryTurns, "memory_every": r.memoryEvery,
-		"skill_rounds": session.skillIterations, "skill_every": r.skillEvery,
+		"skill_turns": session.skillTurns, "skill_every": r.skillEvery,
 		"foreground_memory_write": candidate.memoryWritten, "foreground_skill_write": candidate.skillWritten,
 	}
 	if mode == 0 {

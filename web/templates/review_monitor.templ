@@ -51,7 +51,7 @@ templ ReviewMonitorPanel(m agent.ReviewMonitor, failed bool, session string) {
 		}
 		<div class="review-meters">
 			@reviewMeter(T(ctx, locale.ReviewMonitorMemory), T(ctx, locale.ReviewMonitorReplies), m.MemoryRemaining, m.MemoryEvery)
-			@reviewMeter(T(ctx, locale.ReviewMonitorSkills), T(ctx, locale.ReviewMonitorToolRounds), m.SkillRemaining, m.SkillEvery)
+			@reviewMeter(T(ctx, locale.ReviewMonitorSkills), T(ctx, locale.ReviewMonitorSkillTurns), m.SkillRemaining, m.SkillEvery)
 		</div>
 		if failed {
 			<p>{ T(ctx, locale.ReviewMonitorCouldNotLoadReviewHistory) }</p>

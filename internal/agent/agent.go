@@ -751,7 +751,7 @@ modelLoop:
 			memoryWritten, skillWritten := foregroundReviewWrites(executedTools)
 			review = &reviewCandidate{
 				turn: reviewTurn, user: userQuery, pinnedFacts: turnPins, sourceMessageID: sourceMessageID,
-				history: history, tools: executedTools, toolIterations: iterationCount - 1,
+				history: history, tools: executedTools, skillWork: skillReviewEligible(executedTools),
 				request: req, client: completionClient, stream: stream, final: assistantMsg,
 				memoryWritten: memoryWritten, skillWritten: skillWritten,
 			}

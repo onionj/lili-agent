@@ -122,6 +122,51 @@ func foregroundReviewWrites(records []ToolExecutionRecord) (memory, skill bool) 
 	return memory, skill
 }
 
+// Skill cadence counts a completed chat turn once, even when the work uses
+// many browser calls. Routine navigation alone provides no workflow signal.
+func skillReviewEligible(records []ToolExecutionRecord) bool {
+	for _, record := range records {
+		var args struct{ Action, Path string }
+		switch record.Name {
+		case "browser":
+			if json.Unmarshal([]byte(record.Arguments), &args) != nil {
+				continue
+			}
+			switch args.Action {
+			case "batch", "fill", "fill_fields", "select_option", "set_checked", "upload", "download", "pdf":
+			default:
+				continue
+			}
+		case "file_ops":
+			if json.Unmarshal([]byte(record.Arguments), &args) != nil ||
+				(args.Action != "write" && !(args.Action == "read" && strings.HasPrefix(args.Path, "skills/"))) {
+				continue
+			}
+		case "run_code":
+		default:
+			continue
+		}
+
+		result := strings.TrimSpace(record.Result)
+		if result == "" || result == "null" {
+			continue
+		}
+		if strings.HasPrefix(result, "{") {
+			var status struct {
+				Error   json.RawMessage
+				Success *bool
+			}
+			if json.Unmarshal([]byte(result), &status) != nil ||
+				(len(status.Error) > 0 && string(status.Error) != "null") ||
+				(status.Success != nil && !*status.Success) {
+				continue
+			}
+		}
+		return true
+	}
+	return false
+}
+
 func (a *Agent) gatherReviewInput(ctx context.Context, turn *reviewCandidate, mode reviewMode, files *tools.FileOpsTool) reviewInput {
 	input := reviewInput{Skills: make(map[string][]tools.ReviewSkillFile)}
 	var skills []string

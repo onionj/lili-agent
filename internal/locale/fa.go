@@ -478,7 +478,7 @@ var persianMessages = translations{
 	ReviewMonitorMemory:                                         "بررسی حافظه",
 	ReviewMonitorReplies:                                        "پاسخ",
 	ReviewMonitorSkills:                                         "بررسی اسکیل‌ها",
-	ReviewMonitorToolRounds:                                     "دور اجرای ابزار",
+	ReviewMonitorSkillTurns:                                     "پاسخ همراه با کار عملی",
 	ReviewMonitorCouldNotLoadReviewHistory:                      "تاریخچهٔ مرور در دسترس نیست.",
 	ReviewMonitorNoRecordedReviewsForThisConversation:           "هنوز مروری برای این گفتگو ثبت نشده است.",
 	ReviewMonitorReviewHistoryS:                                 "سابقهٔ مرور (%s)",

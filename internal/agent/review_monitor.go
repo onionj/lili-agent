@@ -51,7 +51,7 @@ func (a *Agent) ReviewMonitorPage(ctx context.Context, sessionID string, page in
 		m.MemoryRemaining, m.SkillRemaining = r.memoryEvery, r.skillEvery
 		if s := r.sessions[sessionID]; s != nil {
 			m.MemoryRemaining -= s.memoryTurns
-			m.SkillRemaining -= s.skillIterations
+			m.SkillRemaining -= s.skillTurns
 			m.Running = s.cancel != nil
 		}
 		r.mu.Unlock()

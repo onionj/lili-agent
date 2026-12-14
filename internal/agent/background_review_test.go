@@ -190,7 +190,7 @@ func TestBackgroundReviewDropsPlanWhenNewMessageArrives(t *testing.T) {
 	require.Equal(t, "interrupted", monitor.Runs[0].Outcome)
 }
 
-func TestBackgroundReviewPatchesSkillAfterToolIterations(t *testing.T) {
+func TestBackgroundReviewPatchesSkillAfterAQualifyingTurn(t *testing.T) {
 	ag, db := setupTestAgent(t, nil)
 	defer db.Close()
 	db.SetMaxOpenConns(1)
@@ -229,7 +229,7 @@ func TestBackgroundReviewPatchesSkillAfterToolIterations(t *testing.T) {
 			return testReviewResponse(`{"skill":{"name":"news-post","edits":[{"path":"SKILL.md","before":"Send headline first.","after":"Put the headline in the photo caption. See references/photo-posts.md."},{"path":"references/photo-posts.md","after":"Check that the caption starts with the headline and retains the image credit.\n"}]}}`), nil
 		},
 	}
-	ag.EnableBackgroundReviewCadence(2, 2, 0, func(_ context.Context, text string) error { notices <- text; return nil })
+	ag.EnableBackgroundReviewCadence(2, 1, 0, func(_ context.Context, text string) error { notices <- text; return nil })
 	defer ag.StopBackgroundReview()
 	resp, err := ag.Process(ctx, chat, "For future photo posts, the headline goes in the photo caption.")
 	require.NoError(t, err)

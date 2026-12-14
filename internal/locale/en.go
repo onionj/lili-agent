@@ -479,7 +479,7 @@ var (
 	ReviewMonitorMemory                                         = defineMessage("Memory")
 	ReviewMonitorReplies                                        = defineMessage("replies")
 	ReviewMonitorSkills                                         = defineMessage("Skills")
-	ReviewMonitorToolRounds                                     = defineMessage("tool rounds")
+	ReviewMonitorSkillTurns                                     = defineMessage("workflow replies")
 	ReviewMonitorCouldNotLoadReviewHistory                      = defineMessage("Could not load review history.")
 	ReviewMonitorNoRecordedReviewsForThisConversation           = defineMessage("No recorded reviews for this conversation.")
 	ReviewMonitorReviewHistoryS                                 = defineMessage("Review history (%s)")
