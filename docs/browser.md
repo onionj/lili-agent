@@ -43,7 +43,9 @@ Run `pinchtab server` with the explicit variables for a standalone installation.
 
 ## Connect Lili
 
-In an authorized chat, Lili can update `browser_url`, `browser_token` and `browser_enabled` through `manage_settings`. Use the address reachable from Lili, such as `http://127.0.0.1:9867` for a worker on the same host. Obtain the token from the intended installation. If the address is already correct, set only the token and enable browsing. When changing the address, supply the matching token in the same update. These settings are also available in Settings → Browser or via `LILI_BROWSER_URL` and `LILI_BROWSER_TOKEN` before first startup.
+In an authorized chat, set `browser_url` to an address reachable from Lili, then call `manage_settings` with `{"action":"import_credential","credential":"browser_token"}`. This uses the private `browser.env` in the Lili service's working directory. It expects `PINCHTAB_TOKEN` and either `PINCHTAB_URL` or `PINCHTAB_CONFIG` pointing to a local loopback PinchTab config. When `browser.env` is absent, it uses `LILI_BROWSER_URL` and `LILI_BROWSER_TOKEN` in the working directory's private `.env`. Use mode 0600. The stored address must match the credential's endpoint before the import enables browsing. Settings → Browser remains available.
+
+The same action imports `router_api_key`, `embedding_api_key`, and `stt_api_key` from the private `.env` when their corresponding base URL in that file matches the configured provider. Only the credential name goes through chat.
 
 Changes apply without restarting Lili. Changing the address without supplying a new token clears the old token and disables browsing. Open a permitted site and verify its title before reporting that the connection works. Close only your test tab. Keep credentials out of replies and URLs. Telegram links use Lili's panel address.
 

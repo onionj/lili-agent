@@ -33,7 +33,7 @@ func (t *ManageSettingsTool) Name() string {
 }
 
 func (t *ManageSettingsTool) Description() string {
-	return "Read Lili's runtime settings or apply explicit changes requested by the user. To connect PinchTab, set browser_url, browser_token and browser_enabled as needed. For Telegram not responding, inspect the effective allowlist first."
+	return "Read or update Lili's runtime settings. Import PinchTab or model credentials with import_credential so secret values stay out of tool arguments and replies. For Telegram not responding, inspect the effective allowlist first."
 }
 
 func (t *ManageSettingsTool) Parameters() map[string]any {
@@ -44,8 +44,12 @@ func (t *ManageSettingsTool) Parameters() map[string]any {
 		"required":             []string{"action"},
 		"properties": map[string]any{
 			"action": map[string]any{
-				"type": "string", "enum": []string{"get", "update"},
-				"description": "Use get to read settings. For update, list only settings the user asked to change.",
+				"type": "string", "enum": []string{"get", "update", "import_credential"},
+				"description": "Use get to read settings, update to apply explicit changes, or import_credential to read one credential from the deployment's private files.",
+			},
+			"credential": map[string]any{
+				"type": "string", "enum": []string{"browser_token", "router_api_key", "embedding_api_key", "stt_api_key"},
+				"description": "Only for import_credential. Import the named setting for the matching configured endpoint. Importing browser_token also enables the browser.",
 			},
 			"changes": map[string]any{
 				"type":        "array",
@@ -75,8 +79,9 @@ func (t *ManageSettingsTool) Execute(ctx context.Context, rawArgs json.RawMessag
 		return nil, fmt.Errorf("settings store is unavailable")
 	}
 	var args struct {
-		Action  string               `json:"action"`
-		Changes []modelSettingChange `json:"changes"`
+		Action     string               `json:"action"`
+		Credential string               `json:"credential"`
+		Changes    []modelSettingChange `json:"changes"`
 	}
 	if !json.Valid(rawArgs) {
 		return nil, fmt.Errorf("invalid settings arguments")
@@ -88,6 +93,15 @@ func (t *ManageSettingsTool) Execute(ctx context.Context, rawArgs json.RawMessag
 	}
 
 	action := strings.ToLower(args.Action)
+	if action == "import_credential" {
+		if len(args.Changes) != 0 {
+			return nil, fmt.Errorf("import_credential does not accept changes")
+		}
+		return t.importCredential(ctx, args.Credential)
+	}
+	if args.Credential != "" {
+		return nil, fmt.Errorf("credential is only accepted by import_credential")
+	}
 	if action == "get" && len(args.Changes) != 0 {
 		return nil, fmt.Errorf("get does not accept changes")
 	}
@@ -139,7 +153,7 @@ func (t *ManageSettingsTool) Execute(ctx context.Context, rawArgs json.RawMessag
 	}
 
 	if action != "update" {
-		return nil, fmt.Errorf("unsupported action %q, use get or update", args.Action)
+		return nil, fmt.Errorf("unsupported action %q, use get, update or import_credential", args.Action)
 	}
 	if len(args.Changes) == 0 {
 		return nil, fmt.Errorf("update requires a nonempty changes list")

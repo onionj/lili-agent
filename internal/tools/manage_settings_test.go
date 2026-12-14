@@ -5,11 +5,14 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 
 	"strings"
 	"testing"
 
 	"github.com/onionj/lili-agent/envs"
+	"github.com/onionj/lili-agent/internal/scheduler"
 	"github.com/onionj/lili-agent/internal/settings"
 	"github.com/onionj/lili-agent/migrations"
 	"github.com/stretchr/testify/require"
@@ -271,4 +274,68 @@ func TestManageBrowserToken(t *testing.T) {
 	require.Equal(t, "http://lili-pinchtab:9867", reopened.Get().BrowserURL)
 	require.Equal(t, newToken, reopened.Get().BrowserToken)
 	require.True(t, reopened.Get().BrowserEnabled)
+}
+
+func TestManageSettingsImportsCredentialsWithoutReturningThem(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	token := strings.Repeat("pinchtab-", 6)
+	key := "synthetic-router-key"
+	configPath := filepath.Join(dir, "config.json")
+	require.NoError(t, os.WriteFile(configPath, []byte(`{"server":{"bind":"127.0.0.1","port":"9867"}}`), 0600))
+	require.NoError(t, os.WriteFile("browser.env", []byte("PINCHTAB_CONFIG="+configPath+"\nPINCHTAB_TOKEN="+token+"\n"), 0600))
+	require.NoError(t, os.WriteFile(".env", []byte("ROUTER_BASE_URL=https://router.example/v1\nROUTER_API_KEY="+key+"\nEMBEDDING_BASE_URL=https://embed.example/v1\nEMBEDDING_API_KEY=embed-fixture\nSTT_BASE_URL=https://stt.example/v1\nSTT_API_KEY=stt-fixture\n"), 0600))
+	db, err := sql.Open("sqlite", ":memory:")
+	require.NoError(t, err)
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	store, err := settings.NewStore(db, &envs.Env{
+		BrowserURL: "http://127.0.0.1:9867", RouterBaseURL: "https://router.example/v1",
+		EmbeddingBaseURL: "https://embed.example/v1", STTBaseURL: "https://stt.example/v1",
+	})
+	require.NoError(t, err)
+	tool := NewManageSettingsTool(store)
+	ctx := WithBrowserAccess(t.Context())
+	browser := json.RawMessage(`{"action":"import_credential","credential":"browser_token"}`)
+	router := json.RawMessage(`{"action":"import_credential","credential":"router_api_key"}`)
+
+	_, err = tool.Execute(t.Context(), browser)
+	require.ErrorContains(t, err, "authorized")
+	_, err = tool.Execute(scheduler.WithRunContext(ctx, scheduler.RunContext{JobID: "scheduled"}), browser)
+	require.ErrorContains(t, err, "authorized")
+	require.NoError(t, os.Chmod("browser.env", 0644))
+	_, err = tool.Execute(ctx, browser)
+	require.Error(t, err)
+	require.False(t, store.Get().BrowserEnabled)
+	require.NoError(t, os.Chmod("browser.env", 0600))
+	for _, args := range []json.RawMessage{
+		browser,
+		router,
+		json.RawMessage(`{"action":"import_credential","credential":"embedding_api_key"}`),
+		json.RawMessage(`{"action":"import_credential","credential":"stt_api_key"}`),
+	} {
+		result, err := tool.Execute(ctx, args)
+		require.NoError(t, err)
+		out, err := json.Marshal(result)
+		require.NoError(t, err)
+		require.NotContains(t, string(out), token)
+		require.NotContains(t, string(out), key)
+		require.NotContains(t, string(out), "embed-fixture")
+		require.NotContains(t, string(out), "stt-fixture")
+	}
+	reopened, err := settings.NewStore(db, nil)
+	require.NoError(t, err)
+	require.True(t, reopened.Get().BrowserEnabled)
+	require.Equal(t, token, reopened.Get().BrowserToken)
+	require.Equal(t, key, reopened.Get().RouterAPIKey)
+	require.Equal(t, "embed-fixture", reopened.Get().EmbeddingAPIKey)
+	require.Equal(t, "stt-fixture", reopened.Get().STTAPIKey)
+	require.NoError(t, store.Patch(ctx, func(st *settings.Settings) error {
+		st.RouterBaseURL = "https://different.example/v1"
+		st.RouterAPIKey = ""
+		return nil
+	}))
+	_, err = tool.Execute(ctx, router)
+	require.ErrorContains(t, err, "does not match")
+	require.Empty(t, store.Get().RouterAPIKey)
 }
