@@ -144,7 +144,7 @@ func skillSummary(match SkillMatch) SkillMatch {
 
 func readSkillMatch(skills *os.Root, slug string) (SkillMatch, bool) {
 	var match SkillMatch
-	dir, err := openReviewDirectory(skills, slug)
+	dir, err := openWorkspaceDirectory(skills, slug)
 	if err != nil {
 		return match, false
 	}
@@ -209,7 +209,7 @@ func (t *FileOpsTool) visitSkills(ctx context.Context, visit func(SkillMatch) er
 		return fmt.Errorf("open workspace for skill search: %w", err)
 	}
 	defer workspace.Close()
-	skills, err := openReviewDirectory(workspace, "skills")
+	skills, err := openWorkspaceDirectory(workspace, "skills")
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}

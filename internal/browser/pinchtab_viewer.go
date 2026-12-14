@@ -269,7 +269,7 @@ func (p *pinchTab) Capture(ctx context.Context, id string, act Action) (Capture,
 	data, err := p.api.capture(ctx, s.active, act)
 	return Capture{Data: data}, err
 }
-func (p *pinchTab) Upload(ctx context.Context, id, ref, name string, data []byte) error {
+func (p *pinchTab) Upload(ctx context.Context, id, target, name string, data []byte) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if err := p.ready(ctx); err != nil {
@@ -279,11 +279,29 @@ func (p *pinchTab) Upload(ctx context.Context, id, ref, name string, data []byte
 	if s == nil || s.owner != "agent" {
 		return failure(409)
 	}
-	if !refID.MatchString(ref) || len(data) == 0 || len(data) > MaxUploadBytes || filepath.Base(name) != name {
+	if target == "" || len(target) > 512 || len(data) == 0 || len(data) > MaxUploadBytes || filepath.Base(name) != name {
 		return failure(400)
 	}
 	p.touch(id, s)
-	return p.api.call(ctx, "/tabs/"+s.active+"/upload", params{"selector": ref, "fileNames": []string{name}, "files": [][]byte{data}}, nil)
+	isRef := refID.MatchString(target)
+	if !isRef {
+		if strings.ContainsAny(target, "()\\") {
+			return errors.New("use a simple CSS selector for the file input")
+		}
+		target = "input[type=file]:is(" + target + ")"
+		count, err := p.api.inspect(ctx, s.active, Action{Selector: target, Text: "count"})
+		if err != nil {
+			return err
+		}
+		if count != "count=1" {
+			return errors.New("upload selector must identify exactly one file input in the active page")
+		}
+	}
+	err := p.api.call(ctx, "/tabs/"+s.active+"/upload", params{"selector": target, "fileNames": []string{name}, "files": [][]byte{data}}, nil)
+	if isMissing(err) {
+		return errors.New("file input was not found; read the page and use an exact CSS selector for the file input")
+	}
+	return err
 }
 
 // The panel only receives bounded JPEG frames. PinchTab credentials and its

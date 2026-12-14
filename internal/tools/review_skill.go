@@ -57,12 +57,12 @@ func (t *FileOpsTool) ReviewSkill(name string) ([]ReviewSkillFile, error) {
 		return nil, err
 	}
 	defer workspace.Close()
-	skills, err := openReviewDirectory(workspace, "skills")
+	skills, err := openWorkspaceDirectory(workspace, "skills")
 	if err != nil {
 		return nil, err
 	}
 	defer skills.Close()
-	skill, err := openReviewDirectory(skills, name)
+	skill, err := openWorkspaceDirectory(skills, name)
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +72,7 @@ func (t *FileOpsTool) ReviewSkill(name string) ([]ReviewSkillFile, error) {
 		return nil, err
 	}
 	files := []ReviewSkillFile{{Path: reviewSkillGuide, Content: guide}}
-	refs, err := openReviewDirectory(skill, "references")
+	refs, err := openWorkspaceDirectory(skill, "references")
 	if err != nil {
 		return files, nil
 	}
@@ -134,12 +134,12 @@ func (t *FileOpsTool) ApplyReviewSkill(ctx context.Context, name string, baselin
 		return nil, err
 	}
 	defer workspace.Close()
-	skills, err := openReviewDirectory(workspace, "skills")
+	skills, err := openWorkspaceDirectory(workspace, "skills")
 	if errors.Is(err, fs.ErrNotExist) && len(baseline) == 0 {
 		if err = workspace.Mkdir("skills", 0755); err != nil && !errors.Is(err, fs.ErrExist) {
 			return nil, err
 		}
-		skills, err = openReviewDirectory(workspace, "skills")
+		skills, err = openWorkspaceDirectory(workspace, "skills")
 	}
 	if err != nil {
 		return nil, err
@@ -152,7 +152,7 @@ func (t *FileOpsTool) ApplyReviewSkill(ctx context.Context, name string, baselin
 			return nil, err
 		}
 	}
-	skill, err := openReviewDirectory(skills, name)
+	skill, err := openWorkspaceDirectory(skills, name)
 	if err != nil {
 		return nil, err
 	}
@@ -166,7 +166,7 @@ func (t *FileOpsTool) ApplyReviewSkill(ctx context.Context, name string, baselin
 	}()
 	for _, write := range writes {
 		if write.path != reviewSkillGuide {
-			refs, err = openReviewDirectory(skill, "references")
+			refs, err = openWorkspaceDirectory(skill, "references")
 			if err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return nil, err
 			}
@@ -194,7 +194,7 @@ func (t *FileOpsTool) ApplyReviewSkill(ctx context.Context, name string, baselin
 				if err := skill.Mkdir("references", 0755); err != nil && !errors.Is(err, fs.ErrExist) {
 					return published, err
 				}
-				refs, err = openReviewDirectory(skill, "references")
+				refs, err = openWorkspaceDirectory(skill, "references")
 				if err != nil {
 					return published, err
 				}
@@ -283,13 +283,13 @@ func validNewReviewSkill(name, content string) bool {
 	return slug.Tag == "!!str" && slug.Value == name && description.Tag == "!!str" && strings.TrimSpace(description.Value) != ""
 }
 
-func openReviewDirectory(parent *os.Root, name string) (*os.Root, error) {
+func openWorkspaceDirectory(parent *os.Root, name string) (*os.Root, error) {
 	info, err := parent.Lstat(name)
 	if err != nil {
 		return nil, err
 	}
 	if !info.IsDir() {
-		return nil, errors.New("skill path must be a real directory")
+		return nil, errors.New("path must be a real directory")
 	}
 	dir, err := parent.OpenRoot(name)
 	if err != nil {
@@ -298,7 +298,7 @@ func openReviewDirectory(parent *os.Root, name string) (*os.Root, error) {
 	opened, err := dir.Stat(".")
 	if err != nil || !os.SameFile(info, opened) {
 		dir.Close()
-		return nil, errors.New("skill directory changed while opening it")
+		return nil, errors.New("directory changed while opening it")
 	}
 	return dir, nil
 }

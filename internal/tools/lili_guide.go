@@ -46,7 +46,7 @@ func (t *FileOpsTool) InstallLiliGuide() error {
 	if err := root.MkdirAll("skills", 0755); err != nil {
 		return err
 	}
-	skills, err := openReviewDirectory(root, "skills")
+	skills, err := openWorkspaceDirectory(root, "skills")
 	if err != nil {
 		return err
 	}
@@ -57,7 +57,7 @@ func (t *FileOpsTool) InstallLiliGuide() error {
 	if err := skills.MkdirAll(dir, 0755); err != nil {
 		return err
 	}
-	skillDir, err := openReviewDirectory(skills, dir)
+	skillDir, err := openWorkspaceDirectory(skills, dir)
 	if err != nil {
 		return err
 	}

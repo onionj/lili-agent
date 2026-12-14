@@ -122,6 +122,8 @@ Use `http://lili-pinchtab:9867` in Lili. Restrict browser egress to intended des
 
 ## What the model receives
 
+For an authorized upload in an interactive chat, use an exact CSS selector for the file picker and either a current message attachment or a generated file from that chat's browser upload folder. Use the `upload_folder` action before generating the file, then use its filename as `workspace_file` with `upload`. The selector must identify exactly one file input. The selection uses the same PinchTab upload setting and 4 MiB limit as attachments. Review the page before submitting or publishing.
+
 The first page observation in a turn contains page text and element references. Later observations can report just the changes. A full read restores context. Lili can group form edits with one final click or press Enter after filling the last field. If the document changes unexpectedly, the sequence stops. Earlier edits may already have taken effect.
 
 On long pages, `find` searches the accessible document for up to four terms separated by `|`. It returns nearby lines and element references within a shared 6,000-character limit. Use a narrower term when results are clipped. The model sees the page origin and path. The `href` action checks a link destination without navigating. These addresses omit query strings and credentials, but paths and page text may still contain private information.

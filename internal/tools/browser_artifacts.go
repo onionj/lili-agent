@@ -9,6 +9,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
+	"syscall"
 
 	"github.com/google/uuid"
 	"github.com/onionj/lili-agent/internal/attachments"
@@ -16,9 +18,21 @@ import (
 )
 
 const browserDownloadsQuota = 1 << 30
+const browserUploadDir = "browser-uploads"
 
 func (t *BrowserTool) browserArtifact(ctx context.Context, session string, act browser.Action) (string, error) {
 	if act.Action == "upload" {
+		target := act.Ref
+		if act.Selector != "" {
+			target = act.Selector
+		}
+		if act.WorkspaceFile != "" {
+			data, err := t.readBrowserWorkspaceFile(session, act.WorkspaceFile)
+			if err != nil {
+				return "", err
+			}
+			return t.uploadBrowserFile(ctx, session, target, act.WorkspaceFile, data)
+		}
 		turn := attachments.Turn(ctx)
 		for _, received := range turn.Files {
 			if received.File.Path != act.Attachment {
@@ -28,10 +42,7 @@ func (t *BrowserTool) browserArtifact(ctx context.Context, session string, act b
 			if err != nil {
 				return "", err
 			}
-			if err := t.client.Upload(ctx, session, act.Ref, received.File.Name, data); err != nil {
-				return "", err
-			}
-			return "File attached. Read the page before continuing.", nil
+			return t.uploadBrowserFile(ctx, session, target, received.File.Name, data)
 		}
 		return "", errors.New("choose a file attached to the current user message")
 	}
@@ -69,6 +80,78 @@ func (t *BrowserTool) browserArtifact(ctx context.Context, session string, act b
 		return "", err
 	}
 	return filepath.ToSlash(name), nil
+}
+
+func (t *BrowserTool) uploadBrowserFile(ctx context.Context, session, target, name string, data []byte) (string, error) {
+	if err := t.client.Upload(ctx, session, target, name, data); err != nil {
+		return "", err
+	}
+	return "File selected. Read the page before continuing.", nil
+}
+
+func (t *BrowserTool) browserUploadFolder(session string, create bool) (*os.Root, error) {
+	if !browser.ValidChatSession(session) {
+		return nil, errors.New("invalid chat for browser upload")
+	}
+	workspace := t.workspaceDir
+	if workspace == "" {
+		workspace = "workspace"
+	}
+	root, err := os.OpenRoot(workspace)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	if create {
+		if err := root.Mkdir(browserUploadDir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+			return nil, err
+		}
+	}
+	parent, err := openWorkspaceDirectory(root, browserUploadDir)
+	if err != nil {
+		return nil, err
+	}
+	defer parent.Close()
+	if create {
+		if err := parent.Mkdir(session, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+			return nil, err
+		}
+	}
+	return openWorkspaceDirectory(parent, session)
+}
+
+func (t *BrowserTool) readBrowserWorkspaceFile(session, name string) ([]byte, error) {
+	if !filepath.IsLocal(name) || filepath.Base(name) != name || strings.HasPrefix(name, ".") || strings.ContainsAny(name, "\\\x00") {
+		return nil, errors.New("workspace_file must be a filename in this chat's upload_folder")
+	}
+	dir, err := t.browserUploadFolder(session, false)
+	if err != nil {
+		return nil, errors.New("only files in this chat's upload_folder can be selected")
+	}
+	defer dir.Close()
+
+	const unavailable = "workspace upload requires a regular file in this chat's upload_folder"
+	info, err := dir.Lstat(name)
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, errors.New(unavailable)
+	}
+	file, err := dir.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, errors.New(unavailable)
+	}
+	defer file.Close()
+	opened, err := file.Stat()
+	if err != nil || !os.SameFile(info, opened) || opened.Sys().(*syscall.Stat_t).Nlink != 1 {
+		return nil, errors.New(unavailable)
+	}
+	if opened.Size() <= 0 || opened.Size() > browser.MaxUploadBytes {
+		return nil, errors.New("browser uploads must be between 1 byte and 4 MiB")
+	}
+	data, err := io.ReadAll(io.LimitReader(file, browser.MaxUploadBytes+1))
+	if err != nil || int64(len(data)) != opened.Size() {
+		return nil, errors.New("workspace upload file changed while reading it")
+	}
+	return data, nil
 }
 
 func readBrowserAttachment(workspace string, received attachments.Received) ([]byte, error) {

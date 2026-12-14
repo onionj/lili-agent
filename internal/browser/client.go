@@ -95,6 +95,7 @@ type Action struct {
 	Currency      string      `json:"currency,omitempty"`
 	Fields        []FormField `json:"fields,omitempty"`
 	Attachment    string      `json:"attachment,omitempty"`
+	WorkspaceFile string      `json:"workspace_file,omitempty"`
 	Tab           string      `json:"tab,omitempty"`
 	Key           string      `json:"key,omitempty"`
 	Checked       *bool       `json:"checked,omitempty"`

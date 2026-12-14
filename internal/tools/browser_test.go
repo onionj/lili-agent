@@ -390,7 +390,12 @@ func TestBrowserSchemaOnlyAdvertisesProviderCapabilities(t *testing.T) {
 	actions := props["action"].(map[string]any)["enum"].([]string)
 	require.Contains(t, actions, "open")
 	require.Contains(t, actions, "handoff")
+	require.Contains(t, actions, "upload_folder")
 	for _, action := range actions {
+		if action == "upload_folder" {
+			// The tool prepares the local folder for the provider's upload capability.
+			action = "upload"
+		}
 		require.True(t, client.Supports(action), action)
 	}
 }

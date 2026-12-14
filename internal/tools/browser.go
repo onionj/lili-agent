@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -74,9 +75,10 @@ func (t *BrowserTool) Parameters() map[string]any {
 		"text":           map[string]any{"type": "string", "description": "inspect: visible, enabled, checked or box with ref or CSS selector. Use count or text with CSS selector. frame: text is iframe selector or main to return. network: recent failed requests. accessibility: automated page checks. pdf: save current page. locate: use a short phrase in the page language for ranked controls. Verify the destination. wait_for also accepts network-idle, ready-state or content-loaded. hover: for hidden row controls supply just the visible row text instead of a checkbox ref. find: search long pages beyond the excerpt with nearby lines and refs, up to 4 literal terms separated by |. read: optional label filter. wait_for: prefer button:NAME or link:NAME for enabled controls. Also case-sensitive text, gone:TEXT, url:PATH or changed (10s). batch: 2-8 lines using current refs, e.g. fill e1 Alice\nselect e2 csv\ncheck e3\nuncheck e4\nclick e5. Click only last. To submit by keyboard use fill e1 Alice\nenter e1 in one batch. For select_option, the option value. fill replaces text. type enters public text character by character at the caret for keyboard-driven editors. Hand private input to the user."},
 	}}
 	props := schema["properties"].(map[string]any)
+	props["workspace_file"] = map[string]any{"type": "string", "description": "For an authorized upload of a generated file, call upload_folder before generating the file. Upload by filename from that folder; use instead of attachment."}
 	props["temporary"] = map[string]any{"type": "boolean", "description": "Use with open for a one-off public visit in a standalone chat. Starts without saved sign-ins and discards the profile when closed. Omit for sign-in, persistent work, scheduled jobs, or to reuse a saved browser already open."}
 	props["mode"] = map[string]any{"type": "string", "description": "open/read/find: visible for fast text search in large docs, article for prose (no refs). open/read interactive for controls only. Omit for text with refs. look/screenshot: full page or annotated refs, or omit mode and use selector to crop."}
-	props["selector"] = map[string]any{"type": "string", "description": "Optional CSS scope for read or wait_for (text hidden waits for disappearance), or exact CSS instead of ref for click, hover, fill, type, press, inspect or screenshot. Use standard CSS, no :has-text or >> nth=."}
+	props["selector"] = map[string]any{"type": "string", "description": "Optional CSS scope for read or wait_for, or exact CSS instead of ref for click, hover, fill, type, press, inspect, screenshot or upload. For upload use input[type=file] if it uniquely identifies the intended picker."}
 	act := props["action"].(map[string]any)
 	available := []string{}
 	for _, name := range act["enum"].([]string) {
@@ -84,8 +86,11 @@ func (t *BrowserTool) Parameters() map[string]any {
 			available = append(available, name)
 		}
 	}
+	if t.client != nil && t.client.Supports("upload") {
+		available = append(available, "upload_folder")
+	}
 	act["enum"] = available
-	for field, capability := range map[string]string{"script": "run_script", "accept": "handle_dialog", "viewport": "set_environment", "width": "set_environment", "height": "set_environment", "color_scheme": "color_scheme", "reduced_motion": "reduced_motion", "private": "private", "temporary": "temporary", "attachment": "upload"} {
+	for field, capability := range map[string]string{"script": "run_script", "accept": "handle_dialog", "viewport": "set_environment", "width": "set_environment", "height": "set_environment", "color_scheme": "color_scheme", "reduced_motion": "reduced_motion", "private": "private", "temporary": "temporary", "attachment": "upload", "workspace_file": "upload"} {
 		if t.client == nil || !t.client.Supports(capability) {
 			delete(props, field)
 		}
@@ -137,7 +142,7 @@ func parseBrowserAction(raw json.RawMessage) (browser.Action, error) {
 			return act, errors.New("use an exact selector alone")
 		}
 		switch act.Action {
-		case "click", "fill", "type", "read", "hover", "inspect", "press", "select_option", "set_checked":
+		case "click", "fill", "type", "read", "hover", "inspect", "press", "select_option", "set_checked", "upload":
 		case "look", "screenshot":
 			if act.Mode != "" {
 				return act, errors.New("choose a capture mode or a selector")
@@ -204,8 +209,8 @@ func parseBrowserAction(raw json.RawMessage) (browser.Action, error) {
 			return act, errors.New("missing browser action parameter")
 		}
 	case "upload":
-		if act.Attachment == "" || act.Ref == "" {
-			return act, errors.New("upload requires a file input ref and a current message attachment")
+		if (act.Ref == "") == (act.Selector == "") || (act.Attachment == "") == (act.WorkspaceFile == "") {
+			return act, errors.New("upload requires a file input ref or exact CSS selector and exactly one of attachment or workspace_file")
 		}
 	case "fill_fields":
 		if len(act.Fields) == 0 || len(act.Fields) > 12 {
@@ -248,7 +253,7 @@ func parseBrowserAction(raw json.RawMessage) (browser.Action, error) {
 		if act.Tab == "" {
 			return act, errors.New("use a tab ID from list_tabs")
 		}
-	case "resume", "read", "close", "handoff", "list_tabs", "download_status", "back", "forward", "reload":
+	case "resume", "read", "close", "handoff", "list_tabs", "download_status", "back", "forward", "reload", "upload_folder":
 	default:
 		return act, errors.New("unknown browser action")
 	}
@@ -270,6 +275,17 @@ func (t *BrowserTool) Execute(ctx context.Context, raw json.RawMessage) (any, er
 	act, err := parseBrowserAction(raw)
 	if err != nil {
 		return nil, err
+	}
+	if act.Action == "upload_folder" {
+		if !t.Enabled() || !t.client.Supports("upload") {
+			return nil, errors.New("browser uploads are unavailable")
+		}
+		dir, err := t.browserUploadFolder(session, true)
+		if err != nil {
+			return nil, err
+		}
+		defer dir.Close()
+		return filepath.ToSlash(filepath.Join(browserUploadDir, session)), nil
 	}
 	if act.Action == "look" {
 		data, err := t.client.Capture(ctx, session, act)

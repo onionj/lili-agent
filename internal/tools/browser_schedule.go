@@ -53,7 +53,7 @@ func (t *BrowserTool) scheduledAction(ctx context.Context, source string, raw js
 		return t.browserArtifact(ctx, run.runtime, act)
 	}
 	switch act.Action {
-	case "pdf", "look", "upload", "screenshot", "record_start", "record_stop", "resume":
+	case "pdf", "look", "upload", "upload_folder", "screenshot", "record_start", "record_stop", "resume":
 		return nil, errors.New("this action requires an interactive chat")
 	}
 	if act.Action == "request_payment" {
