@@ -1,17 +1,23 @@
-# Lili Agent (لیلی) — an assistant that learns from your chats
+# Lili Agent (لیلی) — a self-hosted AI companion for Telegram and the web
 
-Lili is a self-hosted AI assistant for Telegram and the web. It learns from your chats over time: it can remember how you like your reports and turn a workflow that worked into a skill for next time. Send files or voice notes, research in the background, and schedule reminders or recurring tasks. Lili is under active development. [MIT License](LICENSE)
+Tell Lili about your day, talk through an idea, or ask for help with a task. Pick up the same conversation on Telegram or the web. Lili can remember your preferences, learn reusable skills, work with files and voice notes, browse websites, and run scheduled tasks while you’re away.
 
-![Lili researches a Telegram question while the web tab is closed, resumes the same conversation on the web with a whiteboard, delivers a reminder and a recurring report, and remembers the club’s name when drafting an invitation in a new chat](docs/screenshots/web-telegram-demo.gif)
+[Install on Linux](#install-on-a-linux-server) · [Docker](#install-with-docker) · [Web panel](docs/screenshots/chat-whiteboard.webp) · [MIT License](LICENSE)
 
-[View the web screenshot](docs/screenshots/chat-whiteboard.webp)
+<table>
+  <tr>
+    <td align="center" width="33%"><a href="docs/demos.md#chat"><img src="docs/screenshots/preview-chat.png" alt="Play chat demo" width="300"><br>Chat</a></td>
+    <td align="center" width="33%"><a href="docs/demos.md#voice-and-files"><img src="docs/screenshots/preview-voice.png" alt="Play voice demo" width="300"><br>Voice</a></td>
+    <td align="center" width="33%"><a href="docs/demos.md#skills"><img src="docs/screenshots/preview-skills.png" alt="Play skills demo" width="300"><br>Skills</a></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><a href="docs/demos.md#scheduled-alerts"><img src="docs/screenshots/preview-monitor.png" alt="Play alerts demo" width="300"><br>Alerts</a></td>
+    <td align="center" width="33%"><a href="docs/demos.md#whiteboard"><img src="docs/screenshots/preview-eclipse.png" alt="Play diagrams demo" width="300"><br>Diagrams</a></td>
+    <td align="center" width="33%"><a href="docs/demos.md#live-browser"><img src="docs/screenshots/preview-live-browser.png" alt="Play browser demo" width="300"><br>Browser</a></td>
+  </tr>
+</table>
 
-<details>
-<summary>Scheduled tasks and reminders</summary>
-
-![Lili's schedules panel with a reminder and two recurring tasks](docs/screenshots/scheduled-tasks.webp)
-
-</details>
+Lili is under active development.
 
 ## Install on a Linux server
 
@@ -103,7 +109,7 @@ Lili runs as root **inside the container** by default. Absolute paths refer to t
 
 ## Optional live browser
 
-Watch Lili browse, take control to sign in, then hand the page back. [Connect PinchTab locally, with systemd or with Docker](docs/browser.md).
+Lili can navigate sites and check results on its own. If a site requires a login, you can sign in directly in the live browser. [Connect PinchTab locally, with systemd or with Docker](docs/browser.md).
 
 ## Local development
 
