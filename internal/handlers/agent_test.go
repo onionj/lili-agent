@@ -68,6 +68,10 @@ func (m *mockLLMClient) ListModels(ctx context.Context) ([]string, error) {
 }
 
 func setupTestAgent(t *testing.T, clients ...llm.Client) (*agent.Agent, *gin.Engine, func()) {
+	return setupTestAgentWithPool(t, 0, clients...)
+}
+
+func setupTestAgentWithPool(t *testing.T, maxOpen int, clients ...llm.Client) (*agent.Agent, *gin.Engine, func()) {
 	gin.SetMode(gin.TestMode)
 
 	tmpDir, err := os.MkdirTemp("", "agent_handler_test_*")
@@ -86,6 +90,9 @@ func setupTestAgent(t *testing.T, clients ...llm.Client) (*agent.Agent, *gin.Eng
 	}
 
 	db := store.SQL
+	if maxOpen > 0 {
+		db.SetMaxOpenConns(maxOpen)
+	}
 	memMgr, err := tools.NewMemoryManager(db)
 	if err != nil {
 		t.Fatalf("failed to create memory manager: %v", err)

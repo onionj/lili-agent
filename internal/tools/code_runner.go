@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -213,6 +214,11 @@ func (t *CodeRunnerTool) run(ctx context.Context, args codeArgs, lang string) (a
 	}
 
 	cmd.Dir = t.workspaceDir
+	// Browser credentials are private to the panel and browser client.
+	cmd.Env = slices.DeleteFunc(cmd.Environ(), func(entry string) bool {
+		key, _, _ := strings.Cut(entry, "=")
+		return key == "LILI_BROWSER_TOKEN" || key == "PINCHTAB_TOKEN"
+	})
 	cmd.WaitDelay = time.Second // Bound pipe cleanup if a descendant outlives the command.
 
 	// Process group isolation: kill entire process group on timeout to prevent zombie leaks

@@ -240,3 +240,62 @@ func TestScheduleToolPaginatesSearch(t *testing.T) {
 		require.Equal(t, 1, strings.Count(all, fmt.Sprintf("greenhouse-%02d |", i)))
 	}
 }
+
+func TestScheduleChangeNotificationsFromChat(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	require.NoError(t, err)
+	defer db.Close()
+	ctx := scheduler.WithSession(t.Context(), "chat-watch")
+	for _, m := range migrations.GetAll() {
+		require.NoError(t, m.Up(ctx, db, &envs.Env{}))
+	}
+	mgr := scheduler.NewManager(db)
+	tool := NewScheduleTool(mgr)
+	_, err = tool.Execute(ctx, json.RawMessage(`{"action":"create_cron","name":"stock","task_prompt":"Check stock","cron_expression":"@hourly","notify_on_change":true}`))
+	require.NoError(t, err)
+	result, err := tool.Execute(ctx, json.RawMessage(`{"action":"list"}`))
+	require.NoError(t, err)
+	require.Contains(t, result, "Notify on change: true")
+	change := json.RawMessage(`{"action":"set_notifications","name":"stock","notify_on_change":false}`)
+	_, err = tool.Execute(scheduler.WithSession(ctx, "other"), change)
+	require.Error(t, err)
+	_, err = tool.Execute(ctx, json.RawMessage(`{"action":"set_notifications","name":"stock"}`))
+	require.Error(t, err)
+	_, err = tool.Execute(ctx, change)
+	require.NoError(t, err)
+	jobs, err := mgr.ListAll(ctx)
+	require.NoError(t, err)
+	require.False(t, jobs[0].NotifyOnChange)
+	for _, input := range []string{
+		`{"action":"create_cron","task_prompt":"Hello","cron_mode":"reminder","cron_expression":"@daily","notify_on_change":true}`,
+		`{"action":"create_task","task_prompt":"Hello","delay_minutes":5,"notify_on_change":true}`,
+	} {
+		_, err = tool.Execute(ctx, json.RawMessage(input))
+		require.Error(t, err)
+	}
+}
+
+func TestOnlyAuthorizedScheduleCreatorCanUseSourceBrowserProfile(t *testing.T) {
+	ctx := scheduler.WithSession(t.Context(), "chat-sample")
+	db, err := sql.Open("sqlite", ":memory:")
+	require.NoError(t, err)
+	defer db.Close()
+	for _, m := range migrations.GetAll() {
+		require.NoError(t, m.Up(ctx, db, &envs.Env{}))
+	}
+	manager := scheduler.NewManager(db)
+	tool := NewScheduleTool(manager)
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+		want bool
+	}{{"admin-watch", WithBrowserAccess(ctx), true}, {"ordinary-watch", ctx, false}} {
+		args, _ := json.Marshal(map[string]any{"action": "create_cron", "name": tc.name, "cron_expression": "@hourly", "task_prompt": "read agenda", "allow_browser_profile": true})
+		_, err = tool.Execute(tc.ctx, args)
+		require.NoError(t, err)
+		jobs, err := manager.Find(ctx, "chat-sample", "", tc.name)
+		require.NoError(t, err)
+		require.Len(t, jobs, 1)
+		require.Equal(t, tc.want, jobs[0].AllowBrowserProfile)
+	}
+}

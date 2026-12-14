@@ -1,9 +1,9 @@
 package templates
 
-import "github.com/onionj/lili-agent/internal/locale"
-
 import (
 	"fmt"
+
+	"github.com/onionj/lili-agent/internal/locale"
 	"github.com/onionj/lili-agent/internal/embedding"
 	"github.com/onionj/lili-agent/internal/release"
 	"github.com/onionj/lili-agent/internal/settings"
@@ -262,6 +262,38 @@ templ SemanticSearchSettings(st settings.Settings) {
 		</div>
 		<div hx-get="/settings/embedding/status" hx-trigger="load" hx-swap="outerHTML">{ T(ctx,locale.SettingsIndexStatus) }…</div>
 	</section>
+}
+
+templ BrowserConnectionForm(st settings.BrowserSettings, feedback *locale.Message, failed bool) {
+	<div id="browser-controls">
+	<form id="browser-connection" class="card" method="post" action="/settings/browser" hx-post="/settings/browser" hx-target="#browser-controls" hx-swap="outerHTML" autocomplete="off">
+		<h2 class="card-title">{ T(ctx, locale.ViewerTitle) }</h2>
+		<label class="form-label" for="worker-url">{ T(ctx, locale.BrowserConnectionURL) }</label>
+		<input class="form-input" id="worker-url" type="url" name="browser_url" dir="ltr" value={ st.BrowserURL } placeholder="http://127.0.0.1:9867"/>
+		<input type="hidden" name="previous_browser_url" value={ st.BrowserURL }/>
+		<label class="form-label" for="worker-token">{ T(ctx, locale.BrowserConnectionToken) }</label>
+		<input class="form-input" id="worker-token" type="password" name="browser_token" dir="ltr" autocomplete="new-password" minlength="32"/>
+		if st.BrowserToken != "" {
+			<small>{ T(ctx, locale.BrowserTokenStored) }</small>
+		}
+		<label><input name="browser_enabled" type="checkbox" value="true" checked?={ st.BrowserEnabled }/> { T(ctx, locale.BrowserConnectionEnable) }</label>
+		<label class="form-label" for="browser-idle">{ T(ctx, locale.BrowserIdleMinutes) }</label>
+		<input class="form-input" id="browser-idle" type="number" name="browser_idle_minutes" dir="ltr" min="0" max="525600" required value={ fmt.Sprint(st.BrowserIdleMinutes) }/>
+		<button class="btn btn-primary" type="submit">{ T(ctx, locale.BrowserSaveConnection) }</button>
+		if feedback != nil {
+			<p role="status" class={ templ.KV("browser-setting-error", failed) }>{ T(ctx, feedback) }</p>
+		}
+	</form>
+	if st.BrowserEnabled {
+		<div hx-get="/settings/browser/sessions" hx-trigger="load" hx-swap="outerHTML" role="status">{ T(ctx, locale.ViewerLoading) }</div>
+	}
+	</div>
+}
+
+templ BrowserSettingsPage(st settings.BrowserSettings) {
+	@Layout(T(ctx,locale.ViewerTitle), "browser") {
+		@BrowserConnectionForm(st,nil,false)
+	}
 }
 
 templ SettingsPage(st settings.Settings, successMsg string) {

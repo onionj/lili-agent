@@ -327,6 +327,29 @@ func TestWebChatStreamsWhiteboardBeforeFinalResponse(t *testing.T) {
 	require.Contains(t, body[:boardEvent], "tool-badge-running")
 }
 
+type unavailableChatModel struct{ mockLLMClient }
+
+func (*unavailableChatModel) ChatStream(context.Context, llm.ChatRequest, func(*llm.StreamChunk) error) (*llm.ChatResponse, error) {
+	return nil, fmt.Errorf("unknown model <offline>")
+}
+
+func TestWebStreamFailureIsSeparateFromSyncedTranscript(t *testing.T) {
+	ag, router, cleanup := setupTestAgent(t, &unavailableChatModel{})
+	defer cleanup()
+	handlers.NewWebHandler(ag, nil, nil, nil, nil, logger.NewDefault()).RegisterRoutes(router)
+	form := url.Values{"session_id": {"chat-offline"}, "message": {"Hello"}}
+	req := httptest.NewRequest(http.MethodPost, "/chat/send?stream=1", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, req)
+	_, data, ok := strings.Cut(recorder.Body.String(), "event: done\ndata: ")
+	require.True(t, ok)
+	var event map[string]any
+	require.NoError(t, json.Unmarshal([]byte(data), &event))
+	require.Contains(t, event["error"], "unknown model <offline>")
+	require.NotContains(t, event, "html")
+}
+
 type pausedBoardModel struct {
 	whiteboardLLM
 	finish chan struct{}
@@ -784,7 +807,7 @@ func TestSettingsSaveAcceptsUnlimitedAndCustomToolIterationLimits(t *testing.T) 
 	store, err := settings.NewStore(db, nil)
 	require.NoError(t, err)
 	handlers.NewWebHandler(ag, nil, nil, store, nil, logger.NewDefault()).RegisterRoutes(router)
-	require.Equal(t, 100, store.Get().MaxToolIterations)
+	require.Equal(t, 1000, store.Get().MaxToolIterations)
 	for _, tt := range []struct {
 		input string
 		code  int

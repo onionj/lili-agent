@@ -29,7 +29,7 @@ func TestManageSettingsDisablesIterationLimitAcrossRestarts(t *testing.T) {
 	defer cache.Close()
 	s, err := New(env, db, cache, log, true)
 	require.NoError(t, err)
-	require.Equal(t, 100, s.agent.GetConfig().MaxIterations)
+	require.Equal(t, 1000, s.agent.GetConfig().MaxIterations)
 	registry := s.agent.GetToolsRegistry()
 	_, err = registry.Execute(ctx, "manage_settings", json.RawMessage(`{"action":"update","changes":[{"key":"max_tool_iterations","value":0}]}`))
 	require.NoError(t, err)

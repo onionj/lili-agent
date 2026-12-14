@@ -16,7 +16,9 @@ func (h *WebHandler) PanelUpdates(c *gin.Context) {
 		return
 	}
 	page, err := h.agent.GetSessionStore().Updates.Poll(c.Request.Context(), c.Query("cursor"), time.Duration(seconds)*time.Second)
-	if err == nil {
-		c.JSON(http.StatusOK, page)
+	if err != nil {
+		c.Status(http.StatusServiceUnavailable)
+		return
 	}
+	c.JSON(http.StatusOK, page)
 }

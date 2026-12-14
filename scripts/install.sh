@@ -704,7 +704,18 @@ if $configure || { $interactive && ! $had_config && [[ -z $config_file ]]; }; th
             IFS= read -r tls_email <&8 || fail 'Configuration canceled.'
             [[ $tls_email =~ ^[^[:space:]@]+@[^[:space:]@]+$ && $tls_email != -* ]] || fail 'Invalid email address.'
             ;;
-        ""|n|N|no|NO) ;;
+        ""|n|N|no|NO)
+            current_url=$(env_value HOST_URL "$candidate")
+            printf 'For Nginx or another reverse proxy, enter the HTTPS address you open in your browser. For an SSH tunnel, use its local address and port.\n' >&8
+            printf 'Panel URL [%s, Enter keeps it]: ' "${current_url:-automatic for a loopback listener}" >&8
+            IFS= read -r panel_url <&8 || fail 'Configuration canceled.'
+            if [[ -n $panel_url ]]; then
+                origin_pattern='^https?://([a-zA-Z0-9.-]+|\[[0-9a-fA-F:]+\])(:([0-9]{1,5}))?/?$'
+                [[ $panel_url =~ $origin_pattern ]] || fail 'Enter a panel origin such as https://panel.example.com (no path or credentials).'
+                panel_port=${BASH_REMATCH[3]:-}
+                [[ -z $panel_port ]] || valid_port "$panel_port" || fail 'Invalid panel port.'
+                set_value HOST_URL "${panel_url%/}"
+            fi ;;
         *) fail 'Choose yes or no for HTTPS.' ;;
     esac
 fi

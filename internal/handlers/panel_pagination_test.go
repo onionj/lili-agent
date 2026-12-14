@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -132,4 +133,48 @@ func TestScheduleAndTokenPanelPages(t *testing.T) {
 	require.Contains(t, secondLogs, "orchard-query-01")
 	require.NotContains(t, secondLogs, "orchard-query-25")
 	require.Contains(t, secondLogs, ">250</div>")
+}
+
+func TestDailyScheduleInBrowserZoneAndNotificationPolicy(t *testing.T) {
+	ag, router, cleanup := setupTestAgent(t)
+	defer cleanup()
+	ctx := t.Context()
+	db, err := database.New(ctx, filepath.Join(t.TempDir(), "daily.db"))
+	require.NoError(t, err)
+	defer db.SQL.Close()
+	_, err = database.NewMigrationManager(db.SQL, logger.NewDefault()).RunMigrations(ctx, &envs.Env{})
+	require.NoError(t, err)
+	manager := scheduler.NewManager(db.SQL)
+	handlers.NewWebHandler(ag, manager, nil, nil, nil, logger.NewDefault()).RegisterRoutes(router)
+	post := func(path string, data url.Values, code int) string {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(data.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		require.Equal(t, code, rec.Code, rec.Body.String())
+		return rec.Body.String()
+	}
+	data := url.Values{"type": {"daily"}, "task_prompt": {"Read status"}, "daily_time": {"09:15"}, "timezone": {"Asia/Tehran"}, "notify_on_change": {"true"}, "session_id": {"chat-sample"}}
+	post("/schedules/add", data, 200)
+	jobs, err := manager.ListAll(ctx)
+	require.NoError(t, err)
+	require.Len(t, jobs, 1)
+	job := jobs[0]
+	require.True(t, job.NotifyOnChange)
+	require.Equal(t, "05:45", job.NextRunAt.UTC().Format("15:04"))
+	require.Equal(t, "chat-sample", job.SessionID)
+	path := "/schedules/" + job.ID + "/notifications"
+	post(path, url.Values{}, 400)
+	post(path, url.Values{"notify_on_change": {"false"}}, 200)
+	jobs, err = manager.ListAll(ctx)
+	require.NoError(t, err)
+	require.False(t, jobs[0].NotifyOnChange)
+	for _, z := range []string{"", "Unknown/City", "UTC 2 3 * * *"} {
+		data.Set("timezone", z)
+		post("/schedules/add", data, 400)
+	}
+	data.Set("timezone", "Asia/Tehran")
+	data.Set("daily_time", "25:30")
+	post("/schedules/add", data, 400)
 }

@@ -29,7 +29,9 @@ The installer starts with the default instance on a fresh server. If Lili is alr
 
 Choose the panel address during setup. Keep `127.0.0.1:8085` for access from the server, an SSH tunnel or a reverse proxy. Choose `0.0.0.0:8085` to listen on all IPv4 interfaces.
 
-For HTTPS, install Certbot with your OS package manager, point a domain at the server, and make TCP port 80 available for certificate validation. Answer yes to HTTPS and enter the domain and email. If you answer yes without Certbot, setup stops with an error. Choose no to finish setup without requesting a certificate, then enable HTTPS later using the configuration command below. Once HTTPS is enabled, open `https://your-domain:8085` with your chosen port and allow that port through your firewall for remote access.
+If Nginx already handles HTTPS, answer no to Certbot and enter the external URL (such as `https://lili.example.com`) at the **Panel URL** prompt. For Docker, set `HOST_URL` in the instance’s environment. For an SSH tunnel, use its local port, such as `http://localhost:9876`.
+
+For HTTPS served directly by Lili, install Certbot with your OS package manager, point a domain at the server, and make TCP port 80 available for certificate validation. Answer yes to HTTPS and enter the domain and email. If you answer yes without Certbot, setup stops with an error. Choose no to finish setup without requesting a certificate, then enable HTTPS later using the configuration command below. Once HTTPS is enabled, open `https://your-domain:8085` with your chosen port and allow that port through your firewall for remote access.
 
 For a fresh install, the installer generates an admin password, a JWT signing key, and separate Swagger credentials for `/docs/index.html`. Find the credentials in `/opt/lili/.env` for the default instance.
 
@@ -98,6 +100,10 @@ docker compose up -d --build
 With Compose, set `LILI_BIND_ADDRESS` and `LILI_PORT` in `.env` to change the host bind address or port.
 
 Lili runs as root **inside the container** by default. Absolute paths refer to the container filesystem and any volumes you mount. For a new non-root installation, pass `--user 10001:10001` to `docker run` or set `LILI_CONTAINER_USER=10001:10001` in the Compose `.env`. Set `LILI_ACCESS_MODE=isolated` to confine the file tool to the workspace.
+
+## Optional live browser
+
+Watch Lili browse, take control to sign in, then hand the page back. [Connect PinchTab locally, with systemd or with Docker](docs/browser.md).
 
 ## Local development
 

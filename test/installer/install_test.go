@@ -84,6 +84,9 @@ func prompts(values map[string]string) []answer {
 	for _, prompt := range []string{"SERVER_ADDRESS [", "CAPTCHA_ENABLED [", "ROUTER_BASE_URL [", "ROUTER_MODEL [", "ROUTER_API_KEY [", "TELEGRAM_BOT_TOKEN [", "Telegram admin user IDs", "TELEGRAM_PROXY_URL [", "Enable HTTPS with Certbot?"} {
 		script = append(script, answer{prompt, values[prompt]})
 	}
+	if values["Enable HTTPS with Certbot?"] != "y" {
+		script = append(script, answer{"Panel URL [", values["Panel URL ["]})
+	}
 	return script
 }
 
@@ -252,7 +255,7 @@ func TestFirstInstallWithHTTPS(t *testing.T) {
 
 func TestInteractiveSetupAndRevision(t *testing.T) {
 	f := setup(t)
-	values := map[string]string{"ROUTER_BASE_URL [": "http://127.0.0.1:20128/v1", "ROUTER_MODEL [": "model-one", "ROUTER_API_KEY [": "private-api", "TELEGRAM_BOT_TOKEN [": "123:private-bot-test-secret", "Telegram admin user IDs": "12,34", "TELEGRAM_PROXY_URL [": "socks5h://127.0.0.1:1080"}
+	values := map[string]string{"Panel URL [": "https://panel.example.org", "ROUTER_BASE_URL [": "http://127.0.0.1:20128/v1", "ROUTER_MODEL [": "model-one", "ROUTER_API_KEY [": "private-api", "TELEGRAM_BOT_TOKEN [": "123:private-bot-test-secret", "Telegram admin user IDs": "12,34", "TELEGRAM_PROXY_URL [": "socks5h://127.0.0.1:1080"}
 	answers := append([]answer{{"Initial admin username [", "owner"}}, prompts(values)...)
 	binary := []string{"--binary", f.binary}
 	log := f.interactive(binary, append(answers, answer{"Access mode [host]", "isolated"}), 0)
@@ -269,6 +272,8 @@ func TestInteractiveSetupAndRevision(t *testing.T) {
 	edits := append(prompts(map[string]string{"ROUTER_MODEL [": "model-two"}), answer{"Access mode [isolated]", ""})
 	log = f.interactive([]string{"--instance", "default", "--configure"}, edits, 0)
 	updated := read(t, cfg)
+	require.Contains(t, updated, "HOST_URL=https://panel.example.org")
+	require.Contains(t, updated, "SERVER_ADDRESS=127.0.0.1:8085")
 	require.Contains(t, updated, "ROUTER_MODEL=model-two")
 	require.Regexp(t, "LILI_REV_ROUTER_MODEL=[0-9a-f]{32}", updated)
 	require.NotContains(t, updated, "LILI_REV_ROUTER_API_KEY")

@@ -30,6 +30,7 @@ import (
 	"github.com/onionj/lili-agent/internal/agent"
 	"github.com/onionj/lili-agent/internal/attachments"
 	"github.com/onionj/lili-agent/internal/backup"
+	"github.com/onionj/lili-agent/internal/browser"
 	"github.com/onionj/lili-agent/internal/channel"
 	"github.com/onionj/lili-agent/internal/database"
 	"github.com/onionj/lili-agent/internal/embedding"
@@ -52,6 +53,8 @@ import (
 
 // WebHandler serves the HTMX + templ dashboard and web interface
 type WebHandler struct {
+	lifetime         context.Context
+	browser          *browser.Client
 	embeddingService *embedding.Service
 	releases         *release.Checker
 	liveTurns        sync.Map // session ID to active *chatLiveTurn
@@ -74,6 +77,7 @@ func NewWebHandler(ag *agent.Agent, sched *scheduler.Manager, sm *safety.Manager
 		sm.OnWebChange(func(session string) { ag.GetSessionStore().Updates.Publish(session, false) })
 	}
 	return &WebHandler{
+		lifetime:      context.Background(),
 		releases:      release.NewChecker(),
 		agent:         ag,
 		schedulerMgr:  sched,
@@ -82,6 +86,11 @@ func NewWebHandler(ag *agent.Agent, sched *scheduler.Manager, sm *safety.Manager
 		env:           env,
 		logger:        log,
 	}
+}
+
+// SetLifetime scopes work that must outlast the web request to the server process.
+func (h *WebHandler) SetLifetime(ctx context.Context) {
+	h.lifetime = ctx
 }
 
 // SetAuth configures user authentication for the web dashboard
@@ -119,6 +128,7 @@ func (h *WebHandler) RegisterRoutes(r *gin.Engine) {
 	}
 
 	// 2. Authentication Routes (public)
+	h.registerViewerRoutes(r)
 	r.GET("/login", h.LangMiddleware(), h.LoginPage)
 	r.POST("/login", h.LangMiddleware(), h.LoginPost)
 	r.GET("/logout", h.LogoutGet)
@@ -168,6 +178,8 @@ func (h *WebHandler) RegisterRoutes(r *gin.Engine) {
 		mainGroup.POST("/schedules/add", h.ScheduleAdd)
 		mainGroup.POST("/schedules/:id/toggle", h.ScheduleToggle)
 		mainGroup.POST("/schedules/:id/context", h.ScheduleContext)
+		mainGroup.POST("/schedules/:id/toolsets", h.requirePanelAdmin, h.ScheduleToolsets)
+		mainGroup.POST("/schedules/:id/notifications", h.ScheduleNotifications)
 		mainGroup.DELETE("/schedules/:id", h.ScheduleDelete)
 
 		// Token Analytics & Leak Detection
@@ -193,6 +205,13 @@ func (h *WebHandler) RegisterRoutes(r *gin.Engine) {
 			renderTempl(c, http.StatusOK, templates.ReleaseStatus(release.Current(), h.releases.Latest()))
 		})
 		mainGroup.POST("/settings/save", h.SettingsSave)
+		mainGroup.GET("/settings/browser", h.requirePanelAdmin, h.browserSettingsPage)
+		mainGroup.POST("/settings/browser", h.browserSettingsSave)
+		mainGroup.GET("/settings/browser/sessions", h.browserSessions)
+		mainGroup.POST("/settings/browser/storage", h.browserSessions)
+		mainGroup.POST("/settings/browser/profiles", h.browserSessions)
+		mainGroup.GET("/settings/browser/profile-chats", h.browserProfileChats)
+		mainGroup.POST("/settings/browser/terminate", h.browserSessions)
 		mainGroup.GET("/settings/models", h.SettingsModels)
 		mainGroup.POST("/settings/embedding/models", h.requirePanelAdmin, h.settingsEmbeddingModels)
 		mainGroup.POST("/settings/embedding/test", h.requirePanelAdmin, h.settingsEmbeddingTest)
@@ -227,7 +246,7 @@ func (h *WebHandler) ChatPage(c *gin.Context) {
 			totalCount = -1
 		}
 	}
-	renderTempl(c, http.StatusOK, templates.ChatPage(sessionID, sidebar, extras, history, cursor, totalCount, sidebarRevision(sidebar, extras), h.webUploadMiB(), h.agent.IsSessionRunning(sessionID), h.webSafetyRequests(c, sessionID)))
+	renderTempl(c, http.StatusOK, templates.ChatPage(sessionID, sidebar, extras, history, cursor, totalCount, sidebarRevision(sidebar, extras), h.webUploadMiB(), h.agent.IsSessionRunning(sessionID), h.webSafetyRequests(c, sessionID), h.browser.Enabled() && webSafetyAdmin(c)))
 }
 
 func (h *WebHandler) ChatNewSession(c *gin.Context) {
@@ -472,7 +491,14 @@ func (h *WebHandler) ChatSend(c *gin.Context) {
 			reply = commands.Hint(request)
 			reply.Role = llm.RoleAssistant
 		} else {
-			reply = commands.Execute(context.WithoutCancel(ctx), in.Command, request)
+			commandCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+			stop := context.AfterFunc(h.lifetime, cancel)
+			defer stop()
+			defer cancel()
+			if h.lifetime.Err() != nil {
+				cancel()
+			}
+			reply = commands.Execute(commandCtx, in.Command, request)
 		}
 		component := templates.ChatMessageItem(reply.Role, reply.Text, nil)
 		if isStream {
@@ -490,7 +516,7 @@ func (h *WebHandler) ChatSend(c *gin.Context) {
 	}
 
 	// Web turns survive disconnect and a new submission interrupts an active turn.
-	turnCtx := (transport.Turn{Destination: channel.Destination{Channel: channel.WebID}, Language: templates.GetLang(c.Request.Context()), Interrupt: true}).Context(context.Background())
+	turnCtx := (transport.Turn{Destination: channel.Destination{Channel: channel.WebID}, Language: templates.GetLang(c.Request.Context()), Interrupt: true}).Context(h.lifetime)
 	input := attachments.TurnInput{Files: received, Workspace: h.attachmentWorkspace()}
 	if len(received) > 0 {
 		input.Transcriber = h.transcriptionSettings().Transcriber()
@@ -502,6 +528,9 @@ func (h *WebHandler) ChatSend(c *gin.Context) {
 	value, _ := c.Get("web_roles")
 	roles, _ := value.([]string)
 	if slices.Contains(roles, "admin") {
+		if sameViewerOrigin(c.Request) {
+			turnCtx = tools.WithBrowserAccess(turnCtx)
+		}
 		turnCtx = safety.WithWebApprovalRequests(turnCtx)
 		turnCtx = agent.WithBackgroundReview(turnCtx)
 	}
@@ -532,6 +561,10 @@ func (h *WebHandler) ChatSend(c *gin.Context) {
 			sendSSE("attachments_received", nil)
 		}
 
+		var viewerSession string
+		if h.browser.Enabled() && webSafetyAdmin(c) {
+			viewerSession = sessionID
+		}
 		var call agent.ToolExecutionRecord
 		resp, err := chat.Run(turnCtx, sessionID, message, input, func(ev transport.ChatEvent) error {
 			if ev.Type == agent.EventRetry || ev.Type == agent.EventRetryStarted {
@@ -545,7 +578,7 @@ func (h *WebHandler) ChatSend(c *gin.Context) {
 					call = agent.ToolExecutionRecord{Name: ev.ToolName, Arguments: ev.ToolArgs}
 				}
 				var buf bytes.Buffer
-				if err := templates.ToolCallDetail(call, complete).Render(viewCtx, &buf); err == nil {
+				if err := templates.LiveToolCall(call, complete, viewerSession).Render(viewCtx, &buf); err == nil {
 					sendSSE("steps", gin.H{"html": buf.String(), "complete": complete})
 				}
 			}
@@ -561,9 +594,7 @@ func (h *WebHandler) ChatSend(c *gin.Context) {
 		if err != nil {
 			h.logger.Error("web chat stream error", map[string]any{"error": err.Error()})
 			reply := templates.T(c.Request.Context(), locale.WebProcessingError) + err.Error()
-			var buf bytes.Buffer
-			_ = templates.ChatMessageItem("assistant", reply, nil).Render(viewCtx, &buf)
-			sendSSE("done", gin.H{"html": buf.String(), "total_count": 0})
+			sendSSE("done", gin.H{"error": reply})
 			return
 		}
 
@@ -973,12 +1004,37 @@ func (h *WebHandler) ScheduleAdd(c *gin.Context) {
 		}
 		job, err = h.schedulerMgr.Create(c.Request.Context(), scheduler.Job{SessionID: sessionID, Name: name, TaskPrompt: taskPrompt, Mode: scheduler.ModeReminder, RunAt: &runAt})
 	} else {
-		if cronExpr == "" {
-			cronExpr = "*/30 * * * *"
+		switch schedType {
+		case "daily":
+			zone := c.PostForm("timezone")
+			clock, parseErr := time.Parse("15:04", c.PostForm("daily_time"))
+			_, zoneErr := time.LoadLocation(zone)
+			if zone == "" || zone == "Local" || parseErr != nil || zoneErr != nil {
+				c.String(http.StatusBadRequest, templates.T(c.Request.Context(), locale.ScheduleInvalidDaily))
+				return
+			}
+			cronExpr = fmt.Sprintf("CRON_TZ=%s %d %d * * *", zone, clock.Minute(), clock.Hour())
+		case "cron":
+			if cronExpr == "" {
+				cronExpr = "*/30 * * * *"
+			}
+		default:
+			c.String(http.StatusBadRequest, templates.T(c.Request.Context(), locale.ScheduleInvalidDaily))
+			return
+		}
+		policy := c.PostForm("notify_on_change")
+		if policy != "" && policy != "true" && policy != "false" {
+			c.String(http.StatusBadRequest, templates.T(c.Request.Context(), locale.ScheduleInvalidPolicy))
+			return
+		}
+		sets, valid := scheduleFormToolsets(c, false)
+		if !valid {
+			c.String(http.StatusBadRequest, templates.T(c.Request.Context(), locale.ScheduleToolsetsInvalid))
+			return
 		}
 		job, err = h.schedulerMgr.Create(c.Request.Context(), scheduler.Job{
-			SessionID: sessionID, Name: name, TaskPrompt: taskPrompt, Mode: scheduler.ModeTask, CronExpr: cronExpr,
-			ContextMode: scheduler.ContextMode(c.PostForm("context_mode")),
+			EnabledToolsets: sets, SessionID: sessionID, Name: name, TaskPrompt: taskPrompt, Mode: scheduler.ModeTask, CronExpr: cronExpr,
+			AllowBrowserProfile: webSafetyAdmin(c), ContextMode: scheduler.ContextMode(c.PostForm("context_mode")), NotifyOnChange: policy == "true",
 		})
 	}
 
@@ -999,6 +1055,46 @@ func (h *WebHandler) ScheduleToggle(c *gin.Context) {
 	id := c.Param("id")
 	if err := h.schedulerMgr.TogglePause(c.Request.Context(), id); err != nil {
 		c.String(http.StatusInternalServerError, templates.T(c.Request.Context(), locale.ScheduleStatusFailed)+err.Error())
+		return
+	}
+	h.renderScheduleRow(c, id)
+}
+
+func scheduleFormToolsets(c *gin.Context, editing bool) (scheduler.Toolsets, bool) {
+	switch c.PostForm("toolset_mode") {
+	case "selected":
+		return append(scheduler.Toolsets{}, c.PostFormArray("toolsets")...), true
+	case "inherit":
+		return nil, true
+	case "":
+		return nil, !editing
+	default:
+		return nil, false
+	}
+}
+
+func (h *WebHandler) ScheduleToolsets(c *gin.Context) {
+	if h.schedulerMgr == nil {
+		c.Status(http.StatusServiceUnavailable)
+		return
+	}
+	sets, valid := scheduleFormToolsets(c, true)
+	if !valid || h.schedulerMgr.UpdateToolsets(c.Request.Context(), c.Param("id"), "", sets) != nil {
+		c.String(http.StatusBadRequest, templates.T(c.Request.Context(), locale.ScheduleToolsetsInvalid))
+		return
+	}
+	h.renderScheduleRow(c, c.Param("id"))
+}
+
+func (h *WebHandler) ScheduleNotifications(c *gin.Context) {
+	if h.schedulerMgr == nil {
+		c.Status(http.StatusServiceUnavailable)
+		return
+	}
+	id := c.Param("id")
+	policy := c.PostForm("notify_on_change")
+	if (policy != "true" && policy != "false") || h.schedulerMgr.UpdateNotifications(c.Request.Context(), id, "", policy == "true") != nil {
+		c.String(http.StatusBadRequest, templates.T(c.Request.Context(), locale.ScheduleInvalidPolicy))
 		return
 	}
 	h.renderScheduleRow(c, id)
@@ -1330,7 +1426,11 @@ func (h *WebHandler) SettingsSave(c *gin.Context) {
 		}
 	}
 
-	if err := h.settingsStore.Update(c.Request.Context(), st); err != nil {
+	if err := h.settingsStore.Patch(c.Request.Context(), func(latest *settings.Settings) error {
+		st.BrowserSettings = latest.BrowserSettings
+		*latest = st
+		return nil
+	}); err != nil {
 		if errors.Is(err, settings.ErrVectorBackend) {
 			c.String(http.StatusBadRequest, templates.T(c.Request.Context(), locale.SettingsUnknownVectorBackend))
 			return
@@ -1390,12 +1490,41 @@ func (h *WebHandler) WebAuthMiddleware() gin.HandlerFunc {
 		}
 
 		if h.isAuthenticated(c) {
-			c.Next()
+			// API and panel cookies share a format. Recheck the current role on
+			// every panel request, including sessions issued before this policy.
+			h.requirePanelAdmin(c)
 			return
 		}
 
-		// An expired login must not look like a successful credential change.
-		middleware.ClearTokenCookies(c)
+		// A cross-site navigation can omit valid SameSite=Strict cookies. Retry
+		// only known document routes from our own origin, without exposing data.
+		external := c.Request.Method == http.MethodGet && c.GetHeader("Sec-Fetch-Site") == "cross-site"
+		if external && c.GetHeader("Sec-Fetch-Dest") == "document" && (path == "/" || path == "/chat") {
+			target := path
+			if id := c.Query("session_id"); browser.ValidChatSession(id) {
+				target += "?session_id=" + url.QueryEscape(id)
+			}
+			c.Header("Cache-Control", "private, no-store")
+			renderTempl(c, http.StatusOK, templates.PanelEntry(target, templates.T(c.Request.Context(), locale.LayoutBackToChat)))
+			c.Abort()
+			return
+		}
+		if path == "/browser" && c.Request.Method == http.MethodGet && browser.ValidChatSession(c.Query("session_id")) {
+			login := "/login?browser_session=" + url.QueryEscape(c.Query("session_id"))
+			if external {
+				renderTempl(c, http.StatusOK, templates.PanelEntry(login, templates.T(c.Request.Context(), locale.ViewerTitle)))
+			} else {
+				c.Redirect(http.StatusSeeOther, login)
+			}
+			c.Abort()
+			return
+		}
+		if strings.HasPrefix(path, "/browser/") {
+			c.AbortWithStatus(http.StatusUnauthorized)
+			return
+		}
+		// An unauthenticated response may arrive after a new login. Only
+		// explicit sign-out and credential changes should clear the cookies.
 		if path == "/settings/account" && c.Request.Method == http.MethodPost {
 			h.renderLogin(c, http.StatusUnauthorized, templates.T(c.Request.Context(), locale.WebYourSignInIsNoLongerValidYour), "")
 			c.Abort()
@@ -1451,8 +1580,8 @@ func (h *WebHandler) EnsureRouterConfigured() gin.HandlerFunc {
 }
 
 func (h *WebHandler) LoginPage(c *gin.Context) {
-	if h.isAuthenticated(c) {
-		c.Redirect(http.StatusSeeOther, "/")
+	if h.isAuthenticated(c) && (h.authService == nil || webSafetyAdmin(c)) {
+		c.Redirect(http.StatusSeeOther, viewerReturn(c.Query("browser_session")))
 		return
 	}
 	h.renderLogin(c, http.StatusOK, "", "")
@@ -1469,7 +1598,11 @@ func (h *WebHandler) renderLogin(c *gin.Context, status int, message, username s
 			message = templates.T(c.Request.Context(), locale.WebVerificationIsTemporarilyUnavailableReloadToTryAgain)
 		}
 	}
-	renderTempl(c, status, templates.LoginPage(message, username, challenge, status == http.StatusServiceUnavailable))
+	action := "/login"
+	if id := c.Query("browser_session"); browser.ValidChatSession(id) {
+		action += "?browser_session=" + url.QueryEscape(id)
+	}
+	renderTempl(c, status, templates.LoginPage(message, username, challenge, status == http.StatusServiceUnavailable, action))
 }
 
 func (h *WebHandler) LoginPost(c *gin.Context) {
@@ -1482,7 +1615,7 @@ func (h *WebHandler) LoginPost(c *gin.Context) {
 	}
 
 	if h.authService == nil {
-		c.Redirect(http.StatusSeeOther, "/")
+		c.Redirect(http.StatusSeeOther, viewerReturn(c.Query("browser_session")))
 		return
 	}
 
@@ -1493,7 +1626,7 @@ func (h *WebHandler) LoginPost(c *gin.Context) {
 		CaptchaAnswer: c.PostForm("captcha_answer"),
 	}
 
-	user, session, apiErr := h.authService.Login(c.Request.Context(), req)
+	user, session, apiErr := h.authService.LoginPanel(c.Request.Context(), req)
 	if apiErr != nil {
 		msg := templates.T(c.Request.Context(), locale.WebInvalidCredentialsPleaseTryAgain)
 		switch apiErr.Code {
@@ -1508,7 +1641,7 @@ func (h *WebHandler) LoginPost(c *gin.Context) {
 
 	middleware.SetTokenCookies(c, session.Token, session.RefreshToken)
 	h.logger.Info("panel user logged in", map[string]any{"username": user.Username})
-	c.Redirect(http.StatusSeeOther, "/")
+	c.Redirect(http.StatusSeeOther, viewerReturn(c.Query("browser_session")))
 }
 
 func (h *WebHandler) LogoutGet(c *gin.Context) {

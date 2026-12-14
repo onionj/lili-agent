@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"unicode/utf8"
 
+	"github.com/onionj/lili-agent/internal/scheduler"
 	"github.com/onionj/lili-agent/pkg/llm"
 )
 
@@ -53,11 +54,21 @@ func (r *Registry) Get(name string) (Tool, bool) {
 }
 
 func (r *Registry) Definitions() []llm.ToolDefinition {
+	return r.DefinitionsFor(nil)
+}
+
+func (r *Registry) DefinitionsFor(sets scheduler.Toolsets) []llm.ToolDefinition {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
 	defs := make([]llm.ToolDefinition, 0, len(r.tools))
 	for _, tool := range r.tools {
+		if !sets.Allows(tool.Name()) {
+			continue
+		}
+		if optional, ok := tool.(interface{ Enabled() bool }); ok && !optional.Enabled() {
+			continue
+		}
 		defs = append(defs, llm.ToolDefinition{
 			Type: "function",
 			Function: llm.FunctionDefinition{
@@ -83,6 +94,9 @@ func (r *Registry) Execute(ctx context.Context, name string, args json.RawMessag
 	tool, exists := r.Get(name)
 	if !exists {
 		return nil, fmt.Errorf("tool '%s' not found", name)
+	}
+	if !scheduler.RunContextFrom(ctx).EnabledToolsets.Allows(tool.Name()) {
+		return nil, fmt.Errorf("tool %q is disabled for this schedule", name)
 	}
 	if r.activeExecutions.Add(1) == 1 && r.OnActivity != nil {
 		r.OnActivity()

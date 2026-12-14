@@ -243,7 +243,7 @@ func TestTurnKeepsIterationLimitWhenSettingsChange(t *testing.T) {
 	require.Equal(t, 1, ag.GetConfig().MaxIterations)
 }
 
-func TestUnlimitedTurnContinuesPastDefaultIterationLimit(t *testing.T) {
+func TestUnlimitedTurnContinuesForManyIterations(t *testing.T) {
 	responses := make([]*llm.ChatResponse, 102)
 	for i := 0; i < len(responses)-1; i++ {
 		responses[i] = &llm.ChatResponse{Choices: []llm.Choice{{Message: llm.Message{
@@ -264,6 +264,20 @@ func TestUnlimitedTurnContinuesPastDefaultIterationLimit(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "Finished all steps.", response.Content)
 	require.Len(t, response.ToolCalls, 101)
+}
+
+func TestScheduledTurnUsesSchedulerDeadlinesInsteadOfChatIterationLimit(t *testing.T) {
+	toolReply := &llm.ChatResponse{Choices: []llm.Choice{{Message: llm.Message{
+		Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{{ID: "test-call", Type: "function", Function: llm.ToolCallFunction{Name: "example_tool", Arguments: "{}"}}},
+	}}}}
+	complete := &llm.ChatResponse{Choices: []llm.Choice{{Message: llm.Message{Role: llm.RoleAssistant, Content: "Finished."}}}}
+	ag, db := setupTestAgent(t, []*llm.ChatResponse{toolReply, complete})
+	defer db.Close()
+	ag.UpdateConfig(AgentConfig{MaxIterations: 1})
+	response, err := ag.ProcessScheduledTask(t.Context(), "chat", "Complete scheduled work")
+	require.NoError(t, err)
+	require.Equal(t, "Finished.", response.Content)
+	require.Equal(t, 1, ag.GetConfig().MaxIterations)
 }
 
 func TestAgent_ToolExecutionLoop(t *testing.T) {

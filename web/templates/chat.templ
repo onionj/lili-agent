@@ -129,7 +129,7 @@ templ ChatSessionRows(sessionID string, sessions []agent.SessionSummary, extra b
 	}
 }
 
-templ ChatPage(sessionID string, sidebar agent.SessionSidebarPage, sidebarExtras []agent.SessionSummary, history []llm.Message, cursor string, totalCount int, sidebarRevision string, uploadMiB int, running bool, requests []*safety.ApprovalRequest) {
+templ ChatPage(sessionID string, sidebar agent.SessionSidebarPage, sidebarExtras []agent.SessionSummary, history []llm.Message, cursor string, totalCount int, sidebarRevision string, uploadMiB int, running bool, requests []*safety.ApprovalRequest, browserEnabled bool) {
 	@Layout(T(ctx, locale.ChatAiChatSessions), "chat") {
 		<div
 			class="chat-window"
@@ -264,7 +264,15 @@ templ ChatPage(sessionID string, sidebar agent.SessionSidebarPage, sidebarExtras
 							</details>
 						</div>
 					</div>
-					@ThemeToggle()
+					<div class="chat-header-actions">
+						if browserEnabled {
+							<button type="button" class="chat-browser-link" hidden data-toggle-chat-browser aria-controls="chat-browser-pane" aria-expanded="false" aria-label={ T(ctx, locale.ViewerTitle) } title={ T(ctx, locale.ViewerTitle) }>
+								@Icon("globe", "svg-icon-sm")
+								<span>{ T(ctx, locale.ViewerTitle) }</span>
+							</button>
+						}
+						@ThemeToggle()
+					</div>
 				</div>
 				<div class="chat-messages" id="chat-messages">
 					<button type="button" class="btn chat-history-button" id="older-history" data-retry={ T(ctx, locale.ChatRetryLoadingOlderMessages) } data-before={ cursor } hidden?={ cursor=="" }>{ T(ctx, locale.ChatLoadOlderMessages) }</button>
@@ -272,6 +280,7 @@ templ ChatPage(sessionID string, sidebar agent.SessionSidebarPage, sidebarExtras
 					<div id="chat-tail" style="display:contents">
 						@ChatTranscript(history, running)
 					</div>
+					<p id="chat-turn-error" dir="auto" role="alert" hidden></p>
 				</div>
 				<!-- Claude-style Floating Input Card -->
 				<div class="chat-input-bar">
@@ -358,28 +367,44 @@ templ ChatPage(sessionID string, sidebar agent.SessionSidebarPage, sidebarExtras
 								onkeydown="LiliChat.handleKeyDown(event)"
 								oninput="LiliChat.autoResize(this); LiliChat.handleMessageInput(this);"
 							></textarea>
-							<button
-								type="button"
-								class="claude-stop-btn"
-								id="stop-btn"
-								onclick="LiliChat.stopExecution()"
-								style="display: none;"
-								title={ T(ctx, locale.ChatStopExecution) }
-							>
-								<svg viewBox="0 0 24 24" fill="currentColor" style="width: 13px; height: 13px;"><rect x="4" y="4" width="16" height="16" rx="2.5"></rect></svg>
-							</button>
-							<button
-								type="submit"
-								class="claude-send-btn"
-								id="send-btn"
-								title={ T(ctx, locale.ChatSendMessage) }
-							>
-								@Icon("send")
-							</button>
+							<div class="chat-send-actions">
+								<button
+									type="button"
+									class="claude-stop-btn"
+									id="stop-btn"
+									onclick="LiliChat.stopExecution()"
+									style="display: none;"
+									title={ T(ctx, locale.ChatStopExecution) }
+								>
+									<svg viewBox="0 0 24 24" fill="currentColor" style="width: 13px; height: 13px;"><rect x="4" y="4" width="16" height="16" rx="2.5"></rect></svg>
+								</button>
+								<button
+									type="submit"
+									class="claude-send-btn"
+									id="send-btn"
+									title={ T(ctx, locale.ChatSendMessage) }
+								>
+									@Icon("send")
+								</button>
+							</div>
 						</form>
 					</div>
 				</div>
 			</div>
+			if browserEnabled {
+				<chat-browser-dock id="chat-browser-pane" data-session={ sessionID } hidden>
+					<header class="dock-bar">
+						<strong>
+							@Icon("globe","svg-icon-sm")
+							<span>{ T(ctx,locale.ViewerTitle) }</span>
+						</strong>
+						<button class="btn btn-secondary" type="button" data-expand-browser data-expand={ T(ctx,locale.ViewerExpand) } data-restore={ T(ctx,locale.ViewerRestore) } aria-pressed="false">{ T(ctx,locale.ViewerExpand) }</button>
+						<button class="btn btn-secondary" type="button" data-toggle-chat-browser>{ T(ctx,locale.ViewerHide) }</button>
+					</header>
+						<div class="dock-views" role="group" hidden data-browser-views aria-label={ T(ctx,locale.ViewerTitle) } data-chat={ T(ctx,locale.ScheduleCurrent) } data-job={ T(ctx,locale.ViewerScheduledTab) }></div>
+					<iframe title={ T(ctx,locale.ViewerScreen) } referrerpolicy="same-origin"></iframe>
+				</chat-browser-dock>
+			}
 		</div>
 		<script>
 			(() => {
@@ -816,6 +841,9 @@ templ ChatPage(sessionID string, sidebar agent.SessionSidebarPage, sidebarExtras
 				const sessionId = getSessionId();
 
 				// 1. Remove previous thinking bubble if any
+				const turnError = document.getElementById('chat-turn-error');
+				turnError.hidden = true;
+				turnError.textContent = '';
 				const oldPending = document.getElementById('pending-thinking-bubble');
 				if (oldPending) oldPending.remove();
 
@@ -835,7 +863,7 @@ templ ChatPage(sessionID string, sidebar agent.SessionSidebarPage, sidebarExtras
 				thinkingBubble.id = 'pending-thinking-bubble';
 				thinkingBubble.className = 'chat-bubble bubble-assistant thinking-bubble-active';
 				const isRtl = document.documentElement.getAttribute('dir') === 'rtl';
-				thinkingBubble.innerHTML = '<div style="display: flex; align-items: center; gap: 0.45rem; font-size: 0.85rem; color: var(--text-secondary); line-height: 1.3;">' +
+				thinkingBubble.innerHTML = '<div class="thinking-header"><span class="thinking-identity">' +
 					'<span class="thinking-avatar-icon" style="display: inline-flex; align-items: center; color: var(--primary, #38bdf8);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 14px; height: 14px;"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="16" x2="8" y2="16"/><line x1="16" y1="16" x2="16" y2="16"/></svg></span>' +
 					'<span style="font-weight: 600; color: var(--text-primary); font-size: 0.85rem;">' + (chatLabels.lili) + '</span>' +
 					'<span class="thinking-dots-anim" style="display: inline-flex; align-items: center; gap: 3px; margin-inline-start: 0.2rem;">' +
@@ -843,7 +871,7 @@ templ ChatPage(sessionID string, sidebar agent.SessionSidebarPage, sidebarExtras
 						'<span style="width: 4px; height: 4px; background: var(--primary, #38bdf8); border-radius: 50%; display: inline-block; animation: pulseDots 1.4s infinite ease-in-out both 0.2s;"></span>' +
 						'<span style="width: 4px; height: 4px; background: var(--primary, #38bdf8); border-radius: 50%; display: inline-block; animation: pulseDots 1.4s infinite ease-in-out both 0.4s;"></span>' +
 					'</span>' +
-					'<span id="thinking-status-label" style="font-size: 0.78rem; color: var(--text-muted); margin-inline-start: 0.25rem;">' +
+					'</span><span id="thinking-status-label">' +
 						(files.length
 							? (chatLabels.uploadingAttachments)
 							: (chatLabels.processing)) +
@@ -934,6 +962,11 @@ templ ChatPage(sessionID string, sidebar agent.SessionSidebarPage, sidebarExtras
 							} else if (eventType === 'done') {
 								try {
 									const doneData = JSON.parse(dataStr);
+									if (turnRevision !== chatRevision || signal.aborted) continue;
+									if (doneData?.error) {
+										turnError.textContent = doneData.error;
+										turnError.hidden = false;
+									}
 									const pending = document.getElementById('pending-thinking-bubble');
 									if (pending) pending.remove();
 									let html = typeof doneData === 'string' ? doneData : (doneData.html || '');
@@ -1807,7 +1840,7 @@ templ ToolCallsBlock(toolCalls []agent.ToolExecutionRecord) {
 }
 
 templ ToolCallDetail(tc agent.ToolExecutionRecord, complete bool) {
-	<details class="tool-call-detail" dir="ltr" style="direction: ltr !important; text-align: left !important;">
+	<details class="tool-call-detail" data-browser-tool?={ tc.Name == "browser" } dir="ltr" style="direction: ltr !important; text-align: left !important;">
 		<summary class="tool-summary-pill" dir="ltr" style="direction: ltr !important; text-align: left !important;">
 			<div class="tool-pill-left" style="display: flex; align-items: center; gap: 0.45rem;">
 				@ToolIcon(tc.Name)

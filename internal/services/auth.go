@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"slices"
 	"strconv"
 
 	"github.com/onionj/lili-agent/envs"
@@ -32,6 +33,14 @@ func loginFailKey(username string) string { return "login_fail:" + username }
 
 // Login checks captcha, lockout, password and active flag, then opens a new session.
 func (s *AuthService) Login(ctx context.Context, req types.LoginRequest) (*models.User, *database.SessionData, *types.APIError) {
+	return s.login(ctx, req, false)
+}
+
+func (s *AuthService) LoginPanel(ctx context.Context, req types.LoginRequest) (*models.User, *database.SessionData, *types.APIError) {
+	return s.login(ctx, req, true)
+}
+
+func (s *AuthService) login(ctx context.Context, req types.LoginRequest, panel bool) (*models.User, *database.SessionData, *types.APIError) {
 	if !s.captcha.Verify(ctx, req.CaptchaID, req.CaptchaAnswer) {
 		return nil, nil, types.ErrInvalidCaptcha
 	}
@@ -53,7 +62,7 @@ func (s *AuthService) Login(ctx context.Context, req types.LoginRequest) (*model
 		countFail()
 		return nil, nil, badLogin
 	}
-	if !password.Verify(req.Password, user.PasswordHash) {
+	if !password.Verify(req.Password, user.PasswordHash) || (panel && !slices.Contains(user.Roles, "admin")) {
 		countFail()
 		return nil, nil, badLogin
 	}

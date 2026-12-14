@@ -4,7 +4,7 @@ import "github.com/onionj/lili-agent/internal/locale"
 
 import "github.com/onionj/lili-agent/internal/types"
 
-templ LoginPage(errorMsg string, initialUser string, challenge *types.CaptchaResponse, unavailable bool) {
+templ LoginPage(errorMsg string, initialUser string, challenge *types.CaptchaResponse, unavailable bool, action string) {
 	<!DOCTYPE html>
 	<html lang={ GetLang(ctx) } dir={ Dir(ctx) } data-theme="whiteboard-dark">
 		<head>
@@ -144,7 +144,7 @@ templ LoginPage(errorMsg string, initialUser string, challenge *types.CaptchaRes
 						<p class="login-error" role="alert">{ errorMsg }</p>
 					}
 					if !unavailable {
-						<form action="/login" method="POST">
+						<form action={ templ.URL(action) } method="POST">
 							<div>
 								<label for="username">{ T(ctx, locale.LoginUsername) }</label>
 								<input id="username" type="text" name="username" value={ initialUser } autocomplete="username" autocapitalize="none" dir="auto" required autofocus/>

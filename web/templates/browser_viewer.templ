@@ -1,0 +1,182 @@
+package templates
+
+import (
+	"encoding/json"
+	"net/url"
+	"strings"
+
+	"github.com/onionj/lili-agent/internal/agent"
+	"github.com/onionj/lili-agent/internal/browser"
+	"github.com/onionj/lili-agent/internal/locale"
+)
+
+templ browserAppearance() {
+	<script src="/static/js/browser-theme.js"></script>
+	<link rel="stylesheet" href="/static/css/app.css"/>
+	<link rel="stylesheet" href="/static/css/browser-viewer.css"/>
+}
+
+templ BrowserViewer(session string, embedded bool) {
+	<!DOCTYPE html>
+	<html lang={ GetLang(ctx) } dir={ Dir(ctx) } data-theme="whiteboard-dark">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content"/>
+			<title>{ T(ctx, locale.ViewerTitle) } · Lili</title>
+			<link rel="icon" href="/static/favicon.svg"/>
+			@browserAppearance()
+			<script src="/static/js/browser-viewer.js" defer></script>
+		</head>
+		<body class={ "viewer-page", templ.KV("viewer-embedded", embedded) }>
+			<main
+				id="browser-viewer"
+				data-session={ session }
+				data-absent={ T(ctx, locale.ViewerWaiting) }
+				data-agent={ T(ctx, locale.ViewerAgent) }
+				data-human={ T(ctx, locale.ViewerHuman) }
+				data-offline={ T(ctx, locale.ViewerUnavailable) }
+				data-expired={ T(ctx, locale.ViewerExpired) }
+				data-denied={ T(ctx, locale.ViewerDenied) }
+				data-failed={ T(ctx, locale.ViewerActionFailed) }
+				data-invalid-address={ T(ctx, locale.ViewerInvalidAddress) }
+				data-navigation-failed={ T(ctx, locale.ViewerNavigationFailed) }
+				data-page-changed={ T(ctx, locale.ViewerPageChanged) }
+				data-busy={ T(ctx, locale.ViewerBusy) }
+				data-save={ T(ctx, locale.ViewerSaveLogin) }
+				data-replace={ T(ctx, locale.ViewerReplaceLogin) }
+			>
+				if !embedded {
+					<header class="viewer-heading">
+						if strings.HasPrefix(session,browser.JobPrefix) {
+							<a href="/settings/browser" class="viewer-back">@Icon("arrow-left", "svg-icon-sm") { T(ctx,locale.ViewerTitle) }</a>
+						} else {
+						<a href={ templ.URL("/chat?session_id=" + url.QueryEscape(session)) } class="viewer-back">
+							@Icon("arrow-left", "svg-icon-sm")
+							{ T(ctx, locale.LayoutBackToChat) }
+						</a>
+						}
+						<h1>{ T(ctx, locale.ViewerTitle) }</h1>
+					</header>
+				}
+				<div class="viewer-window" id="viewer-window" hidden>
+					<div class="viewer-tab-strip">
+                        <bdi id="viewer-profile" data-shared={ T(ctx, locale.BrowserProfileShared) } hidden></bdi>
+					<div id="viewer-tabs" class="viewer-tabs" role="group" aria-label={ T(ctx, locale.ViewerOpenTabs) } data-private={ T(ctx, locale.ViewerPrivateTab) } data-blank={ T(ctx, locale.ViewerBlankTab) } data-close={ T(ctx, locale.ViewerCloseTab) } data-limit={ T(ctx, locale.ViewerTabLimit) } hidden></div>
+						<button id="viewer-add-tab" type="button" aria-label={ T(ctx, locale.ViewerBlankTab) } title={ T(ctx, locale.ViewerBlankTab) } hidden>+</button>
+						<button id="viewer-private-tab" type="button" hidden>{ T(ctx, locale.ViewerPrivateTab) }</button>
+					</div>
+					<p id="viewer-worker-update" hidden>{ T(ctx, locale.ViewerWorkerUpdate) }</p>
+					<div class="viewer-toolbar">
+						<div class="viewer-navigation">
+							<button id="viewer-back" type="button" aria-label={ T(ctx, locale.ViewerPreviousPage) } title={ T(ctx, locale.ViewerPreviousPage) } disabled>
+								@Icon("arrow-left", "svg-icon-sm")
+							</button>
+							<div class="viewer-address" dir="ltr">
+								@Icon("globe", "svg-icon-sm")
+								<input id="viewer-address" dir="ltr" type="text" inputmode="url" enterkeyhint="go" readonly autocomplete="off" spellcheck="false" placeholder={ T(ctx, locale.ViewerAddress) } aria-label={ T(ctx, locale.ViewerAddress) }/>
+								<button id="viewer-go" type="button" aria-label={ T(ctx, locale.ViewerGo) } title={ T(ctx, locale.ViewerGo) } hidden>
+									@Icon("arrow-left", "svg-icon-sm")
+								</button>
+							</div>
+						</div>
+						<button class="btn btn-primary" id="viewer-take" type="button" hidden>
+						if strings.HasPrefix(session,browser.JobPrefix) {
+							{ T(ctx,locale.ViewerTakeJob) }
+						} else {
+							{ T(ctx,locale.ViewerTake) }
+						}
+						</button>
+						<button class="btn btn-primary" id="viewer-resume" type="button" data-job?={ strings.HasPrefix(session,browser.JobPrefix) } hidden>
+						if strings.HasPrefix(session,browser.JobPrefix) {
+							{ T(ctx,locale.ViewerCloseTab) }
+						} else {
+							{ T(ctx,locale.ViewerResume) }
+						}
+						</button>
+					</div>
+					<details class="viewer-idle-settings">
+						<summary>{ T(ctx, locale.BrowserIdleMenu) }</summary>
+						<form id="viewer-idle" class="viewer-idle" hidden>
+						<label for="viewer-idle-minutes">{ T(ctx, locale.BrowserIdleOverride) }</label>
+						<input type="number" id="viewer-idle-minutes" dir="ltr" min="0" max="525600"/>
+						<button class="btn btn-secondary" type="submit">{ T(ctx, locale.BrowserSaveConnection) }</button>
+					</form>
+					</details>
+					<p id="viewer-error" role="alert" hidden></p>
+					<div id="viewer-download" class="viewer-download" hidden
+						data-waiting={ T(ctx, locale.ViewerDownloadWaiting) }
+						data-receiving={ T(ctx, locale.ViewerDownloadReceiving) }
+						data-complete={ T(ctx, locale.ViewerDownloadComplete) }
+						data-failed={ T(ctx, locale.ViewerDownloadFailed) }>
+						<span id="viewer-download-label" role="status"></span>
+						<progress id="viewer-download-progress" aria-labelledby="viewer-download-label"></progress>
+						<bdi id="viewer-download-size"></bdi>
+					</div>
+					<div id="viewer-checkout" class="viewer-checkout" role="status" hidden>
+						<strong dir="ltr" id="viewer-checkout-total"></strong>
+						<bdi dir="ltr" id="viewer-checkout-origin"></bdi>
+						<p>{ T(ctx,locale.ViewerPaymentReview) }</p>
+					</div>
+					<div id="viewer-screen" tabindex="0" role="region" aria-label={ T(ctx, locale.ViewerScreen) } hidden>
+						<textarea id="viewer-text" class="viewer-input-proxy" aria-label={ T(ctx, locale.ViewerScreen) } rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" tabindex="-1"></textarea>
+						<img id="viewer-frame" alt={ T(ctx, locale.ViewerScreen) } width="1024" height="768" draggable="false"/>
+						<img id="viewer-stream" alt="" draggable="false" hidden/>
+						<span id="viewer-target" aria-hidden="true" hidden>
+							<svg viewBox="0 0 24 28" fill="currentColor"><path d="M2 2L21 15L12 16L8 25Z" stroke="white" stroke-width="2" stroke-linejoin="round"></path></svg>
+						</span>
+					</div>
+				</div>
+				<p id="viewer-status" role="status">{ T(ctx, locale.ViewerLoading) }</p>
+				<a id="viewer-sign-in" class="btn btn-primary" href={ templ.URL("/login?browser_session=" + url.QueryEscape(session)) } hidden>{ T(ctx, locale.ViewerSignIn) }</a>
+				<section class="viewer-login" id="viewer-login" hidden>
+					<div id="viewer-save-help">
+						<p>{ T(ctx, locale.ViewerOrigin) } · <bdi dir="ltr" id="viewer-save-origin"></bdi></p>
+						<p>{ T(ctx, locale.ViewerSaveLoginHelp) }</p>
+					</div>
+					<div id="viewer-saved" hidden>
+						<p>{ T(ctx, locale.ViewerSavedLogin) } · <bdi dir="ltr" id="viewer-saved-origin"></bdi></p>
+						<p>{ T(ctx, locale.ViewerForgetHelp) }</p>
+					</div>
+					<button class="btn btn-secondary" type="button" id="viewer-save-login" hidden>{ T(ctx, locale.ViewerSaveLogin) }</button>
+					<button class="btn btn-secondary" type="button" id="viewer-forget-login" hidden>{ T(ctx, locale.ViewerForgetLogin) }</button>
+				</section>
+			</main>
+		</body>
+	</html>
+}
+
+templ PanelEntry(target, label string) {
+	<!DOCTYPE html>
+	<html lang={ GetLang(ctx) } dir={ Dir(ctx) }>
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ label } · Lili</title>
+			@browserAppearance()
+			<script src="/static/js/browser-entry.js" defer></script>
+		</head>
+		<body class="viewer-page">
+			<main class="viewer-entry-page">
+				<a id="enter-browser" class="btn btn-primary" href={ templ.URL(target) }>{ label }</a>
+			</main>
+		</body>
+	</html>
+}
+
+func isBrowserHandoff(tc agent.ToolExecutionRecord) bool {
+	var args struct { Action string `json:"action"` }
+	return tc.Name == "browser" && json.Unmarshal([]byte(tc.Arguments), &args) == nil && (args.Action == "handoff" || args.Action == "request_payment")
+}
+
+templ LiveToolCall(tc agent.ToolExecutionRecord, complete bool, viewerSession string) {
+	if !complete && viewerSession != "" && isBrowserHandoff(tc) {
+		<div class="chat-browser-handoff" data-browser-tool role="status">
+			<strong>{ T(ctx, locale.ViewerNeedsInput) }</strong>
+			<a href={ templ.URL("/browser?session_id=" + url.QueryEscape(viewerSession)) } class="btn btn-primary" data-open-chat-browser>
+				@Icon("globe","svg-icon-sm") { T(ctx, locale.ViewerOpen) }
+			</a>
+		</div>
+	} else {
+		@ToolCallDetail(tc,complete)
+	}
+}

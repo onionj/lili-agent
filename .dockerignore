@@ -15,4 +15,5 @@ build
 *.sqlite3-*
 
 .local-notes
+**/node_modules
 [Tt][Oo][Dd][Oo]*

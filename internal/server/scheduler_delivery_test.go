@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"github.com/onionj/lili-agent/envs"
 	"github.com/onionj/lili-agent/internal/database"
 	"github.com/onionj/lili-agent/internal/scheduler"
+	"github.com/onionj/lili-agent/internal/tools"
 	"github.com/onionj/lili-agent/pkg/llm"
 	"github.com/onionj/lili-agent/pkg/logger"
 	"github.com/stretchr/testify/require"
@@ -62,13 +64,42 @@ func TestSchedulerDeliversDirectCommandsAndRemindersWithoutModel(t *testing.T) {
 	s.schedulerRunner.Start()
 	defer s.schedulerRunner.Stop()
 	store := s.agent.GetSessionStore()
+	manual, err := s.schedulerMgr.Create(ctx, scheduler.Job{SessionID: "chat-manual", Name: "manual-debug", Mode: scheduler.ModeReminder, TaskPrompt: "Immediate check", CronExpr: "@daily"})
+	require.NoError(t, err)
+	registry := s.agent.GetToolsRegistry()
+	args := json.RawMessage(`{"action":"run_now","name":"manual-debug"}`)
+	_, err = registry.Execute(scheduler.WithSession(ctx, "chat-other"), "schedule_task", args)
+	require.ErrorContains(t, err, "no matching schedule")
+	manualCtx := scheduler.WithSession(ctx, "chat-manual")
+	_, err = registry.Execute(scheduler.WithRunContext(manualCtx, scheduler.RunContext{JobID: "job"}), "schedule_task", args)
+	require.ErrorContains(t, err, "interactive chat")
+	requester := scheduler.WithSession(tools.WithSharedSessions(ctx), "chat-other")
+	out, err := registry.Execute(requester, "schedule_task", args)
+	require.NoError(t, err)
+	runID := out.(map[string]string)["run_id"]
+	require.NotEmpty(t, runID)
+	require.Eventually(t, func() bool {
+		history, err := store.GetHistory(ctx, "chat-manual", 5)
+		return err == nil && len(history) == 1 && strings.Contains(history[0].Content, "Manual schedule run\n\nImmediate check")
+	}, 2*time.Second, 20*time.Millisecond)
+	readArgs, err := json.Marshal(map[string]string{"action": "get_run", "run_id": runID})
+	require.NoError(t, err)
+	read, err := registry.Execute(requester, "schedule_task", readArgs)
+	require.NoError(t, err)
+	require.Equal(t, "Immediate check", read.(scheduler.ManualRunResult).Output)
+	_, err = registry.Execute(manualCtx, "schedule_task", readArgs)
+	require.ErrorContains(t, err, "not found")
+	jobs, err := s.schedulerMgr.Find(ctx, "chat-manual", manual.ID, "")
+	require.NoError(t, err)
+	require.Len(t, jobs, 1)
+	require.True(t, manual.NextRunAt.Equal(*jobs[0].NextRunAt))
 	require.Eventually(t, func() bool {
 		jobs, err := s.schedulerMgr.ListAll(ctx)
-		if err != nil || len(jobs) != len(cases) {
+		if err != nil || len(jobs) != len(cases)+1 {
 			return false
 		}
 		for _, job := range jobs {
-			if job.Status != "completed" {
+			if job.ID != manual.ID && job.Status != "completed" {
 				return false
 			}
 		}

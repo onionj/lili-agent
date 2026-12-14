@@ -1,6 +1,6 @@
 ---
 name: lili-agent
-description: Configure and update Lili Agent, including systemd installations. Troubleshoot its chat, voice transcription, memory, visual tools, schedules and Telegram delivery.
+description: Configure and update Lili Agent, install its optional live browser on systemd or Docker, and troubleshoot chat, voice transcription, memory, schedules and Telegram delivery.
 ---
 
 This guide ships with the installed Lili version. Keep local procedures and notes in a separately named skill. Earlier local edits can be found under `skills/lili-agent-local-*/SKILL.md`.
@@ -14,6 +14,7 @@ Read runtime settings with manage_settings before explaining a configuration pro
 - Each chat keeps a snapshot of pinned facts. A user turn after one hour of inactivity picks up changes to pins. Installations can set `AGENT_PINNED_MEMORY_REFRESH_IDLE` to another duration, such as `30m`. Use `/refresh_memory` in web chat or Telegram to refresh that chat on demand. Scheduled turns with conversation context use the chat's saved snapshot. Search ordinary facts on demand. Use session_history for past conversations and workspace skills for repeatable procedures.
 - Background review checks memory after 10 successful user turns and skills after 15 tool rounds across turns by default. A due review starts after 30 seconds of quiet following the latest reply. It can save a new fact, pin one when it belongs in most chats, or update an existing fact when the conversation clearly establishes a correction. Review preserves the chat's active pinned snapshot. Set `AGENT_BACKGROUND_MEMORY_REVIEW_EVERY` and `AGENT_BACKGROUND_SKILL_REVIEW_EVERY` to adjust the intervals, or set `AGENT_BACKGROUND_REVIEW_ENABLED=false` to disable reviews.
 - Schedule reminders in the originating conversation. Pause the specific schedule when the user wants future deliveries stopped.
+- For recurring checks, “only on change” compares the exact trimmed output and error state. Use stable output without timestamps. The task still runs each time, so prefer a direct script for deterministic checks. Check the last run and delivery status before assuming a quiet schedule stopped.
 
 ## Configure embeddings and speech-to-text
 
@@ -21,6 +22,12 @@ Read runtime settings with manage_settings before explaining a configuration pro
 - Use the provider's OpenAI-compatible API base, including its version path. For Ollama embeddings on the same host, use `http://127.0.0.1:11434/v1`. Lili appends `/embeddings` itself. For containers, use an address reachable from the Lili container. For speech-to-text, the selected service must accept audio at `/audio/transcriptions` under its base URL.
 - Before enabling or redirecting embeddings, tell the user which sources will go to which endpoint. By default these include facts, skill names and descriptions, and visible chat history. Update the requested address and model together with `embedding_enabled` when appropriate. A new endpoint or model rebuilds the vectors. Check `embedding_state` with `manage_settings`. Lexical search remains available during indexing or outages.
 - The panel can test each connection with a built-in sample. A saved setting or a model listed in a catalog does not establish that the provider accepts the request.
+
+## Shared browser
+
+Use the browser tool for interactive pages. Read the current page and click its refs. Close temporary tabs when done. Ask for handoff for sign-in, private input or checkout. Never collect passwords or tokens in chat. Do not promise that external popup tabs are visible.
+
+Lili uses a dedicated PinchTab server with Chrome. For setup or connection issues read `skills/lili-agent/browser.md` via file_ops. Check manage_settings first. For make browser use server.port from ~/.config/lili-pinchtab/config.json or the explicit PINCHTAB_CONFIG file. In Docker use the service DNS name. On systemd identify the target instance first. Never read or print secrets. Changing browser_url clears the old token and disables browsing. Only set browser_enabled after the admin has saved credentials. Verify browser_sessions and open an allowed page before claiming success. Use an unprivileged account, explicit instance strategy, allowed domains, screencast and a private endpoint (normally http://127.0.0.1:9867). Keep a unique token and persistent profiles per installation. Have the administrator enter the token in Settings → Browser. Check browser_sessions before closing anything. Site data persists in the profile. Sharing a profile grants access to its signed-in sites. Only clear it on explicit request after closing its active sessions.
 
 ## Update a systemd installation
 

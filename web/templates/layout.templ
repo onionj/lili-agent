@@ -28,6 +28,7 @@ templ Layout(title string, activeNav string) {
 			<script defer src="/static/js/panel-dialog.js"></script>
 			<script defer src="/static/js/local-time.js"></script>
 			<script defer src="/static/js/chat-shell.js"></script>
+			<script defer src="/static/js/chat-browser.js"></script>
 			<script defer src="/static/js/panel-navigation.js"></script>
 			<script defer src="/static/js/panel-updates.js"></script>
 			<script>
@@ -100,6 +101,7 @@ templ Layout(title string, activeNav string) {
 							<h2 class="nav-group-label" id="nav-configuration">{ T(ctx, locale.LayoutConfiguration) }</h2>
 							<ul class="nav-group-links">
 								@panelNavLink(activeNav == "settings", "/settings", "settings", locale.NavSettingsConnections)
+								@panelNavLink(activeNav == "browser", "/settings/browser", "globe", locale.ViewerTitle)
 								@panelNavLink(activeNav == "account", "/settings/account", "shield", locale.NavUsernamePassword)
 							</ul>
 						</section>

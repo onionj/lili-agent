@@ -5,6 +5,9 @@ import "github.com/onionj/lili-agent/internal/locale"
 import (
 	"fmt"
 	"net/url"
+	"strconv"
+ "slices"
+	"strings"
 
 	"github.com/onionj/lili-agent/internal/scheduler"
 )
@@ -25,8 +28,8 @@ templ SchedulesPage(jobs []scheduler.Job, page PanelPage) {
 					class="schedule-form"
 					hx-post="/schedules/add"
 					hx-swap="none"
-					hx-on::config-request="const {parameters} = event.detail; if (parameters.type === 'reminder' && parameters.run_at) { const localTime = new Date(parameters.run_at); if (!Number.isNaN(localTime.getTime())) parameters.run_at = localTime.toISOString(); }"
-					hx-on::after-request="const error = this.querySelector('[role=alert]'); error.hidden = event.detail.successful; error.textContent = event.detail.successful ? '' : event.detail.xhr.responseText; if (event.detail.successful) { this.elements.task_prompt.value = ''; this.elements.name.value = ''; this.closest('details').open = false; this.closest('details').querySelector('summary').focus(); document.querySelector('.schedule-refresh')?.click(); }"
+					hx-on::config-request="const {parameters} = event.detail; if (parameters.type === 'daily') parameters.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone; if (parameters.type === 'reminder' && parameters.run_at) { const localTime = new Date(parameters.run_at); if (!Number.isNaN(localTime.getTime())) parameters.run_at = localTime.toISOString(); }"
+					hx-on::after-request="const error = this.querySelector('[role=alert]'); error.hidden = event.detail.successful; error.textContent = event.detail.successful ? '' : event.detail.xhr.responseText; if (event.detail.successful) { this.reset(); for (const select of this.querySelectorAll('select[onchange]')) select.dispatchEvent(new Event('change')); this.closest('details').open = false; this.closest('details').querySelector('summary').focus(); document.querySelector('.schedule-refresh')?.click(); }"
 				>
 					<div class="form-group schedule-form-prompt">
 						<label class="form-label" for="schedule-name">{ T(ctx, locale.SchedulesName) }</label>
@@ -38,28 +41,46 @@ templ SchedulesPage(jobs []scheduler.Job, page PanelPage) {
 					</div>
 					<div class="form-group">
 						<label class="form-label" for="sched-type">{ T(ctx, locale.SchedulesType) }</label>
-						<select name="type" class="form-input" id="sched-type" onchange="document.getElementById('cron-field').hidden = this.value !== 'cron'; document.getElementById('time-field').hidden = this.value !== 'reminder'; document.getElementById('context-field').hidden = this.value !== 'cron'; document.getElementById('schedule-run-at').required = this.value === 'reminder'">
-							<option value="cron">{ T(ctx, locale.SchedulesRecurringTask) }</option>
+						<select name="type" class="form-input" id="sched-type" onchange="for (const field of this.form.querySelectorAll('[data-types]')) { field.hidden = !field.dataset.types.split(' ').includes(this.value); for (const input of field.querySelectorAll('input,select')) input.disabled = field.hidden; }">
+							<option value="daily">{ T(ctx, locale.ScheduleDaily) }</option>
+							<option value="cron">{ T(ctx, locale.ScheduleCustom) }</option>
 							<option value="reminder">{ T(ctx, locale.SchedulesOneTimeReminder) }</option>
 						</select>
 					</div>
-					<div class="form-group" id="cron-field">
-						<label class="form-label" for="schedule-cron">{ T(ctx, locale.SchedulesCronExpression) }</label>
-						<input id="schedule-cron" type="text" name="cron_expr" class="form-input" dir="ltr" value="*/30 * * * *"/>
+					<div class="form-group" data-types="daily">
+						<label class="form-label" for="daily-time">{ T(ctx, locale.ScheduleLocalTime) }</label>
+						<input type="time" class="form-input" id="daily-time" name="daily_time" value="09:00" required/>
 					</div>
-					<div class="form-group" id="time-field" hidden>
+					<div class="form-group" data-types="cron" hidden>
+						<label class="form-label" for="schedule-cron">{ T(ctx, locale.SchedulesCronExpression) } (UTC)</label>
+						<input id="schedule-cron" type="text" name="cron_expr" class="form-input" dir="ltr" value="*/30 * * * *" disabled required/>
+					</div>
+					<div class="form-group" data-types="reminder" hidden>
 						<label class="form-label" for="schedule-run-at">{ T(ctx, locale.SchedulesRunAt) }</label>
 						<input id="schedule-run-at" type="datetime-local" name="run_at" class="form-input" dir="ltr"/>
 					</div>
-					<div class="form-group" id="context-field">
+          <div class="form-group" data-types="daily cron">
+           @ScheduleToolsetOptions(nil)
+          </div>
+					<div class="form-group" data-types="daily cron">
+						@ScheduleNotificationOptions(false)
+					</div>
+					<div class="form-group" data-types="daily cron">
 						<label class="form-label">
 							<span>{ T(ctx, locale.SchedulesRunContext) }</span>
 							@ScheduleContextOptions(scheduler.ContextIsolated)
 						</label>
 					</div>
 					<div class="form-group">
-						<label class="form-label" for="schedule-session">{ T(ctx, locale.SchedulesSessionId) }</label>
-						<input id="schedule-session" type="text" name="session_id" class="form-input" dir="ltr" value="web-default"/>
+						<label class="form-label" for="schedule-session">{ T(ctx, locale.ScheduleDestination) }</label>
+						<select id="schedule-session" class="form-input" name="session_id" onchange="const custom = this.nextElementSibling; custom.hidden = custom.disabled = this.value !== ''; this.name = custom.hidden ? 'session_id' : ''; if (!custom.hidden) custom.focus()">
+							if id, _ := ctx.Value(PanelChatSessionKey).(string); id != "" && id != scheduler.DefaultSessionID {
+								<option value={ id }>{ T(ctx, locale.ScheduleCurrent) }</option>
+							}
+							<option value="web-default">{ T(ctx, locale.ScheduleDefault) }</option>
+							<option value="">{ T(ctx, locale.ScheduleOther) }</option>
+						</select>
+						<input type="text" class="form-input" name="session_id" dir="ltr" aria-label={ T(ctx, locale.SchedulesSessionId) } placeholder={ T(ctx, locale.SchedulesSessionId) } hidden disabled required/>
 					</div>
 					<div class="schedule-submit">
 						<button type="submit" class="btn btn-primary">{ T(ctx, locale.SchedulesSaveSchedule) }</button>
@@ -106,6 +127,49 @@ templ ScheduleContextOptions(mode scheduler.ContextMode) {
 	</select>
 }
 
+templ ScheduleNotificationOptions(changes bool) {
+	<label class="form-label">
+		<span>{ T(ctx, locale.ScheduleNotify) }</span>
+		<select name="notify_on_change" class="form-input" onchange="this.nextElementSibling.hidden = this.value !== 'true'">
+			<option value="false" selected?={ !changes }>{ T(ctx, locale.ScheduleAlways) }</option>
+			<option value="true" selected?={ changes }>{ T(ctx, locale.ScheduleChanges) }</option>
+		</select>
+		<span class="schedule-meta" hidden?={ !changes }>{ T(ctx, locale.ScheduleChangesHelp) }</span>
+	</label>
+}
+
+templ ScheduleLastCheck(job scheduler.Job) {
+	if job.LastRunFailed {
+		if job.LastDelivery == "unchanged" {
+			<span class="tag tag-warning">{ T(ctx, locale.ScheduleSameError) }</span>
+		} else {
+			<span class="tag tag-warning">{ T(ctx, locale.ScheduleFailedCheck) }</span>
+		}
+	} else if job.LastDelivery == "unchanged" {
+		<span class="schedule-meta">{ T(ctx, locale.ScheduleUnchanged) }</span>
+	} else if job.LastDelivery == "sent" {
+		<span class="schedule-meta">{ T(ctx, locale.ScheduleChecked) }</span>
+	}
+	if job.LastDelivery == "failed" {
+		<span class="schedule-error">{ T(ctx, locale.ScheduleSendFailed) }</span>
+	} else if job.LastDelivery == "pending" {
+		<span class="schedule-meta">{ T(ctx, locale.SchedulePending) }</span>
+	}
+}
+
+func dailyScheduleLabel(expr string) string {
+	parts := strings.Fields(expr)
+	if len(parts) != 6 || !strings.HasPrefix(parts[0], "CRON_TZ=") || parts[3] != "*" || parts[4] != "*" || parts[5] != "*" {
+		return ""
+	}
+	minute, minErr := strconv.Atoi(parts[1])
+	hour, hourErr := strconv.Atoi(parts[2])
+	if minErr != nil || hourErr != nil {
+		return ""
+	}
+	return fmt.Sprintf("%02d:%02d · %s", hour, minute, strings.TrimPrefix(parts[0], "CRON_TZ="))
+}
+
 templ ScheduleRow(job scheduler.Job) {
 	<tr id={ "job-row-" + job.ID } class="schedule-row" role="row">
 		<td class="schedule-task" role="cell">
@@ -113,11 +177,23 @@ templ ScheduleRow(job scheduler.Job) {
 				<strong dir="auto">{ job.Name }</strong>
 			}
 			<p dir="auto">{ job.TaskPrompt }</p>
-			<a href={ templ.URL("/chat?session_id=" + url.QueryEscape(job.SessionID)) } class="schedule-meta"><bdi dir="ltr">{ job.SessionID }</bdi></a>
+			<a href={ templ.URL("/chat?session_id=" + url.QueryEscape(job.SessionID)) } class="schedule-meta" title={ job.SessionID }>
+				if job.SessionID == scheduler.DefaultSessionID {
+					{ T(ctx, locale.ScheduleDefault) }
+				} else if strings.HasPrefix(job.SessionID, "chat-") {
+					{ T(ctx, locale.ScheduleOpenChat) }
+				} else {
+					<bdi dir="ltr">{ job.SessionID }</bdi>
+				}
+			</a>
 		</td>
 		<td role="cell">
 			if job.IsRecurring {
-				<code dir="ltr" class="schedule-cron">{ job.CronExpr }</code>
+				if label := dailyScheduleLabel(job.CronExpr); label != "" {
+					<span>{ T(ctx, locale.ScheduleDaily) } <bdi dir="ltr">{ label }</bdi></span>
+				} else {
+					<code dir="ltr" class="schedule-cron">{ job.CronExpr }</code>
+				}
 			} else if job.Mode == scheduler.ModeReminder {
 				<span>{ T(ctx, locale.SchedulesReminder) }</span>
 			} else {
@@ -126,6 +202,32 @@ templ ScheduleRow(job scheduler.Job) {
 			if job.Status == "active" && job.NextRunAt != nil {
 				@LocalTime(*job.NextRunAt, "schedule-meta schedule-time", false)
 			}
+			if job.IsRecurring && job.Mode == scheduler.ModeTask {
+				<details class="schedule-context">
+					<summary>
+						if job.NotifyOnChange {
+							{ T(ctx, locale.ScheduleChanges) }
+						} else {
+							{ T(ctx, locale.ScheduleAlways) }
+						}
+					</summary>
+					<form hx-post={ fmt.Sprintf("/schedules/%s/notifications", job.ID) } hx-target="closest tr" hx-swap="outerHTML" hx-on::response-error="const error = this.querySelector('[role=alert]'); error.hidden = false; error.textContent = event.detail.xhr.responseText">
+						@ScheduleNotificationOptions(job.NotifyOnChange)
+						<button type="submit" class="btn btn-secondary">{ T(ctx, locale.SchedulesSave) }</button>
+						<p class="schedule-error" role="alert" hidden></p>
+					</form>
+				</details>
+			}
+      if job.Mode == scheduler.ModeTask && job.Status != "completed" {
+        <details class="schedule-context">
+          <summary>{ T(ctx,locale.ScheduleToolsets) }</summary>
+          <form hx-post={fmt.Sprintf("/schedules/%s/toolsets",job.ID)} hx-target="closest tr" hx-swap="outerHTML" hx-on::response-error="const error=this.querySelector('[role=alert]'); error.hidden=false; error.textContent=event.detail.xhr.responseText">
+            @ScheduleToolsetOptions(job.EnabledToolsets)
+            <button type="submit" class="btn btn-secondary">{T(ctx,locale.SchedulesSave)}</button>
+            <p class="schedule-error" role="alert" hidden></p>
+          </form>
+        </details>
+      }
 			if job.SupportsContext() && job.Status != "completed" {
 				<details class="schedule-context">
 					<summary>{ T(ctx, locale.SchedulesRunContext) }</summary>
@@ -150,6 +252,7 @@ templ ScheduleRow(job scheduler.Job) {
 		</td>
 		<td class="schedule-result" role="cell">
 			if job.LastResult != "" {
+				@ScheduleLastCheck(job)
 				<details>
 					<summary>{ T(ctx, locale.SchedulesViewResult) }</summary>
 					<p dir="auto">{ job.LastResult }</p>
@@ -198,4 +301,32 @@ templ ScheduleRow(job scheduler.Job) {
 			</button>
 		</td>
 	</tr>
+}
+
+templ ScheduleToolsetOptions(sets scheduler.Toolsets) {
+ <label class="form-label">
+  <span>{T(ctx,locale.ScheduleToolsets)}</span>
+  <select name="toolset_mode" class="form-input" onchange="const f=this.parentElement.nextElementSibling; f.hidden=f.disabled=this.value!=='selected'">
+    <option value="inherit" selected?={sets==nil}>{T(ctx,locale.ScheduleToolsetsInherit)}</option>
+    <option value="selected" selected?={sets!=nil}>{T(ctx,locale.ScheduleToolsetsSelect)}</option>
+  </select>
+ </label>
+ <fieldset disabled?={sets==nil} hidden?={sets==nil}>
+  <legend>{T(ctx,locale.ScheduleToolsetsSelect)}</legend>
+  for _, name := range scheduler.ToolsetNames() {
+   <label><input type="checkbox" name="toolsets" value={name} checked?={slices.Contains(sets,name)}/> { T(ctx,scheduleToolsetLabels[name]) }</label>
+  }
+ </fieldset>
+}
+
+var scheduleToolsetLabels = map[string]*locale.Message{
+"browser":locale.ScheduleGroupBrowser,
+"web":locale.ScheduleGroupWeb,
+"code":locale.ScheduleGroupCode,
+"files":locale.ScheduleGroupFiles,
+"memory":locale.ScheduleGroupMemory,
+"history":locale.ScheduleGroupHistory,
+"schedules":locale.ScheduleGroupSchedules,
+"settings":locale.ScheduleGroupSettings,
+"whiteboard":locale.ScheduleGroupWhiteboard,
 }

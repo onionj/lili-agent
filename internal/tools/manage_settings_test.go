@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/onionj/lili-agent/envs"
@@ -114,7 +115,7 @@ func TestManageSettingsSeparateProviderConnections(t *testing.T) {
 	require.Equal(t, "speech-secret", store.Get().STTAPIKey)
 	require.Equal(t, "https://voice.example/v1", store.Get().STTBaseURL)
 	require.Equal(t, "en", store.Get().DefaultLanguage)
-	require.Equal(t, 100, store.Get().MaxToolIterations)
+	require.Equal(t, 1000, store.Get().MaxToolIterations)
 
 	_, err = call(`{"action":"update","changes":[{"key":"embedding_base_url","value":" http://127.0.0.1:11434/v1/ "},{"key":"embedding_model","value":"bge-m3"},{"key":"embedding_enabled","value":true}]}`)
 	require.NoError(t, err)
@@ -169,7 +170,7 @@ func TestManageSettingsToolIterationLimitPersists(t *testing.T) {
 		env  *envs.Env
 		want int
 	}{
-		{"default", nil, 100},
+		{"default", nil, 1000},
 		{"explicit override", &envs.Env{AgentMaxToolIterations: &override}, 60},
 		{"environment disables the limit", &envs.Env{AgentMaxToolIterations: &unlimited}, 0},
 	} {
@@ -202,4 +203,32 @@ func TestManageSettingsToolIterationLimitPersists(t *testing.T) {
 			require.Error(t, err)
 		})
 	}
+}
+
+func TestManageBrowserConnection(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	require.NoError(t, err)
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	env := &envs.Env{BrowserURL: "http://browser:9867", BrowserToken: strings.Repeat("x", 32)}
+	store, err := settings.NewStore(db, env)
+	require.NoError(t, err)
+	tool := NewManageSettingsTool(store)
+	move := json.RawMessage(`{"action":"update","changes":[{"key":"browser_url","value":"https://worker.example/"}]}`)
+	_, err = tool.Execute(t.Context(), move)
+	require.Error(t, err)
+	ctx := WithBrowserAccess(t.Context())
+	out, err := tool.Execute(ctx, move)
+	require.NoError(t, err)
+	b, err := json.Marshal(out)
+	require.NoError(t, err)
+	require.NotContains(t, string(b), env.BrowserToken)
+	again, err := settings.NewStore(db, env)
+	require.NoError(t, err)
+	out, err = NewManageSettingsTool(again).Execute(ctx, json.RawMessage(`{"action":"get"}`))
+	require.NoError(t, err)
+	require.Equal(t, "https://worker.example", out.(map[string]any)["browser_url"])
+	require.Equal(t, false, out.(map[string]any)["browser_token_set"])
+	_, err = tool.Execute(ctx, json.RawMessage(`{"action":"update","changes":[{"key":"browser_enabled","value":true}]}`))
+	require.Error(t, err)
 }

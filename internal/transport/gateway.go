@@ -184,6 +184,7 @@ func (g *Gateway) run(ctx context.Context, id string, work Delivery[inboundView]
 		input.Transcriber = g.Transcriber()
 	}
 	ctx = tools.WithSharedSessions(ctx)
+	ctx = tools.WithBrowserAccess(ctx)
 	ctx = agent.WithBackgroundReview(ctx)
 	resp, err := g.Run(ctx, id, work.Text, input, func(event ChatEvent) error {
 		if ctx.Err() != nil {

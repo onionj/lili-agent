@@ -1,0 +1,296 @@
+package templates
+
+import (
+	"context"
+	"fmt"
+	"net/url"
+	"strconv"
+
+	"github.com/onionj/lili-agent/internal/agent"
+	"github.com/onionj/lili-agent/internal/browser"
+	"github.com/onionj/lili-agent/internal/locale"
+)
+
+func profileChatTitle(ctx context.Context, titles map[string]string, id string) string {
+	if t := titles[id]; t != "" {
+		return t
+	}
+	if id == "web-default" {
+		return T(ctx, locale.ChatMainConversation)
+	}
+	return id
+}
+
+func browserProfileName(ctx context.Context, p browser.Profile) string {
+	if p.ID == "shared" {
+		return T(ctx, locale.BrowserProfileShared)
+	}
+	if p.ID == "" {
+		return T(ctx, locale.BrowserProfilePersonal)
+	}
+	return p.Name
+}
+
+templ profileActiveSession(row browser.ActiveSession, titles map[string]string) {
+	<article class="browser-session-row">
+		<div class="browser-session-info">
+			if row.Source != "" {
+				<strong>{ T(ctx,locale.BrowserJob) } · <bdi>{ profileChatTitle(ctx,titles,row.Source) }</bdi></strong>
+			} else if browser.ValidChatSession(row.Session) {
+				<strong dir="auto">{ profileChatTitle(ctx, titles, row.Session) }</strong>
+			} else {
+				<strong>{ T(ctx, locale.BrowserJob) }</strong><small dir="ltr">{ row.Session }</small>
+			}
+			if row.Origin != "" {
+				<bdi>{ row.Origin }</bdi>
+			}
+			<small>
+				switch row.State {
+					case "human":
+						{ T(ctx, locale.ViewerHuman) }
+					case "starting":
+						{ T(ctx, locale.BrowserStarting) }
+					default:
+						{ T(ctx, locale.ViewerAgent) }
+				}
+				if row.Busy {
+					· { T(ctx, locale.BrowserBusy) }
+				}
+			</small>
+		</div>
+		<div class="browser-row-actions">
+			if browser.ValidViewerSession(row.Session) {
+				<a class="btn btn-secondary" href={ templ.URL("/browser?session_id=" + url.QueryEscape(row.Session)) }>{ T(ctx, locale.ViewerOpen) }</a>
+			}
+			<button class="btn btn-secondary" name="browser_id" value={ row.BrowserID } hx-post="/settings/browser/terminate" hx-target="#browser-sessions" hx-swap="outerHTML" hx-confirm={ T(ctx, locale.BrowserCloseConfirm) }>{ T(ctx, locale.BrowserTerminate) }</button>
+		</div>
+	</article>
+}
+
+func browserStorageBytes(n int64) string {
+	if n >= 1<<20 {
+		return fmt.Sprintf("%.1f MiB", float64(n)/(1<<20))
+	}
+	if n >= 1024 {
+		return fmt.Sprintf("%.1f KiB", float64(n)/1024)
+	}
+	return fmt.Sprintf("%d B", n)
+}
+
+templ clearBrowserStorage(session, site string) {
+	<form hx-post="/settings/browser/storage" hx-target="#browser-sessions" hx-swap="outerHTML" hx-confirm={ T(ctx, locale.BrowserClearConfirm) }>
+		<input type="hidden" name="session" value={ session }/>
+		if site == "" {
+			<input type="hidden" name="action" value="clear_session"/>
+			<button type="submit" class="btn btn-secondary">{ T(ctx,locale.BrowserClearSession) }</button>
+		} else {
+			<input type="hidden" name="site" value={ site }/>
+			<input type="hidden" name="action" value="clear_site"/>
+			<button type="submit" class="btn btn-secondary">{ T(ctx,locale.BrowserClearSite) }</button>
+		}
+	</form>
+}
+
+templ profileFields(revision int, action, profile string) {
+	<input type="hidden" name="revision" value={ strconv.Itoa(revision) }/>
+	<input type="hidden" name="action" value={ action }/>
+	if profile!="" {
+		<input type="hidden" name="profile" value={ profile }/>
+	}
+}
+
+templ BrowserProfileChats(page agent.SessionSidebarPage, q string) {
+	<select class="form-input" name="session" aria-label={ T(ctx, locale.BrowserProfileChat) } required>
+		<option value="">{ T(ctx,locale.BrowserProfileChat) }</option>
+		for _,c:=range page.Sessions {
+			if browser.ValidChatSession(c.ID) {
+				<option value={ c.ID } dir="auto">
+					if c.Title!="" {
+						{ c.Title } ·
+					} else if c.ID=="web-default" {
+						{ T(ctx,locale.ChatMainConversation) } ·
+					}
+					{ c.ID }
+				</option>
+			}
+		}
+	</select>
+	if page.Next!="" {
+		<button type="button" class="btn btn-secondary" hx-confirm="unset" hx-get={ "/settings/browser/profile-chats?q=" + url.QueryEscape(q) + "&before=" + url.QueryEscape(page.Next) } hx-target="#profile-chat-options" hx-swap="innerHTML">{ T(ctx,locale.ChatLoadMoreConversations) }</button>
+	}
+}
+
+templ editBrowserProfile(revision int, p browser.Profile) {
+	<form class="bp-form" hx-post="/settings/browser/profiles">
+		if p.ID=="" {
+			@profileFields(revision, "create", "")
+		} else {
+			@profileFields(revision, "update", p.ID)
+		}
+		<input type="color" name="color" value={ p.Color } aria-label={ T(ctx, locale.BrowserProfileColor) }/>
+		<input class="form-input" name="name" dir="auto" maxlength="48" placeholder={ T(ctx, locale.BrowserProfileName) } aria-label={ T(ctx, locale.BrowserProfileName) } value={ p.Name } required/>
+		<button class="btn btn-primary" type="submit">{ T(ctx,locale.BrowserProfileSave) }</button>
+	</form>
+}
+
+templ profileAdmin(inv browser.Inventory) {
+	<div class="bp-tools">
+		<details name="bp-tools">
+			<summary class="btn btn-secondary">{ T(ctx,locale.BrowserProfileAssign) }</summary>
+			<form hx-post="/settings/browser/profiles" hx-confirm={ T(ctx, locale.BrowserProfileConfirm) } class="bp-assign">
+				@profileFields(inv.ProfileRevision, "assign", "")
+				<p>{ T(ctx,locale.BrowserProfileHelp) }</p>
+				<input class="form-input" type="search" name="q" autocomplete="off" placeholder={ T(ctx, locale.ChatSearchConversations) } aria-label={ T(ctx, locale.ChatSearchConversations) } hx-get="/settings/browser/profile-chats" hx-trigger="toggle once from:closest details, input changed delay:300ms, search" hx-target="#profile-chat-options" hx-swap="innerHTML" hx-sync="this:replace" hx-confirm="unset"/>
+				<div id="profile-chat-options"><select class="form-input" required name="session" aria-label={ T(ctx, locale.BrowserProfileChat) }><option value="">{ T(ctx, locale.ViewerLoading) }</option></select></div>
+				<select name="profile" class="form-input" required aria-label={ T(ctx, locale.BrowserProfileChoose) }>
+					<option value="">{ T(ctx,locale.BrowserProfileChoose) }</option>
+					<option value="personal">{ T(ctx,locale.BrowserProfilePersonal) }</option>
+					for _,p:=range inv.Profiles {
+						<option value={ p.ID }>{ browserProfileName(ctx,p) }</option>
+					}
+				</select>
+				<button class="btn btn-primary" type="submit">{ T(ctx,locale.BrowserProfileApply) }</button>
+			</form>
+		</details>
+		<details name="bp-tools">
+			<summary class="btn btn-secondary">+ { T(ctx,locale.BrowserProfileCreate) }</summary>
+			@editBrowserProfile(inv.ProfileRevision, browser.Profile{Color: "#6185df"})
+		</details>
+	</div>
+}
+
+templ profileClear(r browser.ProfileRow, revision int, site string) {
+	if r.Personal!="" {
+		@clearBrowserStorage(r.Personal, site)
+	} else {
+		<form hx-post="/settings/browser/profiles" hx-confirm={ T(ctx, locale.BrowserProfileClearConfirm) }>
+			if site!="" {
+				@profileFields(revision, "clear_site", r.ID)
+				<input type="hidden" name="site" value={ site }/>
+				<button class="btn btn-secondary" type="submit">{ T(ctx,locale.BrowserClearSite) }</button>
+			} else {
+				@profileFields(revision, "clear_profile", r.ID)
+				<button class="btn btn-secondary bp-danger" type="submit">{ T(ctx,locale.BrowserProfileClear) }</button>
+			}
+		</form>
+	}
+}
+
+templ browserProfileRow(r browser.ProfileRow, revision int, titles map[string]string) {
+	<details class="bp-row">
+		<summary>
+			<div class="bp-title">
+				if r.ID!="" {
+					<input type="color" value={ r.Color } disabled aria-hidden="true"/>
+				}
+				<strong dir="auto">
+					if browser.ValidChatSession(r.Personal) {
+						{ profileChatTitle(ctx,titles,r.Personal) }
+					} else if r.Personal!="" {
+						{ T(ctx,locale.BrowserJob) }
+					} else {
+						{ browserProfileName(ctx,r.Profile) }
+					}
+				</strong>
+			</div>
+			if len(r.Active)>0 {
+				<span class="bp-status online">{ T(ctx,locale.BrowserProfileOnline) }</span>
+			} else {
+				<span class="bp-status">{ T(ctx,locale.BrowserProfileOffline) }</span>
+			}
+			<bdi dir="ltr" class="bp-size">{ browserStorageBytes(r.Bytes) }</bdi>
+			<div class="bp-access">
+				if r.Personal!="" && len(r.Sessions)==0 && len(r.Active)==0 {
+					{ T(ctx,locale.BrowserProfileRetained) }
+				} else if r.Personal!="" {
+					{ T(ctx,locale.BrowserProfilePersonal) } · <bdi dir="ltr">{ r.Personal }</bdi>
+				} else if len(r.Sessions)==0 {
+					{ T(ctx,locale.BrowserProfileUnused) }
+				} else {
+					<span>{ T(ctx,locale.BrowserProfileAccess) }</span>
+					for _,id:=range r.Sessions {
+						<bdi title={ id }>{ profileChatTitle(ctx,titles,id) }</bdi>
+					}
+				}
+			</div>
+		</summary>
+		<div class="bp-body">
+			if len(r.Active)>0 {
+				<h3>{ T(ctx,locale.BrowserActive) }</h3>
+				for _,a:=range r.Active {
+					@profileActiveSession(a, titles)
+				}
+			}
+			if r.ID!="" && len(r.Sessions)>0 {
+				<h3>{ T(ctx,locale.BrowserProfileAccess) }</h3>
+				for _,id:=range r.Sessions {
+					<div class="browser-session-row">
+						<div class="browser-session-info">
+							<bdi>{ profileChatTitle(ctx,titles,id) }</bdi>
+							if titles[id]!="" || id=="web-default" {
+								<small dir="ltr">{ id }</small>
+							}
+						</div>
+						<form hx-post="/settings/browser/profiles" hx-confirm={ T(ctx, locale.BrowserProfileRemoveConfirm) }>
+							@profileFields(revision, "assign", "personal")
+							<input type="hidden" name="session" value={ id }/>
+							<button class="btn btn-secondary" type="submit">{ T(ctx,locale.BrowserProfileRemove) }</button>
+						</form>
+					</div>
+				}
+			}
+			<h3>{ T(ctx,locale.BrowserStorage) }</h3>
+			if len(r.Sites)==0 {
+				<small>{ T(ctx,locale.BrowserStorageEmpty) }</small>
+			} else {
+				for _,site:=range r.Sites {
+					<div class="browser-session-row">
+						<div class="browser-session-info"><bdi>{ site.Site }</bdi><small dir="ltr">{ browserStorageBytes(site.Bytes) }</small></div>
+						@profileClear(r, revision, site.Site)
+					</div>
+				}
+				@profileClear(r, revision, "")
+			}
+			if r.ID!="" && r.ID!="shared" {
+				@editBrowserProfile(revision, r.Profile)
+				<form hx-post="/settings/browser/profiles" hx-confirm={ T(ctx, locale.BrowserProfileDeleteConfirm) }>
+					@profileFields(revision, "delete", r.ID)
+					<button class="btn btn-secondary bp-danger" type="submit">{ T(ctx,locale.BrowserProfileDelete) }</button>
+				</form>
+			}
+		</div>
+	</details>
+}
+
+templ BrowserInventory(inv browser.Inventory, titles map[string]string, failed bool, feedback *locale.Message) {
+	<section id="browser-sessions" class="card" hx-target="#browser-sessions" hx-swap="outerHTML">
+		<header class="browser-list-header">
+			<div>
+				<h2 class="card-title">{ T(ctx,locale.BrowserProfiles) }</h2>
+				if !failed {
+					<small>{ fmt.Sprintf(T(ctx,locale.BrowserSlots),inv.UsedSlots(),inv.Capacity) }</small>
+				}
+			</div>
+			<button class="btn btn-secondary" hx-get="/settings/browser/sessions">{ T(ctx,locale.SettingsRefresh) }</button>
+		</header>
+		if feedback!=nil {
+			<p role="status" class={ templ.KV("browser-setting-error", feedback == locale.BrowserProfileFailed || feedback == locale.BrowserStorageFailed || feedback == locale.BrowserTerminateFailed) }>{ T(ctx,feedback) }</p>
+		}
+		if failed {
+			<p role="status">{ T(ctx,locale.BrowserListOffline) }</p>
+		} else {
+			<small>{ inv.Engine }</small>
+			if len(inv.Profiles)>0 {
+				@profileAdmin(inv)
+			}
+			if len(inv.Profiles)+len(inv.Storage)+len(inv.Sessions)==0 {
+				<p>{ T(ctx,locale.BrowserEmpty) }</p>
+			}
+			<div class="bp-list">
+				for _,r:=range inv.ProfileRows() {
+					@browserProfileRow(r, inv.ProfileRevision, titles)
+				}
+			</div>
+		}
+	</section>
+}

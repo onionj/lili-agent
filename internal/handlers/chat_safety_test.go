@@ -84,7 +84,8 @@ func TestWebChatSafetyDecision(t *testing.T) {
 						require.Equal(t, "fixture", string(data))
 					}
 				}
-				ag, router, cleanup := setupTestAgent(t, model)
+				// A single connection keeps SQLite WAL retry timers out of the virtual Safety clock.
+				ag, router, cleanup := setupTestAgentWithPool(t, 1, model)
 				defer cleanup()
 				router.Use(func(c *gin.Context) {
 					if c.GetHeader("X-Test-Viewer") != "yes" {

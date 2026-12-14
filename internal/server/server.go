@@ -4,9 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
-
 	"os"
 	"os/signal"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	"github.com/onionj/lili-agent/internal/adapters/telegram"
 	"github.com/onionj/lili-agent/internal/agent"
 	"github.com/onionj/lili-agent/internal/attachments"
+	"github.com/onionj/lili-agent/internal/browser"
 	"github.com/onionj/lili-agent/internal/channel"
 	"github.com/onionj/lili-agent/internal/database"
 	"github.com/onionj/lili-agent/internal/embedding"
@@ -48,6 +50,9 @@ import (
 // @in cookie
 // @name access_token
 type Server struct {
+	lifetime        context.Context
+	cancelLifetime  context.CancelFunc
+	browserClient   *browser.Client
 	vectors         *embedding.Service
 	router          *gin.Engine
 	httpServer      *http.Server
@@ -119,7 +124,8 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 		return nil, fmt.Errorf("install Lili guide: %w", err)
 	}
 	toolsReg.Register(files)
-	toolsReg.Register(tools.NewScheduleTool(schedulerMgr))
+	scheduleTool := tools.NewScheduleTool(schedulerMgr)
+	toolsReg.Register(scheduleTool)
 	toolsReg.Register(tools.NewWhiteboardTool(env.WorkspaceDir))
 	toolsReg.Register(tools.NewSendFileTool(env.WorkspaceDir))
 	tokenTracker := agent.NewTokenTracker(db.SQL)
@@ -155,6 +161,17 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 	ag.SetTokenTracker(tokenTracker)
 
 	routes := channel.NewRegistry()
+	browserClient := browser.NewRuntimeClient(env.HostURL, func() (string, string) {
+		st := settingsStore.Get()
+		if !st.BrowserEnabled {
+			return "", ""
+		}
+		return st.BrowserURL, st.BrowserToken
+	}, env.DataDir)
+	browserClient.SetDefaultIdleMinutes(st.BrowserIdleMinutes)
+	browserTool := tools.NewBrowserTool(browserClient, routes, func() string { return settingsStore.Get().DefaultLanguage }, env.WorkspaceDir)
+	toolsReg.Register(browserTool)
+	toolsReg.Register(tools.BrowserSessionsTool{Client: browserClient})
 	rt := transport.Runtime{Env: env, Agent: ag, Settings: settingsStore, Safety: safetyMgr, Logger: logger}
 	var adapters []transport.Adapter
 	for _, open := range append([]transport.Factory{telegram.Open}, extra...) {
@@ -172,6 +189,7 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 	}
 	// Listen for runtime settings updates
 	settingsStore.OnChange(func(updated settings.Settings) {
+		browserClient.SetDefaultIdleMinutes(updated.BrowserIdleMinutes)
 		ag.UpdateConfig(agentConfig(updated))
 		ag.UpdateLLMConfig(updated.RouterBaseURL, updated.RouterAPIKey, updated.RouterModel)
 	})
@@ -180,6 +198,11 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 		schedulerMgr,
 		logger,
 		func(ctx context.Context, sessionID, taskPrompt string) (string, error) {
+			if browserClient.Enabled() {
+				var cleanup func()
+				ctx, cleanup = browserTool.ScheduledContext(ctx, sessionID)
+				defer cleanup()
+			}
 			resp, err := ag.ProcessScheduledTask(ctx, sessionID, taskPrompt)
 			if err != nil {
 				return "", err
@@ -192,6 +215,7 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 		routes,
 	)
 
+	scheduleTool.SetRunner(schedulerRunner)
 	schedulerRunner.OnDelivered(func(session string) { sessionStore.Updates.Publish(session, true) })
 	schedulerRunner.SetLanguage(func() string { return ag.GetConfig().DefaultLanguage })
 	schedulerRunner.SetTimeouts(func() scheduler.Timeouts {
@@ -231,7 +255,11 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 		return "", fmt.Errorf("unexpected scheduled command result %T", res)
 	})
 
+	lifetime, cancelLifetime := context.WithCancel(context.Background())
 	server := &Server{
+		lifetime:        lifetime,
+		cancelLifetime:  cancelLifetime,
+		browserClient:   browserClient,
 		vectors:         vectors,
 		router:          router,
 		logger:          logger,
@@ -247,6 +275,7 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 		httpServer: &http.Server{
 			Addr:              env.ServerAddress,
 			Handler:           router,
+			BaseContext:       func(net.Listener) context.Context { return lifetime },
 			ReadHeaderTimeout: 30 * time.Second,
 			IdleTimeout:       120 * time.Second,
 		},
@@ -257,6 +286,7 @@ func New(env *envs.Env, db *database.DB, cache *database.CacheManager, logger *l
 
 	// Setup routes
 	if err := server.setupRoutes(); err != nil {
+		cancelLifetime()
 		return nil, fmt.Errorf("failed to setup routes: %w", err)
 	}
 
@@ -396,7 +426,11 @@ func (s *Server) setupRoutes() error {
 	captchaHandler := handlers.NewCaptchaHandler(captchaService, s.logger)
 	agentHandler := handlers.NewAgentHandler(s.agent, s.logger)
 	webHandler := handlers.NewWebHandler(s.agent, s.schedulerMgr, s.safetyMgr, s.settingsStore, s.env, s.logger)
+	if s.browserClient != nil {
+		webHandler.SetBrowser(s.browserClient)
+	}
 	webHandler.SetEmbeddingService(s.vectors)
+	webHandler.SetLifetime(s.lifetime)
 	webHandler.SetAuth(authService, captchaService, s.db.Users, s.db.Roles, s.cache)
 
 	// Register Web Panel (templ + htmx)
@@ -463,6 +497,10 @@ func (s *Server) Start() error {
 		"addr": s.httpServer.Addr,
 	})
 
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+	defer signal.Stop(quit)
+
 	for _, a := range s.adapters {
 		a.Start(&transport.Gateway{
 			Chat: transport.Chat{Agent: s.agent, Safety: s.safetyMgr}, ChannelID: a.ChannelID(), Logger: s.logger, Workspace: s.env.WorkspaceDir,
@@ -487,14 +525,11 @@ func (s *Server) Start() error {
 		}
 	}()
 
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
-	defer signal.Stop(quit)
-
 	select {
 	case err := <-errChan:
 		return err
 	case sig := <-quit:
+		signal.Stop(quit)
 		s.logger.Info("received shutdown signal", map[string]any{
 			"signal": sig.String(),
 		})
@@ -504,8 +539,24 @@ func (s *Server) Start() error {
 
 // Shutdown gracefully shuts down the server and its background tasks
 func (s *Server) Shutdown() error {
+	// Cancel long polls, streams and detached web turns before draining HTTP.
+	s.cancelLifetime()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+
+	for _, a := range s.adapters {
+		a.Stop()
+	}
+	if s.schedulerRunner != nil {
+		s.logger.Info("stopping scheduler runner", nil)
+		s.schedulerRunner.Stop()
+	}
+
+	var shutdownErr error
+	if err := s.httpServer.Shutdown(ctx); err != nil {
+		shutdownErr = fmt.Errorf("server shutdown failed: %w", err)
+		_ = s.httpServer.Close()
+	}
 
 	if s.vectors != nil {
 		s.vectors.Close()
@@ -513,29 +564,21 @@ func (s *Server) Shutdown() error {
 	if s.agent != nil {
 		s.agent.StopBackgroundReview()
 	}
-
-	for _, a := range s.adapters {
-		a.Stop()
+	if s.browserClient != nil {
+		browserCtx, stopBrowser := context.WithTimeout(ctx, 5*time.Second)
+		if err := s.browserClient.Shutdown(browserCtx); err != nil {
+			s.logger.Warn("browser shutdown incomplete", nil)
+		}
+		stopBrowser()
 	}
-
-	if s.schedulerRunner != nil {
-		s.logger.Info("stopping scheduler runner", nil)
-		s.schedulerRunner.Stop()
-	}
-
-	if err := s.httpServer.Shutdown(ctx); err != nil {
-		return fmt.Errorf("server shutdown failed: %w", err)
-	}
-
 	if err := s.cache.Close(); err != nil {
 		s.logger.Warn("cache close warning", map[string]any{"error": err})
 	}
 
 	if err := s.db.Close(ctx); err != nil {
-		return fmt.Errorf("database disconnect failed: %w", err)
+		shutdownErr = errors.Join(shutdownErr, fmt.Errorf("database disconnect failed: %w", err))
 	}
-
-	return nil
+	return shutdownErr
 }
 
 // GetRouter returns the Gin router

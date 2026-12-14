@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/onionj/lili-agent/envs"
+	"github.com/onionj/lili-agent/internal/browser"
 	"github.com/onionj/lili-agent/internal/embedding"
 	"github.com/onionj/lili-agent/internal/memoryindex"
 )
@@ -27,7 +28,42 @@ var ErrEmbeddingURL = errors.New("invalid embedding base URL")
 var ErrEmbeddingModel = errors.New("embedding_model is required to enable semantic search")
 
 // Settings represents all tunable non-mandatory parameters
+type BrowserSettings struct {
+	BrowserIdleMinutes int    `json:"browser_idle_minutes"`
+	BrowserURL         string `json:"browser_url"`
+	BrowserEnabled     bool   `json:"browser_enabled"`
+	BrowserToken       string `json:"-"`
+}
+
+func (s *BrowserSettings) SetBrowserURL(raw string) error {
+	url, err := browser.NormalizeWorkerURL(raw)
+	if err != nil {
+		return err
+	}
+	if s.BrowserURL != url {
+		s.BrowserURL, s.BrowserToken, s.BrowserEnabled = url, "", false
+	}
+	return nil
+}
+
+func (s BrowserSettings) Validate() error {
+	if !browser.ValidIdleMinutes(s.BrowserIdleMinutes) {
+		return fmt.Errorf("invalid browser idle timeout")
+	}
+	if _, err := browser.NormalizeWorkerURL(s.BrowserURL); err != nil {
+		return err
+	}
+	if s.BrowserToken != "" && (s.BrowserURL == "" || !browser.ValidToken(s.BrowserToken)) {
+		return errors.New("enter a worker URL and a valid token of at least 32 characters")
+	}
+	if s.BrowserEnabled && (s.BrowserURL == "" || s.BrowserToken == "") {
+		return errors.New("configure the worker URL and token in the panel before enabling the browser")
+	}
+	return nil
+}
+
 type Settings struct {
+	BrowserSettings
 	VectorBackend    string `json:"vector_backend"`
 	EmbeddingSkills  bool   `json:"embedding_skills"`
 	EmbeddingHistory bool   `json:"embedding_history"`
@@ -192,8 +228,14 @@ func (s *Store) reload(ctx context.Context) error {
 		SafetyGuardEnabled:   true,
 	}
 
+	st.BrowserIdleMinutes = browser.DefaultIdleMinutes
 	st.ApplyEmbeddingDefaults(s.env)
 	if s.env != nil {
+		st.BrowserURL, _ = browser.NormalizeWorkerURL(s.env.BrowserURL)
+		if st.BrowserURL != "" && browser.ValidToken(s.env.BrowserToken) {
+			st.BrowserToken = s.env.BrowserToken
+		}
+		st.BrowserEnabled = st.BrowserURL != "" && browser.ValidToken(st.BrowserToken)
 		st.applyTranscriptionEnv(s.env)
 		if s.env.AgentDefaultLanguage != "" {
 			st.DefaultLanguage = s.env.AgentDefaultLanguage
@@ -263,6 +305,16 @@ func (s *Store) reload(ctx context.Context) error {
 			st.EmbeddingHistory = v == "true"
 		case "embedding_enabled":
 			st.EmbeddingEnabled = v == "true"
+		case "browser_url":
+			st.BrowserURL = v
+		case "browser_idle_minutes":
+			if n, e := strconv.Atoi(v); e == nil && browser.ValidIdleMinutes(n) {
+				st.BrowserIdleMinutes = n
+			}
+		case "browser_enabled":
+			st.BrowserEnabled = v == "true"
+		case "browser_token":
+			st.BrowserToken = v
 		case "embedding_base_url":
 			st.EmbeddingBaseURL = v
 		case "embedding_api_key":
@@ -355,6 +407,11 @@ func (s *Store) update(ctx context.Context, replacement *Settings, edit func(*Se
 		}
 		updated.EmbeddingModel = strings.TrimSpace(updated.EmbeddingModel)
 	}
+	if updated.BrowserSettings != current.BrowserSettings {
+		if err := updated.BrowserSettings.Validate(); err != nil {
+			return err
+		}
+	}
 	if _, ok := embedding.LookupBackend(updated.VectorBackend); !ok {
 		return ErrVectorBackend
 	}
@@ -377,6 +434,9 @@ func (s *Store) update(ctx context.Context, replacement *Settings, edit func(*Se
 	pairs := settingValues(updated)
 	if edit != nil {
 		for key, value := range settingValues(current) {
+			if strings.HasPrefix(key, "browser_") && updated.BrowserSettings != current.BrowserSettings {
+				continue
+			}
 			if pairs[key] == value {
 				delete(pairs, key)
 			}
@@ -429,6 +489,10 @@ func (s *Store) update(ctx context.Context, replacement *Settings, edit func(*Se
 
 func settingValues(updated Settings) map[string]string {
 	return map[string]string{
+		"browser_url":             updated.BrowserURL,
+		"browser_token":           updated.BrowserToken,
+		"browser_enabled":         strconv.FormatBool(updated.BrowserEnabled),
+		"browser_idle_minutes":    strconv.Itoa(updated.BrowserIdleMinutes),
 		"schedule_idle_seconds":   strconv.Itoa(updated.ScheduleIdleSeconds),
 		"schedule_model_seconds":  strconv.Itoa(updated.ScheduleModelSeconds),
 		"schedule_script_seconds": strconv.Itoa(updated.ScheduleScriptSeconds),

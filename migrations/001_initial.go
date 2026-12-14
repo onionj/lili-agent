@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -163,7 +162,6 @@ func (m *Migration001) Up(ctx context.Context, db *sql.DB, env *envs.Env) error 
 		"compact_ratio":          "0.50",
 		"max_history_turns":      "100",
 		"auto_compress_tokens":   "64000",
-		"max_tool_iterations":    strconv.Itoa(env.ToolIterationLimit()),
 		"code_timeout_seconds":   "120",
 		"telegram_allowed_users": "",
 		"safety_guard_enabled":   "true",

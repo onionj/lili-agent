@@ -92,3 +92,15 @@ endef
 # Compressed release builds
 buildall-compressed: buildall
 	$(call compress_binaries,$(addprefix $(OUTPUT_DIR)/,$(PLATFORM_BINARIES)),$(OUTPUT_DIR))
+
+.PHONY: browser
+browser:
+	@set -e; base="$$HOME/.config/lili-pinchtab"; bin=pinchtab; \
+	if [ -z "$$PINCHTAB_CONFIG" ] && [ -z "$$PINCHTAB_TOKEN" ]; then \
+		export PINCHTAB_CONFIG="$$base/config.json"; \
+		if [ -r "$$base/token" ]; then PINCHTAB_TOKEN=$$(cat "$$base/token"); export PINCHTAB_TOKEN; fi; \
+		if [ -x "$$base/pinchtab" ]; then bin="$$base/pinchtab"; fi; \
+		umask 077; mkdir -p "$$base/home"; export HOME="$$base/home" XDG_CONFIG_HOME="$$base/home/.config"; \
+	fi; \
+	test -n "$$PINCHTAB_TOKEN" && test -f "$$PINCHTAB_CONFIG" || { echo "Configure ~/.config/lili-pinchtab or set PINCHTAB_TOKEN and PINCHTAB_CONFIG (see docs/browser.md)"; exit 1; }; \
+	exec "$$bin" server

@@ -24,7 +24,10 @@ const (
 )
 
 type RunContext struct {
+	EnabledToolsets     Toolsets
+	AllowBrowserProfile bool
 	JobID               string
+	JobName             string
 	Conversation        bool
 	PreviousResult      string
 	ModelRequestTimeout time.Duration
@@ -50,7 +53,7 @@ func RunContextFrom(ctx context.Context) RunContext {
 }
 
 func (job Job) runContext() RunContext {
-	run := RunContext{JobID: job.ID, Conversation: job.ContextMode == ContextConversation || job.ContextMode == ContextBoth}
+	run := RunContext{EnabledToolsets: job.EnabledToolsets, JobID: job.ID, JobName: job.Name, AllowBrowserProfile: job.AllowBrowserProfile, Conversation: job.ContextMode == ContextConversation || job.ContextMode == ContextBoth}
 	if job.LastRunAt != nil && (job.ContextMode == ContextPreviousRun || job.ContextMode == ContextBoth) {
 		run.PreviousResult = job.LastResult
 	}

@@ -2,6 +2,7 @@ package envs
 
 import (
 	"log"
+	"net"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -11,9 +12,11 @@ import (
 	"github.com/spf13/viper"
 )
 
-const DefaultAgentMaxToolIterations = 100
+const DefaultAgentMaxToolIterations = 1000
 
 type Env struct {
+	BrowserURL         string `mapstructure:"LILI_BROWSER_URL"`
+	BrowserToken       string `mapstructure:"LILI_BROWSER_TOKEN"`
 	noCopy             nocopy.NoCopy
 	ServerAddress      string `mapstructure:"SERVER_ADDRESS"`
 	TLSCertFile        string `mapstructure:"TLS_CERT_FILE"`
@@ -132,6 +135,13 @@ func NewEnv() *Env {
 
 	if env.ServerAddress == "" {
 		env.ServerAddress = "127.0.0.1:8085"
+	}
+
+	if env.HostURL == "" && env.TLSCertFile == "" {
+		host, _, err := net.SplitHostPort(env.ServerAddress)
+		if err == nil && (strings.EqualFold(host, "localhost") || net.ParseIP(host).IsLoopback()) {
+			env.HostURL = "http://" + env.ServerAddress
+		}
 	}
 
 	if env.DataDir == "" {

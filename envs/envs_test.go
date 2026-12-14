@@ -34,6 +34,25 @@ func TestNewEnvUsesServiceEnvironmentWithoutDotenv(t *testing.T) {
 	}
 }
 
+func TestPanelURLWithProxyOrLocalListener(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("JWT_SECRET", "only-for-environment-test-at-least-32-bytes")
+	for _, tc := range []struct{ listen, origin, cert, want string }{
+		{"127.0.0.1:8085", "https://panel.example.org", "", "https://panel.example.org"},
+		{"127.0.0.1:8085", "http://localhost:9876", "", "http://localhost:9876"},
+		{"[::1]:8086", "", "", "http://[::1]:8086"},
+		{"0.0.0.0:8085", "", "", ""},
+		{"127.0.0.1:8443", "", "/test/cert.pem", ""},
+	} {
+		t.Setenv("SERVER_ADDRESS", tc.listen)
+		t.Setenv("HOST_URL", tc.origin)
+		t.Setenv("TLS_CERT_FILE", tc.cert)
+		if got := NewEnv().HostURL; got != tc.want {
+			t.Errorf("listen %q, origin %q, cert %q: got %q, want %q", tc.listen, tc.origin, tc.cert, got, tc.want)
+		}
+	}
+}
+
 func TestNewEnvNormalizesSubPathIndependentlyOfHostURL(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv("JWT_SECRET", "only-for-environment-test-at-least-32-bytes")
@@ -94,10 +113,10 @@ func TestNewEnvToolIterationDefaultAndOverride(t *testing.T) {
 		name, value string
 		want        int
 	}{
-		{"default", "", 100},
+		{"default", "", 1000},
 		{"override", "60", 60},
 		{"unlimited", "0", 0},
-		{"invalid negative uses default", "-2", 100},
+		{"invalid negative uses default", "-2", 1000},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Setenv("AGENT_MAX_TOOL_ITERATIONS", tt.value)
@@ -115,7 +134,7 @@ func TestDotenvToolIterationLimitDistinguishesBlankFromZero(t *testing.T) {
 	for _, tt := range []struct {
 		value string
 		want  int
-	}{{"", 100}, {`" "`, 100}, {"0", 0}} {
+	}{{"", 1000}, {`" "`, 1000}, {"0", 0}} {
 		if err := os.WriteFile(".env", []byte("AGENT_MAX_TOOL_ITERATIONS="+tt.value+"\n"), 0600); err != nil {
 			t.Fatal(err)
 		}

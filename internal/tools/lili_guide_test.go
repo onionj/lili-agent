@@ -86,3 +86,27 @@ func TestFileOpsProtectsOfficialSkillAndAllowsCustomSkill(t *testing.T) {
 	_, err := tool.Execute(t.Context(), json.RawMessage(`{"action":"write","path":"skills/operator-workflow/SKILL.md","content":"custom"}`))
 	require.NoError(t, err)
 }
+
+func TestBrowserGuideShipsWithSkill(t *testing.T) {
+	dir := t.TempDir()
+	tool := NewFileOpsTool(dir)
+	path := filepath.Join(dir, liliGuideDir, "browser.md")
+	require.NoError(t, tool.InstallLiliGuide())
+	want, err := os.ReadFile("../../docs/browser.md")
+	require.NoError(t, err)
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Equal(t, markBundledGuide(string(want)), string(raw))
+	require.NoError(t, os.WriteFile(path, []byte("private notes"), 0600))
+	require.NoError(t, tool.InstallLiliGuide())
+	require.NoError(t, tool.InstallLiliGuide())
+	archives, err := filepath.Glob(filepath.Join(dir, "skills", "lili-agent-local-*", "browser.md"))
+	require.NoError(t, err)
+	require.Len(t, archives, 1)
+	notes, err := os.ReadFile(archives[0])
+	require.NoError(t, err)
+	require.Equal(t, "private notes", string(notes))
+	for _, file := range []string{"SKILL.md", "browser.md"} {
+		require.FileExists(t, filepath.Join(dir, liliGuideDir, file))
+	}
+}

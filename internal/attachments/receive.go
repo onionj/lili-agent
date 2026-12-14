@@ -3,6 +3,7 @@ package attachments
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -44,6 +45,7 @@ type Input struct {
 
 type Received struct {
 	File        llm.Attachment
+	SHA256      [sha256.Size]byte
 	Image       string
 	Excerpt     string
 	Voice       bool
@@ -74,7 +76,8 @@ func Save(workspace string, input Input, maxBytes int64) (Received, error) {
 		_ = root.Remove(dir)
 		return Received{}, err
 	}
-	n, copyErr := io.Copy(file, io.LimitReader(input.Body, maxBytes+1))
+	hash := sha256.New()
+	n, copyErr := io.Copy(io.MultiWriter(file, hash), io.LimitReader(input.Body, maxBytes+1))
 	if err := errors.Join(copyErr, file.Close()); err != nil || n == 0 || n > maxBytes {
 		_ = root.RemoveAll(dir)
 		if n > maxBytes {
@@ -86,6 +89,7 @@ func Save(workspace string, input Input, maxBytes int64) (Received, error) {
 		return Received{}, errors.New("empty attachment")
 	}
 	received := Received{File: llm.Attachment{Name: name, Path: filepath.ToSlash(path), Size: n}}
+	copy(received.SHA256[:], hash.Sum(nil))
 	if err := inspect(root, path, &received); err != nil {
 		_ = root.RemoveAll(dir)
 		return Received{}, err

@@ -166,6 +166,24 @@ func TestIndependentPanelLogins(t *testing.T) {
 		return w.Result().Cookies()
 	}
 	a, b := login(), login()
+	t.Run("returning via an external chat link preserves Strict cookies", func(t *testing.T) {
+		for _, path := range []string{"/", "/chat", "/chat?session_id=chat-sample&next=https://outside.invalid"} {
+			r := httptest.NewRequest(http.MethodGet, path, nil)
+			r.Header.Set("Sec-Fetch-Site", "cross-site")
+			r.Header.Set("Sec-Fetch-Dest", "document")
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, r)
+			require.Equal(t, http.StatusOK, w.Code)
+			require.Contains(t, w.Body.String(), "browser-entry.js")
+			require.Contains(t, w.Body.String(), `href="`+strings.Split(path, "&")[0]+`"`)
+			require.NotContains(t, w.Body.String(), "outside.invalid")
+			require.Empty(t, w.Result().Cookies())
+			require.Contains(t, w.Header().Get("Cache-Control"), "no-store")
+		}
+		// The second, same-origin request still requires a valid login.
+		require.Empty(t, get("/chat", nil, http.StatusSeeOther))
+		require.Empty(t, get("/settings", nil, http.StatusSeeOther))
+	})
 	get("/settings", a, 200)
 	get("/api/v1/users/own", b, 200)
 	handler = router() // cold cache, same database
@@ -195,6 +213,30 @@ func TestIndependentPanelLogins(t *testing.T) {
 	user.IsActive = true
 	require.NoError(t, db.Users.Update(ctx, user))
 	get("/settings", c, 303)
+
+	user.Roles = []string{}
+	require.NoError(t, db.Users.Update(ctx, user))
+	form := url.Values{"username": {cfg.InitialAdminUser}, "password": {cfg.InitialAdminPass}}
+	for _, path := range []string{"/login", "/api/v1/auth/login"} {
+		r := httptest.NewRequest("POST", path, strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if path != "/login" {
+			r = httptest.NewRequest("POST", path, strings.NewReader(fmt.Sprintf(`{"username":%q,"password":%q,"captchaId":"unused","captchaAnswer":"unused"}`, cfg.InitialAdminUser, cfg.InitialAdminPass)))
+			r.Header.Set("Content-Type", "application/json")
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if path == "/login" {
+			require.Equal(t, http.StatusUnauthorized, w.Code)
+			require.Empty(t, w.Result().Cookies())
+		} else {
+			require.Equal(t, http.StatusOK, w.Code)
+			require.NotEmpty(t, w.Result().Cookies())
+			for _, target := range []string{"/chat", "/settings", "/memories", "/schedules", "/prompt", "/backup", "/browser?session_id=web-default"} {
+				get(target, w.Result().Cookies(), http.StatusForbidden)
+			}
+		}
+	}
 }
 
 func TestChangePanelCredentials(t *testing.T) {

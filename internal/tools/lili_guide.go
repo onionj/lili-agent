@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	"github.com/google/uuid"
+	"github.com/onionj/lili-agent/docs"
 	"github.com/onionj/lili-agent/prompts"
 )
 
@@ -62,16 +63,53 @@ func (t *FileOpsTool) InstallLiliGuide() error {
 	}
 	skillDir.Close()
 
-	next := markBundledGuide(string(prompts.LiliSkill))
+	files := []struct{ path, content string }{
+		{guide, string(prompts.LiliSkill)},
+		{dir + "/browser.md", docs.BrowserGuide},
+	}
+	// Archive the whole skill before updating either file if a user edited one.
+	custom := false
+	for _, file := range files {
+		raw, err := readBundledGuide(skills, file.path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if errors.Is(err, errNonregularLiliGuide) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if !isBundledGuide(raw) {
+			custom = true
+		}
+	}
+	if custom {
+		archived := localLiliGuidePrefix + uuid.NewString()
+		if _, err := skills.Lstat(archived); !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("cannot reserve local Lili skill path %s", archived)
+		}
+		if err := skills.Rename(dir, archived); err != nil {
+			return err
+		}
+		if err := skills.Mkdir(dir, 0755); err != nil && !errors.Is(err, fs.ErrExist) {
+			return err
+		}
+	}
+	for _, file := range files {
+		if err := installGuideFile(skills, file.path, markBundledGuide(file.content)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func installGuideFile(skills *os.Root, guide, next string) error {
 	current, err := readBundledGuide(skills, guide)
 	missing := errors.Is(err, fs.ErrNotExist)
-	if errors.Is(err, errNonregularLiliGuide) {
-		return nil
-	}
-	if !missing && (err != nil || current == next) {
+	if !missing && (err != nil || current == next || !isBundledGuide(current)) {
 		return err
 	}
-
 	staging := ".lili-guide-" + uuid.NewString()
 	file, err := skills.OpenFile(staging, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
 	if err != nil {
@@ -94,21 +132,7 @@ func (t *FileOpsTool) InstallLiliGuide() error {
 	if err != nil || seen != current {
 		return err
 	}
-	if isBundledGuide(current) {
-		return skills.Rename(staging, guide)
-	}
-
-	archived := localLiliGuidePrefix + uuid.NewString()
-	if _, err := skills.Lstat(archived); !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("cannot reserve local Lili skill path %s", archived)
-	}
-	if err := skills.Rename(dir, archived); err != nil {
-		return err
-	}
-	if err := skills.Mkdir(dir, 0755); err != nil && !errors.Is(err, fs.ErrExist) {
-		return err
-	}
-	return publishLiliGuide(skills, staging, guide)
+	return skills.Rename(staging, guide)
 }
 
 func publishLiliGuide(skills *os.Root, staging, guide string) error {

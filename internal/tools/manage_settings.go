@@ -107,6 +107,10 @@ func (t *ManageSettingsTool) Execute(ctx context.Context, rawArgs json.RawMessag
 		}
 		return map[string]any{
 			"status":                     "success",
+			"browser_enabled":            current.BrowserEnabled,
+			"browser_idle_minutes":       current.BrowserIdleMinutes,
+			"browser_url":                current.BrowserURL,
+			"browser_token_set":          current.BrowserToken != "",
 			"embedding_skills":           current.EmbeddingSkills,
 			"embedding_history":          current.EmbeddingHistory,
 			"embedding_enabled":          current.EmbeddingEnabled,
@@ -140,6 +144,11 @@ func (t *ManageSettingsTool) Execute(ctx context.Context, rawArgs json.RawMessag
 	if len(args.Changes) == 0 {
 		return nil, fmt.Errorf("update requires a nonempty changes list")
 	}
+	for _, change := range args.Changes {
+		if (change.Key == "browser_url" || change.Key == "browser_enabled" || change.Key == "browser_idle_minutes") && ctx.Value(browserAccessKey{}) != true {
+			return nil, fmt.Errorf("browser settings require an authorized interactive chat")
+		}
+	}
 	applied := make(map[string]any, len(args.Changes))
 	err := t.store.Patch(ctx, func(st *settings.Settings) error {
 		return applyModelSettingChanges(st, args.Changes, applied)
@@ -161,6 +170,9 @@ func modelSettingFields(st *settings.Settings) map[string]any {
 		"schedule_idle_seconds":   &st.ScheduleIdleSeconds,
 		"schedule_model_seconds":  &st.ScheduleModelSeconds,
 		"schedule_script_seconds": &st.ScheduleScriptSeconds,
+		"browser_url":             &st.BrowserURL,
+		"browser_enabled":         &st.BrowserEnabled,
+		"browser_idle_minutes":    &st.BrowserIdleMinutes,
 		"embedding_base_url":      &st.EmbeddingBaseURL,
 		"embedding_model":         &st.EmbeddingModel,
 		"embedding_enabled":       &st.EmbeddingEnabled,
@@ -197,6 +209,19 @@ func applyModelSettingChanges(st *settings.Settings, changes []modelSettingChang
 		}
 	}
 
+	if _, ok := applied["browser_url"]; ok {
+		requested := st.BrowserURL
+		idle := st.BrowserIdleMinutes
+		st.BrowserSettings = before.BrowserSettings
+		st.BrowserIdleMinutes = idle
+		if err := st.SetBrowserURL(requested); err != nil {
+			return err
+		}
+		applied["browser_url"] = st.BrowserURL
+		if enabled, ok := applied["browser_enabled"].(bool); ok {
+			st.BrowserEnabled = enabled
+		}
+	}
 	if _, ok := applied["model"]; ok && st.RouterModel == "" {
 		return fmt.Errorf("model must not be empty")
 	}

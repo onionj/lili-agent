@@ -3,11 +3,13 @@ package scheduler
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"sync"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/google/uuid"
 	"github.com/onionj/lili-agent/internal/channel"
@@ -26,22 +28,27 @@ const (
 
 // Job represents a scheduled reminder or recurring cron job
 type Job struct {
-	ID          string              `json:"id"`
-	SessionID   string              `json:"session_id"`
-	Destination channel.Destination `json:"destination"`
-	Name        string              `json:"name,omitempty"`
-	TaskPrompt  string              `json:"task_prompt"`
-	ContextMode ContextMode         `json:"context_mode"`
-	Mode        Mode                `json:"mode"`
-	CronExpr    string              `json:"cron_expr,omitempty"`
-	RunAt       *time.Time          `json:"run_at,omitempty"`
-	IsRecurring bool                `json:"is_recurring"`
-	Status      string              `json:"status"` // active, paused, completed
-	LastRunAt   *time.Time          `json:"last_run_at,omitempty"`
-	NextRunAt   *time.Time          `json:"next_run_at,omitempty"`
-	LastResult  string              `json:"last_result,omitempty"`
-	CreatedAt   time.Time           `json:"created_at"`
-	UpdatedAt   time.Time           `json:"updated_at"`
+	EnabledToolsets     Toolsets            `json:"enabled_toolsets"`
+	AllowBrowserProfile bool                `json:"-"`
+	ID                  string              `json:"id"`
+	SessionID           string              `json:"session_id"`
+	Destination         channel.Destination `json:"destination"`
+	Name                string              `json:"name,omitempty"`
+	TaskPrompt          string              `json:"task_prompt"`
+	ContextMode         ContextMode         `json:"context_mode"`
+	Mode                Mode                `json:"mode"`
+	CronExpr            string              `json:"cron_expr,omitempty"`
+	RunAt               *time.Time          `json:"run_at,omitempty"`
+	IsRecurring         bool                `json:"is_recurring"`
+	Status              string              `json:"status"` // active, paused, completed
+	LastRunAt           *time.Time          `json:"last_run_at,omitempty"`
+	NextRunAt           *time.Time          `json:"next_run_at,omitempty"`
+	LastResult          string              `json:"last_result,omitempty"`
+	NotifyOnChange      bool                `json:"notify_on_change"`
+	LastRunFailed       bool                `json:"last_run_failed"`
+	LastDelivery        string              `json:"last_delivery,omitempty"`
+	CreatedAt           time.Time           `json:"created_at"`
+	UpdatedAt           time.Time           `json:"updated_at"`
 }
 
 const MaxNameLength = jobname.MaxLength
@@ -56,6 +63,17 @@ func NewManager(db *sql.DB) *Manager {
 		db:     db,
 		parser: cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor),
 	}
+}
+
+func (m *Manager) parseCron(expr string) (cron.Schedule, error) {
+	// robfig/cron v3.0.1 slices up to the first space without checking it exists.
+	if strings.HasPrefix(expr, "TZ=") || strings.HasPrefix(expr, "CRON_TZ=") {
+		zone, fields, ok := strings.Cut(expr, " ")
+		if !ok || strings.HasSuffix(zone, "=") || strings.TrimSpace(fields) == "" {
+			return nil, errors.New("expected a time zone followed by a cron expression")
+		}
+	}
+	return m.parser.Parse(expr)
 }
 
 // CreateReminder schedules a one-off reminder.
@@ -86,6 +104,9 @@ func (m *Manager) Create(ctx context.Context, job Job) (*Job, error) {
 	job.CreatedAt, job.UpdatedAt = now, now
 	job.IsRecurring = job.CronExpr != ""
 
+	if job.NotifyOnChange && (!job.IsRecurring || job.Mode != ModeTask) {
+		return nil, errors.New("change notifications require a recurring task")
+	}
 	if job.Mode != ModeReminder && job.Mode != ModeTask {
 		return nil, fmt.Errorf("invalid schedule mode %q", job.Mode)
 	}
@@ -101,7 +122,7 @@ func (m *Manager) Create(ctx context.Context, job Job) (*Job, error) {
 	}
 	job.NextRunAt = job.RunAt
 	if job.IsRecurring {
-		schedule, err := m.parser.Parse(job.CronExpr)
+		schedule, err := m.parseCron(job.CronExpr)
 		if err != nil {
 			return nil, fmt.Errorf("invalid cron expression %q: %w", job.CronExpr, err)
 		}
@@ -113,17 +134,24 @@ func (m *Manager) Create(ctx context.Context, job Job) (*Job, error) {
 		return nil, fmt.Errorf("schedule has no next run time")
 	}
 
+	selection, err := job.EnabledToolsets.databaseValue()
+	if err != nil {
+		return nil, err
+	}
+	if job.EnabledToolsets != nil && job.Mode != ModeTask {
+		return nil, errors.New("only tasks use tools")
+	}
 	query := `
 	INSERT INTO agent_schedules (
 		id, session_id, channel, destination_chat, destination_topic, name, task_prompt, mode, context_mode, cron_expr, run_at,
-		is_recurring, status, next_run_at, created_at, updated_at
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		is_recurring, status, next_run_at, created_at, updated_at, notify_on_change, allow_browser_profile, enabled_toolsets
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
  ON CONFLICT(name) DO NOTHING`
 
 	for number := 1; ; number++ {
 		job.Name = jobname.Candidate(baseName, number)
 		result, err := m.db.ExecContext(ctx, query, job.ID, job.SessionID, job.Destination.Channel, job.Destination.Chat, job.Destination.Topic, job.Name, job.TaskPrompt,
-			job.Mode, job.ContextMode, job.CronExpr, job.RunAt, job.IsRecurring, job.Status, job.NextRunAt, now, now)
+			job.Mode, job.ContextMode, job.CronExpr, job.RunAt, job.IsRecurring, job.Status, job.NextRunAt, now, now, job.NotifyOnChange, job.AllowBrowserProfile, selection)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
@@ -169,7 +197,7 @@ func (m *Manager) Find(ctx context.Context, sessionID, id, name string) ([]Job, 
 func (m *Manager) listJobs(ctx context.Context, clause string, args ...any) ([]Job, error) {
 	query := `
 	SELECT id, session_id, channel, destination_chat, destination_topic, name, task_prompt, mode, context_mode, COALESCE(cron_expr, ''), run_at,
-	       is_recurring, status, last_run_at, next_run_at, COALESCE(last_result, ''), created_at, updated_at
+	       is_recurring, status, last_run_at, next_run_at, COALESCE(last_result, ''), created_at, updated_at, notify_on_change, last_run_failed, last_delivery, allow_browser_profile, enabled_toolsets
 	FROM agent_schedules ` + clause
 
 	rows, err := m.db.QueryContext(ctx, query, args...)
@@ -181,13 +209,19 @@ func (m *Manager) listJobs(ctx context.Context, clause string, args ...any) ([]J
 	var jobs []Job
 	for rows.Next() {
 		var j Job
+		var selection sql.NullString
 		err := rows.Scan(
 			&j.ID, &j.SessionID, &j.Destination.Channel, &j.Destination.Chat, &j.Destination.Topic, &j.Name, &j.TaskPrompt, &j.Mode, &j.ContextMode, &j.CronExpr,
 			&j.RunAt, &j.IsRecurring, &j.Status, &j.LastRunAt, &j.NextRunAt, &j.LastResult,
-			&j.CreatedAt, &j.UpdatedAt,
+			&j.CreatedAt, &j.UpdatedAt, &j.NotifyOnChange, &j.LastRunFailed, &j.LastDelivery, &j.AllowBrowserProfile, &selection,
 		)
 		if err != nil {
 			return nil, err
+		}
+		if selection.Valid {
+			if err := json.Unmarshal([]byte(selection.String), &j.EnabledToolsets); err != nil || j.EnabledToolsets == nil {
+				return nil, errors.New("invalid stored toolsets")
+			}
 		}
 		jobs = append(jobs, j)
 	}
@@ -215,6 +249,21 @@ func (m *Manager) DeleteInSession(ctx context.Context, sessionID, id string) err
 		return fmt.Errorf("no schedule with ID %q in this conversation", id)
 	}
 	return nil
+}
+
+// UpdateNotifications changes how a recurring task reports its next result.
+func (m *Manager) UpdateNotifications(ctx context.Context, id, sessionID string, changesOnly bool) error {
+	result, err := m.db.ExecContext(ctx, `UPDATE agent_schedules SET notify_on_change=?, updated_at=?
+ WHERE id=? AND (?='' OR session_id=?) AND is_recurring=1 AND mode='task'`,
+		changesOnly, time.Now().UTC(), id, sessionID, sessionID)
+	if err != nil {
+		return err
+	}
+	updated, err := result.RowsAffected()
+	if err == nil && updated == 0 {
+		return errors.New("no matching recurring task")
+	}
+	return err
 }
 
 // TogglePause flips job status between active and paused
@@ -254,13 +303,12 @@ func (m *Manager) GetDueJobs(ctx context.Context) ([]Job, error) {
 
 type persistDeliveryFunc func(context.Context, *sql.Tx, string, string) error
 
-func (m *Manager) recordDelivery(ctx context.Context, job Job, message, runResult string, persist persistDeliveryFunc) (bool, error) {
-	now := time.Now().UTC()
+func (m *Manager) recordDelivery(ctx context.Context, job Job, message, runResult string, failed bool, now time.Time, persist persistDeliveryFunc) (bool, error) {
 	status := "completed"
 	var nextRun *time.Time
 
 	if job.IsRecurring {
-		schedule, err := m.parser.Parse(job.CronExpr)
+		schedule, err := m.parseCron(job.CronExpr)
 		if err != nil {
 			return false, err
 		}
@@ -275,17 +323,29 @@ func (m *Manager) recordDelivery(ctx context.Context, job Job, message, runResul
 	}
 	defer tx.Rollback()
 
-	query := `
+	// Compare with the last acknowledged result in the same transaction that
+	// advances the schedule. A lost or unconfirmed send must not silence the next check.
+	const query = `
 	UPDATE agent_schedules
-	SET status = ?, last_run_at = ?, next_run_at = ?, last_result = ?, updated_at = ?
-	WHERE id = ? AND status = 'active' AND next_run_at = ?`
-	result, err := tx.ExecContext(ctx, query, status, now, nextRun, runResult, now, job.ID, job.NextRunAt)
+	SET status = ?, last_run_at = ?, next_run_at = ?, updated_at = ?,
+	    last_delivery = CASE
+	        WHEN notify_on_change AND last_delivery IN ('sent', 'unchanged')
+	             AND last_run_failed = ? AND last_result = ? THEN 'unchanged'
+	        ELSE 'pending'
+	    END,
+	    last_run_failed = ?, last_result = ?
+	WHERE id = ? AND status = 'active' AND next_run_at = ?
+	RETURNING last_delivery`
+	var delivery string
+	err = tx.QueryRowContext(ctx, query, status, now, nextRun, now, failed, runResult, failed, runResult, job.ID, job.NextRunAt).Scan(&delivery)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
 	if err != nil {
 		return false, err
 	}
-	changed, err := result.RowsAffected()
-	if err != nil || changed == 0 {
-		return false, err
+	if delivery == "unchanged" {
+		return false, tx.Commit()
 	}
 	if err := persist(ctx, tx, deliverySession(job.SessionID), message); err != nil {
 		return false, err
@@ -307,7 +367,10 @@ type Runner struct {
 	timeouts     func() Timeouts
 	persistFn    persistDeliveryFunc
 	routes       channel.Sender
+	runContext   context.Context
 	cancelRun    context.CancelFunc
+	runningJobs  map[string]bool
+	manualRuns   map[string]bool
 	mu           sync.Mutex
 	isRunning    bool
 }
@@ -336,11 +399,13 @@ func NewRunner(
 	routes channel.Sender,
 ) *Runner {
 	return &Runner{
-		manager:   mgr,
-		logger:    log,
-		processFn: processFn,
-		persistFn: persistFn,
-		routes:    routes,
+		manager:     mgr,
+		logger:      log,
+		processFn:   processFn,
+		persistFn:   persistFn,
+		routes:      routes,
+		runningJobs: make(map[string]bool),
+		manualRuns:  make(map[string]bool),
 	}
 }
 
@@ -351,6 +416,7 @@ func (r *Runner) Start() {
 		return
 	}
 	runCtx, cancel := context.WithCancel(context.Background())
+	r.runContext = runCtx
 	r.cancelRun = cancel
 	r.isRunning = true
 	r.mu.Unlock()
@@ -382,6 +448,12 @@ func (r *Runner) Stop() {
 	r.cancelRun()
 }
 
+func (r *Runner) releaseJob(id string) {
+	r.mu.Lock()
+	delete(r.runningJobs, id)
+	r.mu.Unlock()
+}
+
 func (r *Runner) checkDueJobs(runCtx context.Context) {
 	ctx, cancel := context.WithTimeout(runCtx, 60*time.Second)
 	dueJobs, err := r.manager.GetDueJobs(ctx)
@@ -410,10 +482,24 @@ func (r *Runner) checkDueJobs(runCtx context.Context) {
 }
 
 func (r *Runner) runJob(runCtx context.Context, job Job) {
-	r.logger.Info("Executing scheduled job", map[string]any{"job_id": job.ID, "session_id": job.SessionID})
+	r.mu.Lock()
+	if runCtx.Err() != nil || r.runningJobs[job.ID] {
+		r.mu.Unlock()
+		return
+	}
+	r.runningJobs[job.ID] = true
+	r.mu.Unlock()
+	defer r.releaseJob(job.ID)
+	r.executeJob(runCtx, job, "")
+}
+
+func (r *Runner) executeJob(runCtx context.Context, job Job, manualID string) {
+	manual := manualID != ""
+	r.logger.Info("Executing scheduled job", map[string]any{"job_id": job.ID, "session_id": job.SessionID, "manual": manual})
 
 	runResult := job.TaskPrompt
 	var hint string
+	var failed bool
 	if job.Mode == ModeTask {
 		started := time.Now()
 		result, err := r.executeTask(runCtx, job)
@@ -423,6 +509,7 @@ func (r *Runner) runJob(runCtx context.Context, job Job) {
 			err = errors.New("task returned no output")
 		}
 		if err != nil {
+			failed = true
 			r.logger.Error("Job execution failed", map[string]any{
 				"job_id": job.ID, "duration": time.Since(started).String(), "error": err.Error(),
 			})
@@ -441,23 +528,71 @@ func (r *Runner) runJob(runCtx context.Context, job Job) {
 
 	ctx, cancel := context.WithTimeout(runCtx, 10*time.Second)
 	defer cancel()
-	delivered, err := r.manager.recordDelivery(ctx, job, message, runResult, r.persistFn)
+	if manual {
+		if err := r.completeManualRun(ctx, manualID, runResult, failed); err != nil {
+			r.logger.Error("Failed to save manual schedule output", map[string]any{"run_id": manualID, "error": err.Error()})
+		}
+		r.deliverManual(ctx, job, message)
+		return
+	}
+	checkedAt := time.Now().UTC()
+	delivered, err := r.manager.recordDelivery(ctx, job, message, runResult, failed, checkedAt, r.persistFn)
 	if err != nil {
 		r.logger.Error("Failed to record scheduled delivery", map[string]any{"job_id": job.ID, "error": err.Error()})
 		return
 	}
 
-	if delivered {
-		if r.onDelivered != nil {
-			r.onDelivered(deliverySession(job.SessionID))
-		}
-		if err := r.routes.Send(runCtx, job.Destination, message); err != nil {
-			r.logger.Warn("Failed to send channel notification for job", map[string]any{
-				"job_id": job.ID,
-				"error":  err.Error(),
-			})
-		}
+	if !delivered {
+		return
 	}
+	if r.onDelivered != nil {
+		r.onDelivered(deliverySession(job.SessionID))
+	}
+	state := "sent"
+	if err := r.routes.Send(runCtx, job.Destination, message); err != nil {
+		state = "failed"
+		r.logger.Warn("Failed to send channel notification for job", map[string]any{"job_id": job.ID, "error": err.Error()})
+	}
+	// A late response cannot overwrite a newer check.
+	ackCtx, stop := context.WithTimeout(runCtx, 10*time.Second)
+	defer stop()
+	const ack = `UPDATE agent_schedules SET last_delivery = ?
+		WHERE id = ? AND last_run_at = ? AND last_delivery = 'pending'`
+	if _, err := r.manager.db.ExecContext(ackCtx, ack, state, job.ID, checkedAt); err != nil {
+		r.logger.Warn("Failed to record schedule notification status", map[string]any{"job_id": job.ID, "error": err.Error()})
+	}
+}
+
+// A manual check always reports its result, while preserving the previous
+// regular result and delivery state used by context and change notifications.
+func (r *Runner) deliverManual(ctx context.Context, job Job, message string) {
+	lang := "en"
+	if r.language != nil {
+		lang = r.language()
+	}
+	message = locale.Text(lang, locale.ScheduleManualRun) + "\n\n" + message
+	if err := r.persistManual(ctx, job, message); err != nil {
+		r.logger.Error("Failed to record manual schedule result", map[string]any{"job_id": job.ID, "error": err.Error()})
+		return
+	}
+	if r.onDelivered != nil {
+		r.onDelivered(deliverySession(job.SessionID))
+	}
+	if err := r.routes.Send(ctx, job.Destination, message); err != nil {
+		r.logger.Warn("Failed to send manual schedule result", map[string]any{"job_id": job.ID, "error": err.Error()})
+	}
+}
+
+func (r *Runner) persistManual(ctx context.Context, job Job, message string) error {
+	tx, err := r.manager.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := r.persistFn(ctx, tx, deliverySession(job.SessionID), message); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (r *Runner) failureNotice(job Job, err error) (errorLine string, hint string) {
@@ -485,6 +620,9 @@ func (r *Runner) executeTask(ctx context.Context, job Job) (string, error) {
 		timeouts = r.timeouts()
 	}
 	if lang, code, script := parseScriptTask(job.TaskPrompt); script && r.codeRunnerFn != nil {
+		if !job.EnabledToolsets.Allows("run_code") {
+			return "", errors.New("scheduled script requires the code toolset")
+		}
 		scriptCtx, cancel := context.WithTimeout(ctx, timeouts.Script)
 		defer cancel()
 		scriptCtx = context.WithValue(scriptCtx, directScriptKey{}, timeouts.Script)
