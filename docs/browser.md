@@ -43,9 +43,9 @@ Run `pinchtab server` with the explicit variables for a standalone installation.
 
 ## Connect Lili
 
-In Settings → Browser enter `http://127.0.0.1:9867` and the same token, enable browsing and save. For environment setup use `LILI_BROWSER_URL` and `LILI_BROWSER_TOKEN` before first startup. Keep credentials out of chats and URLs. Ask Lili to open an allowed page, take control in the panel, then return control. The panel only needs access to Lili. Telegram links use Lili's panel address.
+In an authorized chat, Lili can update `browser_url`, `browser_token` and `browser_enabled` through `manage_settings`. Use the address reachable from Lili, such as `http://127.0.0.1:9867` for a worker on the same host. Obtain the token from the intended installation. If the address is already correct, set only the token and enable browsing. When changing the address, supply the matching token in the same update. These settings are also available in Settings → Browser or via `LILI_BROWSER_URL` and `LILI_BROWSER_TOKEN` before first startup.
 
-Panel changes apply without restarting Lili. Changing browser_url invalidates the old token. Save the new token in Settings → Browser. Never copy secrets into model inputs, URLs or terminal logs. Check browser_sessions, then open a permitted site and verify its title. Close only your test tab. An empty instance list before opening a page is normal.
+Changes apply without restarting Lili. Changing the address without supplying a new token clears the old token and disables browsing. Open a permitted site and verify its title before reporting that the connection works. Close only your test tab. Keep credentials out of replies and URLs. Telegram links use Lili's panel address.
 
 ## systemd
 

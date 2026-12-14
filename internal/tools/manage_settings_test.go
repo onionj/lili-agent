@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
+
 	"strings"
 	"testing"
 
@@ -231,4 +233,42 @@ func TestManageBrowserConnection(t *testing.T) {
 	require.Equal(t, false, out.(map[string]any)["browser_token_set"])
 	_, err = tool.Execute(ctx, json.RawMessage(`{"action":"update","changes":[{"key":"browser_enabled","value":true}]}`))
 	require.Error(t, err)
+}
+
+func TestManageBrowserToken(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	require.NoError(t, err)
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	store, err := settings.NewStore(db, &envs.Env{BrowserURL: "http://127.0.0.1:9867"})
+	require.NoError(t, err)
+	tool := NewManageSettingsTool(store)
+	ctx := WithBrowserAccess(t.Context())
+	token := strings.Repeat("x", 32)
+	enable := json.RawMessage(fmt.Sprintf(`{"action":"update","changes":[{"key":"browser_token","value":%q},{"key":"browser_enabled","value":true}]}`, token))
+	_, err = tool.Execute(t.Context(), enable)
+	require.ErrorContains(t, err, "authorized")
+	_, err = tool.Execute(ctx, json.RawMessage(`{"action":"update","changes":[{"key":"browser_token","value":"short"},{"key":"browser_enabled","value":true}]}`))
+	require.Error(t, err)
+	require.False(t, store.Get().BrowserEnabled)
+	require.Empty(t, store.Get().BrowserToken)
+
+	result, err := tool.Execute(ctx, enable)
+	require.NoError(t, err)
+	encoded, err := json.Marshal(result)
+	require.NoError(t, err)
+	require.NotContains(t, string(encoded), token)
+	require.Equal(t, "http://127.0.0.1:9867", store.Get().BrowserURL)
+	require.Equal(t, token, store.Get().BrowserToken)
+	require.True(t, store.Get().BrowserEnabled)
+
+	newToken := strings.Repeat("y", 32)
+	move := json.RawMessage(fmt.Sprintf(`{"action":"update","changes":[{"key":"browser_enabled","value":true},{"key":"browser_token","value":%q},{"key":"browser_url","value":"http://lili-pinchtab:9867/"}]}`, newToken))
+	_, err = tool.Execute(ctx, move)
+	require.NoError(t, err)
+	reopened, err := settings.NewStore(db, nil)
+	require.NoError(t, err)
+	require.Equal(t, "http://lili-pinchtab:9867", reopened.Get().BrowserURL)
+	require.Equal(t, newToken, reopened.Get().BrowserToken)
+	require.True(t, reopened.Get().BrowserEnabled)
 }

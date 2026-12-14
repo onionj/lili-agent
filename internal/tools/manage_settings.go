@@ -33,7 +33,7 @@ func (t *ManageSettingsTool) Name() string {
 }
 
 func (t *ManageSettingsTool) Description() string {
-	return "Read Lili's runtime settings or apply explicit changes requested by the user. For Telegram not responding, inspect the effective allowlist first."
+	return "Read Lili's runtime settings or apply explicit changes requested by the user. To connect PinchTab, set browser_url, browser_token and browser_enabled as needed. For Telegram not responding, inspect the effective allowlist first."
 }
 
 func (t *ManageSettingsTool) Parameters() map[string]any {
@@ -56,7 +56,7 @@ func (t *ManageSettingsTool) Parameters() map[string]any {
 						"key": map[string]any{"type": "string", "enum": keys},
 						"value": map[string]any{
 							"anyOf":       []map[string]string{{"type": "string"}, {"type": "integer"}, {"type": "boolean"}},
-							"description": "Use a boolean for enabled and embedding source flags, an integer for limits and seconds, or a string for language, model and URL. Empty provider URL uses the chat router. Use http://127.0.0.1:11434/v1 for Ollama on the same host.",
+							"description": "Use a boolean for enabled and embedding source flags, an integer for limits and seconds, or a string for language, model, URL and the PinchTab browser token. Empty provider URL uses the chat router. Use http://127.0.0.1:11434/v1 for Ollama on the same host.",
 						},
 					},
 				},
@@ -145,7 +145,7 @@ func (t *ManageSettingsTool) Execute(ctx context.Context, rawArgs json.RawMessag
 		return nil, fmt.Errorf("update requires a nonempty changes list")
 	}
 	for _, change := range args.Changes {
-		if (change.Key == "browser_url" || change.Key == "browser_enabled" || change.Key == "browser_idle_minutes") && ctx.Value(browserAccessKey{}) != true {
+		if strings.HasPrefix(change.Key, "browser_") && ctx.Value(browserAccessKey{}) != true {
 			return nil, fmt.Errorf("browser settings require an authorized interactive chat")
 		}
 	}
@@ -159,7 +159,7 @@ func (t *ManageSettingsTool) Execute(ctx context.Context, rawArgs json.RawMessag
 	return map[string]any{"status": "success", "applied_changes": applied}, nil
 }
 
-// These fields are the only settings the agent can edit. Provider keys stay operator-only.
+// These fields are the only settings the agent can edit. Model provider keys stay operator-only.
 func modelSettingFields(st *settings.Settings) map[string]any {
 	return map[string]any{
 		"model":                   &st.RouterModel,
@@ -171,6 +171,7 @@ func modelSettingFields(st *settings.Settings) map[string]any {
 		"schedule_model_seconds":  &st.ScheduleModelSeconds,
 		"schedule_script_seconds": &st.ScheduleScriptSeconds,
 		"browser_url":             &st.BrowserURL,
+		"browser_token":           &st.BrowserToken,
 		"browser_enabled":         &st.BrowserEnabled,
 		"browser_idle_minutes":    &st.BrowserIdleMinutes,
 		"embedding_base_url":      &st.EmbeddingBaseURL,
@@ -201,7 +202,11 @@ func applyModelSettingChanges(st *settings.Settings, changes []modelSettingChang
 		switch value := field.(type) {
 		case *string:
 			*value = strings.TrimSpace(*value)
-			applied[change.Key] = *value
+			if change.Key == "browser_token" {
+				applied[change.Key] = *value != ""
+			} else {
+				applied[change.Key] = *value
+			}
 		case *int:
 			applied[change.Key] = *value
 		case *bool:
@@ -211,6 +216,7 @@ func applyModelSettingChanges(st *settings.Settings, changes []modelSettingChang
 
 	if _, ok := applied["browser_url"]; ok {
 		requested := st.BrowserURL
+		token := st.BrowserToken
 		idle := st.BrowserIdleMinutes
 		st.BrowserSettings = before.BrowserSettings
 		st.BrowserIdleMinutes = idle
@@ -218,9 +224,16 @@ func applyModelSettingChanges(st *settings.Settings, changes []modelSettingChang
 			return err
 		}
 		applied["browser_url"] = st.BrowserURL
+		if _, ok := applied["browser_token"]; ok {
+			st.BrowserToken = token
+		}
 		if enabled, ok := applied["browser_enabled"].(bool); ok {
 			st.BrowserEnabled = enabled
 		}
+	}
+	if tokenSet, ok := applied["browser_token"]; ok {
+		delete(applied, "browser_token")
+		applied["browser_token_set"] = tokenSet
 	}
 	if _, ok := applied["model"]; ok && st.RouterModel == "" {
 		return fmt.Errorf("model must not be empty")

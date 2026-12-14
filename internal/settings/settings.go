@@ -57,7 +57,7 @@ func (s BrowserSettings) Validate() error {
 		return errors.New("enter a worker URL and a valid token of at least 32 characters")
 	}
 	if s.BrowserEnabled && (s.BrowserURL == "" || s.BrowserToken == "") {
-		return errors.New("configure the worker URL and token in the panel before enabling the browser")
+		return errors.New("set the browser URL and token before enabling the browser")
 	}
 	return nil
 }
